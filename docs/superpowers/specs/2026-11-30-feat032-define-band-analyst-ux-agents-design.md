@@ -49,7 +49,8 @@ Three shapes were prototyped against the code before this spec was written (Grep
 
 - `ROLE_ARTIFACTS`: `analyst: { tk: 'RW' }`, `ux: { tk: 'R' }`. `MAY_HAND_BACK`: both `['boundary_routed']`. `PHASE`: both `'spec'`. Neither joins `MODEL_ROLES`.
 - `ENVELOPE_ROLES` gains `analyst` and `ux`; the usage line becomes `envelope <spec|plan|audit|qa|docs|release|analyst|ux>`.
-- **analyst scope:** `requirementsScope(specGlob)`: the spec scope `start` would pin (`<specs>[/<group>]/**`) with its trailing `**` replaced by `**/*-requirements.md`, so the analyst can write a requirements file beside the spec and nothing else, not even the spec.
+- **analyst scope:** `requirementsScope(specGlob, label)`: the spec scope `start` would pin (`<specs>[/<group>]/**`) followed by `/*-<label>-requirements.md`, the label lowercased. The analyst can write this item's requirements file beside the spec and nothing else: not the spec, and not another item's requirements file (PR #385 review). The file is named `YYYY-MM-DD-<item>-requirements.md`.
+- **This repository's `.gitignore`.** `docs/superpowers/specs/*` is deny-by-default (BUG-042). A requirements file written here needs its `!/docs/...` leaf line in the tracked-surface block, in sorted position, and is staged with `git add -f <path>`, like any new spec. Host projects without that block are unaffected.
 - **ux:** no scope (`tk: R`). Refused with `ORCH_UX_NO_SKILLS` when none of `.claude/skills/<name>/SKILL.md` exists under the project root for the three names of `UX_SKILLS` (`impeccable`, `emil-design-eng`, `design-taste-frontend`, pinned equal to `lib/installer/frontend-skills.mjs` `FRONTEND_SKILLS` by a test). A project with no frontend skill installed is not a frontend project the UX role can serve, so the seat never opens.
 - **Inside a live run** both are refused with `envelope <role>: run <ITEM> is live in this session; <role> runs from /cc-spec before a run, not inside one`. Another session's or an unreadable run file gets the existing refusal.
 
@@ -86,7 +87,7 @@ Each hands back a v8 envelope (`"v":8`) claiming only `boundary_routed`.
 - `## User Stories` has at least one bullet, and every bullet matches `- As a <x>, I want <y>, so that <z>`;
 - `## Requirements` has at least one bullet, and its bullets are `- R1: ...`, `- R2: ...` numbered consecutively from 1.
 
-CRLF input reads as LF. CLI: `node requirements.mjs check <path>` prints `REQUIREMENTS: complete` and exits 0, or `REQUIREMENTS: incomplete` followed by one `- <problem>` line per problem and exits 1; a missing argument or unreadable file prints `requirements: <reason>` to stderr and exits 2. `node:` builtins only.
+CRLF input reads as LF and a leading UTF-8 BOM is dropped. Only a column-0 `- ` line is a bullet (an indented one is detail), a section whose whole body is `None.` passes, R ids are numbered against the well-formed R bullets only, and a `## ` line inside a ``` fence is body text (PR #385 review). CLI: `node requirements.mjs check <path>` prints `REQUIREMENTS: complete` and exits 0, or `REQUIREMENTS: incomplete` followed by one `- <problem>` line per problem and exits 1; a missing argument or unreadable file prints `requirements: <reason>` to stderr and exits 2. `node:` builtins only.
 
 ### [C2] `/cc-spec` intake (both `cc-spec.md` mirrors, rendered to the other harnesses)
 

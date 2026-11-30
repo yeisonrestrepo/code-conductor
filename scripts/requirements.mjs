@@ -13,11 +13,15 @@ const STORY = /^- As an? .+, I want .+, so that .+$/;
 const REQUIREMENT = /^- R(\d+): \S/;
 const USAGE = 'usage: requirements.mjs check <path>';
 
-// Each `## ` heading with the lines up to the next one.
+const FENCE = /^\s*```/;
+
+// Each `## ` heading with the lines up to the next one; a `## ` line inside a ``` fence is body text.
 function sections(lines) {
   const found = [];
+  let fenced = false;
   for (const line of lines) {
-    if (line.startsWith('## ')) found.push({ name: line.slice(3).trim(), body: [] });
+    if (FENCE.test(line)) fenced = !fenced;
+    if (!fenced && line.startsWith('## ')) found.push({ name: line.slice(3).trim(), body: [] });
     else if (found.length) found.at(-1).body.push(line);
   }
   return found;
@@ -39,7 +43,8 @@ function shapeProblems(found) {
   return problems;
 }
 
-const bullets = (body) => body.filter((l) => l.startsWith('- '));
+// Only a column-0 `- ` line is a bullet; an indented one is detail under the bullet above it.
+const bullets = (body) => body.filter((l) => l.startsWith('- ')).map((l) => l.trimEnd());
 
 function storyProblems(body) {
   const list = bullets(body);
@@ -47,19 +52,23 @@ function storyProblems(body) {
   return list.filter((l) => !STORY.test(l)).map((l) => `user story "${l}" is not "- As a <user>, I want <goal>, so that <benefit>"`);
 }
 
+// Each well-formed R bullet is numbered against the others, so one malformed bullet is one problem, not a cascade.
 function requirementProblems(body) {
   const list = bullets(body);
   if (!list.length) return ['section "Requirements" has no "- R1: ..." bullet'];
-  return list.flatMap((l, i) => {
-    const id = REQUIREMENT.exec(l)?.[1];
-    if (id === undefined) return [`requirement "${l}" is not "- R<n>: <text>"`];
-    return Number(id) === i + 1 ? [] : [`requirement "${l}" should be R${i + 1}`];
-  });
+  const malformed = list.filter((l) => !REQUIREMENT.test(l)).map((l) => `requirement "${l}" is not "- R<n>: <text>"`);
+  const numbered = list.filter((l) => REQUIREMENT.test(l))
+    .flatMap((l, i) => (Number(REQUIREMENT.exec(l)[1]) === i + 1 ? [] : [`requirement "${l}" should be R${i + 1}`]));
+  return [...malformed, ...numbered];
 }
 
+// The analyst profile allows `None.` in every section.
+const isNone = (body) => body.length === 1 && body[0] === 'None.';
+
 function bodyProblems(section) {
-  const body = section.body.map((l) => l.trim()).filter(Boolean);
+  const body = section.body.filter((l) => l.trim() !== '');
   if (!body.length) return [`section "${section.name}" is empty`];
+  if (isNone(body.map((l) => l.trim()))) return [];
   if (section.name === 'User Stories') return storyProblems(body);
   if (section.name === 'Requirements') return requirementProblems(body);
   return [];
@@ -67,7 +76,7 @@ function bodyProblems(section) {
 
 // The problems that keep the document from being complete; none means complete.
 export function checkRequirements(text) {
-  const lines = text.replace(/\r\n/g, '\n').split('\n');
+  const lines = text.replace(/^﻿/, '').replace(/\r\n/g, '\n').split('\n');
   const first = lines.find((l) => l.trim() !== '') ?? '';
   const problems = TITLE.test(first) ? [] : ['the first line is not "# Requirements: <title>"'];
   const found = sections(lines);

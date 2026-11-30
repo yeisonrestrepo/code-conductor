@@ -1932,7 +1932,9 @@ function recordHalt(root, halt) {
 // FEAT-061: a phase command dispatches its role outside a run. With a run file present, even a foreign or broken one, the verb writes nothing: the envelope path is the run's.
 const ENVELOPE_ROLES = ['spec', 'plan', 'audit', 'qa', 'docs', 'release', 'analyst', 'ux'];
 const ENVELOPE_USAGE = 'usage: orchestrate.mjs envelope <spec|plan|audit|qa|docs|release|analyst|ux> [--item <label>] | --clear';
-// FEAT-032: the FEAT-037 skill stack ux consumes; a test pins it to lib/installer/frontend-skills.mjs, which a deployed script cannot import.
+// FEAT-032: the FEAT-037 skill stack ux consumes. A copy, not an import: deploy.mjs ships only
+// lib/installer/merge-md.mjs beside .claude/scripts, and frontend-skills.mjs also imports file-digests,
+// file-merge and plugins, so the import would not resolve from the installed location. A test pins the copy.
 export const UX_SKILLS = ['impeccable', 'emil-design-eng', 'design-taste-frontend'];
 const LABEL = /^[a-zA-Z0-9._-]+$/; // The sys.s pattern snap-validate enforces.
 
@@ -1996,8 +1998,9 @@ function releaseScope(root) {
   }
 }
 
-// FEAT-032: the spec glob ends in `/**`, so the analyst reaches requirements files there and never the spec itself.
-const requirementsScope = (specScope) => specScope.map((glob) => `${glob}/*-requirements.md`);
+// FEAT-032: the spec glob ends in `/**`; the item's lowercased label pins the analyst to its own requirements file,
+// never the spec and never another item's requirements (PR #385 review).
+const requirementsScope = (specScope, label) => specScope.map((glob) => `${glob}/*-${label.toLowerCase()}-requirements.md`);
 
 // FEAT-032 E3: a project without the FEAT-037 stack has nothing for ux to consume, so the seat stays closed.
 function checkUxSkills(root) {
@@ -2011,7 +2014,7 @@ function adhocFields(root, role, label) {
     ph: PHASE[role], c: headCommit(root), s: label, n: [], f: [], d: [], x: [], role, tk: ROLE_ARTIFACTS[role].tk, gate: expectedGate(role),
   };
   if (role === 'spec' || role === 'plan') fields.scope = resolveDocs(root, label).scopes[role];
-  if (role === 'analyst') fields.scope = requirementsScope(resolveDocs(root, label).scopes.spec);
+  if (role === 'analyst') fields.scope = requirementsScope(resolveDocs(root, label).scopes.spec, label);
   if (role === 'docs') fields.scope = docsScope(root);
   if (role === 'release') fields.scope = releaseScope(root);
   if (role === 'qa') fields.p = { test_command: checkTestCommand(resolveTestCommand(root)) };

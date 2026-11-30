@@ -113,11 +113,16 @@ describe('cc-spec mirrors', () => {
     'Dispatch `Agent({ subagent_type: "ux"',
     "Copy its `- UX<k>:` lines verbatim into the spec's `## UX Constraints` section",
     '## UX Constraints\n[Only when the UX agent ran',
+    // PR #385 review: ops.f carries a :C|M|D suffix, and the flags are not search terms.
+    "Run step 1 on the path its hand-back lists in `ops.f`, with its `:C`, `:M` or `:D` suffix removed (`<path>:C` is checked as `<path>`).",
+    'Run: `grep -r -l -e "<topic>" src/ --include="*.{ts,js,py,java,go,rs}" 2>/dev/null | head -20`, where `<topic>` is `$ARGUMENTS` without `--analyst`, `--ux` and `--delegate`.',
   ];
   it.each(SPEC_MIRRORS)('%s carries the FEAT-032 intake before the questions', (rel) => {
     const text = read(rel);
     for (const phrase of INTAKE) expect(text).toContain(phrase);
     expect(text.indexOf('## Analyst and UX intake (FEAT-032)')).toBeLessThan(text.indexOf('Then ask only for missing context.'));
+    expect(text).not.toContain('Run step 1 on the file its hand-back lists in `ops.f`.');
+    expect(text).not.toContain('grep -r "$ARGUMENTS"');
   });
 });
 

@@ -50,6 +50,33 @@ describe('checkRequirements [FEAT-032 E1]', () => {
   it('names an unknown section', () => {
     expect(checkRequirements(`${doc()}\n## Notes\nx\n`)).toContain('section "Notes" is not part of the fixed shape');
   });
+
+  // PR #385 review: valid documents the first version rejected.
+  it('reads only column-0 "- " lines as bullets, so an indented sub-bullet is detail', () => {
+    const text = doc({
+      ...BODIES,
+      'User Stories': '- As an admin, I want a CSV export, so that I can audit usage.\n  - Includes hidden columns.',
+      Requirements: '- R1: Export every visible column.\n  - Dates use ISO 8601.\n- R2: Name the file after the report.',
+    });
+    expect(checkRequirements(text)).toEqual([]);
+  });
+
+  it.each(['User Stories', 'Requirements'])('accepts None. as the body of %s, as every section allows', (name) => {
+    expect(checkRequirements(doc({ ...BODIES, [name]: 'None.' }))).toEqual([]);
+  });
+
+  it('numbers requirements against the well-formed R bullets only', () => {
+    const problems = checkRequirements(doc({ ...BODIES, Requirements: '- R1: a\n- oops\n- R2: b' }));
+    expect(problems).toEqual(['requirement "- oops" is not "- R<n>: <text>"']);
+  });
+
+  it('ignores a "## " line inside a fenced block', () => {
+    expect(checkRequirements(doc({ ...BODIES, Problem: 'The export prints:\n```\n## Header\n```' }))).toEqual([]);
+  });
+
+  it('strips a UTF-8 byte order mark before the title check', () => {
+    expect(checkRequirements(`﻿${doc()}`)).toEqual([]);
+  });
 });
 
 describe('requirements.mjs check [FEAT-032 E1]', () => {

@@ -3010,8 +3010,19 @@ describe('analyst and ux envelopes [FEAT-032]', () => {
     expect(validates('analyst')).toBe(0);
     expect(envelope()).toMatchObject({ v: 8, sys: { ph: 'spec', s: 'FEAT-011', role: 'analyst', tk: 'RW' }, ops: { gate: 'boundary_routed' } });
     expect(specScope[0].endsWith('/**')).toBe(true);
-    expect(envelope().ops.scope).toEqual([`${specScope[0]}/*-requirements.md`]);
+    expect(envelope().ops.scope).toEqual([`${specScope[0]}/*-feat-011-requirements.md`]);
     expect(existsSync(join(root, RUN_FILE))).toBe(false);
+  });
+
+  // PR #385 review: the scope carries the item, so the analyst cannot overwrite another item's requirements file.
+  it.each([['FEAT-099', 'feat-099'], ['adhoc', 'adhoc'], ['v1.2_x', 'v1.2_x']])('[E1] analyst --item %s pins the scope to that item\'s requirements file', (item, slug) => {
+    agents([...ROLES, 'analyst']);
+    expect(orch(['envelope', 'analyst', ...(item === 'adhoc' ? [] : ['--item', item])]).status).toBe(0);
+    const [glob] = envelope().ops.scope;
+    expect(glob.endsWith(`/**/*-${slug}-requirements.md`)).toBe(true);
+    const match = orchestrateModule.matchesSurface;
+    expect(match(`${glob.slice(0, glob.indexOf('/**'))}/2026-11-30-${slug}-requirements.md`, [glob])).toBe(true);
+    expect(match(`${glob.slice(0, glob.indexOf('/**'))}/2026-11-30-feat-011-requirements.md`, [glob])).toBe(false);
   });
 
   it.each(['impeccable', 'emil-design-eng', 'design-taste-frontend'])('[E2] ux installs a v8 read-only envelope with no scope when %s is installed', (name) => {

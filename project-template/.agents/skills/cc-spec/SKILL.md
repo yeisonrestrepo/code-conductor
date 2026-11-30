@@ -89,7 +89,7 @@ Two optional Define-band roles run here, before the questions below. Both are sk
    1. Run `node "$S/orchestrate.mjs" envelope analyst --item <ID-or-adhoc>`. Only a first stdout line that starts with `installed:` allows the dispatch; otherwise print `analyst not dispatched: <the verb's stderr line>` and continue without it.
    2. Dispatch `Agent({ subagent_type: "analyst", description: "write requirements", prompt })`. The brief names the item, the topic, the folder from the envelope's scope, the ticket snapshot `.conductor/ticket/<ITEM>.md` when it exists, and says that `/cc-spec` dispatched the agent outside any run.
    3. Show its report and `SNAP_HANDBACK` line, then run `node "$S/orchestrate.mjs" envelope --clear`, also when the agent was denied or ended without a hand-back.
-   4. Run step 1 on the file its hand-back lists in `ops.f`.
+   4. Run step 1 on the path its hand-back lists in `ops.f`, with its `:C`, `:M` or `:D` suffix removed (`<path>:C` is checked as `<path>`).
 3. **The UX agent (`--ux`).** Only with `--ux` in `$ARGUMENTS`, and only when the item changes user-facing UI; a backend-only item never instantiates UX.
    1. Run `node "$S/orchestrate.mjs" envelope ux --item <ID-or-adhoc>`. `ORCH_UX_NO_SKILLS` means no frontend design skill is installed: print `ux skipped: <the verb's stderr line>` and continue without it. Any other refusal is printed as `ux not dispatched: <the verb's stderr line>`.
    2. Dispatch `Agent({ subagent_type: "ux", description: "UX constraints", prompt })`. The brief names the item, the user-facing change, the files it touches, and says that `/cc-spec` dispatched the agent outside any run.
@@ -98,7 +98,7 @@ Two optional Define-band roles run here, before the questions below. Both are sk
 
 Search the codebase for existing code related to `$ARGUMENTS` before asking any questions.
 
-Run: `grep -r "$ARGUMENTS" src/ --include="*.{ts,js,py,java,go,rs}" -l 2>/dev/null | head -20`
+Run: `grep -r -l -e "<topic>" src/ --include="*.{ts,js,py,java,go,rs}" 2>/dev/null | head -20`, where `<topic>` is `$ARGUMENTS` without `--analyst`, `--ux` and `--delegate`.
 
 Then ask only for missing context. You need to understand:
 1. **Problem** — what is broken or missing?
