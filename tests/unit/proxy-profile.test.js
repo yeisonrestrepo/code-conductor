@@ -60,3 +60,24 @@ describe('proxy agent profile [FEAT-009]', () => {
     expect(MODEL_ROLES).not.toContain('proxy');
   });
 });
+
+// The phrases that keep the outbound wrap a lossless shortening of the core model's text.
+const WRAP_PINNED = [
+  '## Wrap mode',
+  'When your brief starts with `WRAP`',
+  'Read the named source file in slices of 150 lines or fewer',
+  'Keep every backticked span and every error code verbatim',
+  'add no claim the source does not make',
+  'End with exactly one `END REPLY` line',
+  'write no intent block',
+];
+
+describe('proxy wrap mode [FEAT-009 slice 2]', () => {
+  const text = read(TEMPLATE);
+
+  it('[AC5] pins wrap mode beside every slice-1 phrase, within the token budget and the mirror', () => {
+    for (const phrase of [...WRAP_PINNED, ...PINNED]) expect(text).toContain(phrase);
+    expect(Math.ceil(Buffer.byteLength(text, 'utf8') / 4)).toBeLessThanOrEqual(999);
+    expect(read(MIRROR)).toBe(text);
+  });
+});
