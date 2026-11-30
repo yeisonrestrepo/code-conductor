@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join, resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { AGENT_PREAMBLE, AGENT_SOURCE_DIR, OPENCODE_PREAMBLE, PREAMBLE, SOURCE_DIRS, renderAgent, renderAll, renderCommand, staleRenders } from '../../lib/installer/harness-commands.mjs';
+import { AGENT_PREAMBLE, AGENT_SOURCE_DIR, ANTIGRAVITY_AGENT_PREAMBLE, ANTIGRAVITY_PLUGIN_DIR, OPENCODE_PREAMBLE, PREAMBLE, SOURCE_DIRS, renderAgent, renderAll, renderAntigravityAgent, renderCommand, staleRenders } from '../../lib/installer/harness-commands.mjs';
 
 // FEAT-048 slice 3 (#97): agy workflows and Codex skills are rendered from the cc-* sources.
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
@@ -87,14 +87,25 @@ describe('renderCommand: OpenCode command', () => {
 
 describe('rendered files stay in sync with the sources (drift)', () => {
   const rendered = renderAll(ROOT);
-  it('renders one workflow, one skill and one OpenCode command per cc-* source, and one OpenCode agent per band agent', () => {
+  it('renders one workflow, one skill and one OpenCode command per cc-* source, and one OpenCode agent and one Antigravity plugin agent per band agent', () => {
     const sources = SOURCE_DIRS.flatMap((d) => readdirSync(join(ROOT, d)).filter((f) => /^cc-.*\.md$/.test(f)));
     const agents = readdirSync(join(ROOT, AGENT_SOURCE_DIR)).filter((f) => f.endsWith('.md'));
     expect(agents.length).toBeGreaterThan(0);
-    expect(rendered.size).toBe(sources.length * 3 + agents.length);
+    expect(rendered.size).toBe(sources.length * 3 + agents.length * 2);
     expect([...rendered.keys()].filter((k) => k.startsWith('.opencode/command/'))).toHaveLength(sources.length);
     expect([...rendered.keys()].filter((k) => k.startsWith('.opencode/agent/')).sort())
       .toEqual(agents.map((f) => `.opencode/agent/conductor-${f}`).sort());
+    expect([...rendered.keys()].filter((k) => k.startsWith(`${ANTIGRAVITY_PLUGIN_DIR}/agents/`)).sort())
+      .toEqual(agents.map((f) => `${ANTIGRAVITY_PLUGIN_DIR}/agents/conductor-${f}`).sort());
+  });
+  it('every Antigravity workflow maps the agent names it may dispatch to their plugin names (FEAT-048 slice 9)', () => {
+    for (const [rel, text] of rendered) {
+      if (rel.startsWith('.agents/workflows/')) expect(text).toContain('is the Antigravity subagent conductor-audit');
+    }
+  });
+  it('ships a plugin manifest beside the rendered plugin agents', () => {
+    const manifest = JSON.parse(readFileSync(join(ROOT, 'project-template', ANTIGRAVITY_PLUGIN_DIR, 'plugin.json'), 'utf8'));
+    expect(manifest.name).toBe('code-conductor');
   });
   // Commands only: OpenCode does not template an agent prompt. Measured on 1.19.6, an agent
   // body's !`...` did not run and its @file was not attached (FEAT-048 slice 6).
@@ -150,5 +161,31 @@ describe('renderAgent', () => {
   });
   it('renders a CRLF source like its LF form', () => {
     expect(renderAgent('audit', AGENT('Read').replace(/\n/g, '\r\n'))).toBe(renderAgent('audit', AGENT('Read')));
+  });
+});
+
+// FEAT-048 slice 9 (#97): band agents become agents of a project plugin agy loads from
+// .agents/plugins/. agy 1.5.18 takes a YAML list of its own tool names and has no grep or glob.
+describe('renderAntigravityAgent', () => {
+  it('names the agent conductor-<role> and maps the read-only tools to read_file', () => {
+    expect(agentFrontmatter(renderAntigravityAgent('audit', AGENT('Read, Grep, Glob')))).toBe(
+      '---\nname: conductor-audit\ndescription: "Review it."\ntools: [read_file]',
+    );
+  });
+  it('maps Write, Edit and Bash to write_file, edit_file and run_command', () => {
+    expect(agentFrontmatter(renderAntigravityAgent('code', AGENT('Read, Grep, Glob, Write, Edit, Bash'))).split('\n')[3])
+      .toBe('tools: [read_file, write_file, edit_file, run_command]');
+  });
+  it('drops the Claude Code-only keys and keeps the body after the preamble', () => {
+    const text = renderAntigravityAgent('audit', AGENT('Read'));
+    expect(text).not.toMatch(/^(default-model|omitClaudeMd|model):/m);
+    expect(text.split(ANTIGRAVITY_AGENT_PREAMBLE)).toHaveLength(2);
+    expect(text.endsWith('\n\nYou are audit.\n')).toBe(true);
+  });
+  it('throws naming the agent and the tool when a tool has no Antigravity mapping', () => {
+    expect(() => renderAntigravityAgent('odd', AGENT('Read, WebFetch'))).toThrow('odd: tool "WebFetch" has no Antigravity tool mapping');
+  });
+  it('renders a CRLF source like its LF form', () => {
+    expect(renderAntigravityAgent('audit', AGENT('Read').replace(/\n/g, '\r\n'))).toBe(renderAntigravityAgent('audit', AGENT('Read')));
   });
 });

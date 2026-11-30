@@ -134,3 +134,137 @@ describe('Antigravity adapter: fails closed', () => {
     expect(hook(dir, runCommand(dir, { CommandLine: 'echo hi' }))).toMatch(/output was not JSON/);
   });
 });
+
+// FEAT-048 slice 9 (#97): band agents run as agy subagents. Shapes recorded on agy 1.5.18:
+// a subagent's own calls carry its conversationId and transcriptPath; its transcript opens
+// with the parent's message, and the parent's transcript holds the invoke_subagent call.
+const MAIN = '11111111-1111-4111-8111-111111111111';
+const CHILD = '22222222-2222-4222-8222-222222222222';
+const GRANDCHILD = '33333333-3333-4333-8333-333333333333';
+const BRIEF = 'Item: FEAT-1\nScope: src/**\nSay `hi` & <done>';
+
+const userInput = { step_index: 0, source: 'USER_EXPLICIT', type: 'USER_INPUT', content: '<USER_REQUEST>\nhi\n</USER_REQUEST>' };
+const sentBy = (from, prompt) => ({
+  step_index: 0, source: 'SYSTEM', type: 'SYSTEM_MESSAGE',
+  content: `The following is a <SYSTEM_MESSAGE> not actually sent by the user. It is provided by the system as important information to pay attention to.\n\n<SYSTEM_MESSAGE>\n[Message] timestamp=2026-11-30T19:10:13Z sender=${from} priority=MESSAGE_PRIORITY_HIGH content=${prompt}\n</SYSTEM_MESSAGE>`,
+});
+// Our own PreInvocation adapter's system message, which agy writes before a subagent's first
+// message (measured live on 1.5.18): a guard that read only line one took the subagent for
+// the main session.
+const injected = {
+  step_index: 0, source: 'SYSTEM_SDK', type: 'SYSTEM_MESSAGE',
+  content: 'The following is a <SYSTEM_MESSAGE> not actually sent by the user. It is provided by the system as important information to pay attention to.\n\n<SYSTEM_MESSAGE>\nThe following system message was injected by a PreInvocation hook:\n[VERBOSITY:MIN] One sentence.\n</SYSTEM_MESSAGE>',
+};
+const dispatched = (...calls) => ({
+  step_index: 1, source: 'MODEL', type: 'PLANNER_RESPONSE',
+  tool_calls: calls.map(([TypeName, Prompt]) => ({ name: 'invoke_subagent', args: { Prompt, Role: 'Band role', TypeName } })),
+});
+
+function transcript(brain, id, steps) {
+  const dir = join(brain, id, '.system_generated', 'logs');
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(join(dir, 'transcript_full.jsonl'), steps.map((s) => JSON.stringify(s)).join('\n') + '\n');
+  return join(dir, 'transcript_full.jsonl');
+}
+const from = (event, id, path) => ({ ...event, conversationId: id, transcriptPath: path });
+const invoke = (dir, args) => ({ cwd: dir, hookEventName: 'PreToolUse', toolCall: { id: 'call_inv', name: 'invoke_subagent', args: { Prompt: BRIEF, Role: 'Band role', TypeName: 'conductor-code', ...args } } });
+const message = (dir, args) => ({ cwd: dir, hookEventName: 'PreToolUse', toolCall: { id: 'call_msg', name: 'send_message', args: { Message: 'done', ...args } } });
+const liveRun = (dir, sessionId) => writeFileSync(join(dir, '.claude', 'memory', 'orchestrator-run.json'), JSON.stringify({
+  v: 1, session_id: sessionId, item: 'FEAT-1', started: '2026-11-30T00:00:00.000Z', gate: 'define_approved', test_command: 'npm test', test_surface: ['tests/**'],
+}));
+const envelope = (dir, role, scope) => writeFileSync(join(dir, '.claude', 'memory', 'band-envelope.json'), JSON.stringify({
+  v: 3, sys: { ph: 'impl', c: 'abc1234', s: 'feat1', role, tk: 'RW' }, ops: { n: [], f: [], scope, gate: 'define_approved' }, mem: { d: [], x: [] },
+}));
+
+// A main session that dispatched conductor-code, which dispatched conductor-qa.
+function family() {
+  const dir = scaffold();
+  const brain = join(dir, 'brain');
+  const paths = {
+    main: transcript(brain, MAIN, [userInput, injected, dispatched(['conductor-code', BRIEF])]),
+    child: transcript(brain, CHILD, [injected, sentBy(MAIN, BRIEF), dispatched(['conductor-qa', 'Run the suite.'])]),
+    grandchild: transcript(brain, GRANDCHILD, [sentBy(CHILD, 'Run the suite.')]),
+  };
+  return { dir, brain, paths };
+}
+
+describe('Antigravity adapter: invoke_subagent and send_message (FEAT-048 slice 9)', () => {
+  it('lets the main session dispatch a band agent', () => {
+    const { dir, paths } = family();
+    expect(hook(dir, from(invoke(dir), MAIN, paths.main))).toBe('');
+  });
+  it('blocks invoke_subagent with an argument it does not know, naming it', () => {
+    const { dir, paths } = family();
+    expect(hook(dir, from(invoke(dir, { Background: true }), MAIN, paths.main))).toMatch(/"invoke_subagent": argument "Background" not covered/);
+  });
+  it('blocks invoke_subagent with no TypeName', () => {
+    const { dir, paths } = family();
+    expect(hook(dir, from(invoke(dir, { TypeName: '' }), MAIN, paths.main))).toMatch(/argument "TypeName" must be a non-empty string/);
+  });
+  it('lets a subagent report to its parent, even while a run is live', () => {
+    const { dir, paths } = family();
+    liveRun(dir, MAIN);
+    expect(hook(dir, from(message(dir, { Recipient: MAIN }), CHILD, paths.child))).toBe('');
+  });
+  it('sends a subagent message to anyone else through Guard 6 R7, keyed on the root session', () => {
+    const { dir, paths } = family();
+    liveRun(dir, MAIN);
+    expect(hook(dir, from(message(dir, { Recipient: MAIN }), GRANDCHILD, paths.grandchild))).toMatch(/ORCH_NESTED_DISPATCH: SendMessage from agent qa/);
+  });
+  it('denies a band agent dispatching during a live run (Guard 6 R7)', () => {
+    const { dir, paths } = family();
+    liveRun(dir, MAIN);
+    expect(hook(dir, from(invoke(dir), CHILD, paths.child))).toMatch(/ORCH_NESTED_DISPATCH: Agent from agent code/);
+  });
+  it('blocks send_message with an argument it does not know, naming it', () => {
+    const { dir, paths } = family();
+    expect(hook(dir, from(message(dir, { Recipient: MAIN, Priority: 'high' }), CHILD, paths.child))).toMatch(/"send_message": argument "Priority" not covered/);
+  });
+});
+
+describe('Antigravity adapter: subagent identity (FEAT-048 slice 9)', () => {
+  it('keys the main session on its own conversation for Guard 6', () => {
+    const { dir, paths } = family();
+    liveRun(dir, MAIN);
+    expect(hook(dir, from(writeFile(dir, 'fresh.txt'), MAIN, paths.main))).toMatch(/^Guard 6:/);
+    liveRun(dir, 'another-session');
+    expect(hook(dir, from(writeFile(dir, 'fresh.txt'), MAIN, paths.main))).toBe('');
+  });
+  it('gives a subagent its role, so Guard 5 holds it to the envelope scope', () => {
+    const { dir, paths } = family();
+    envelope(dir, 'code', ['src/**']);
+    expect(hook(dir, from(writeFile(dir, 'outside.txt'), CHILD, paths.child))).toMatch(/BAND_SCOPE_VIOLATION/);
+    mkdirSync(join(dir, 'src'), { recursive: true });
+    expect(hook(dir, from(writeFile(dir, join('src', 'a.js')), CHILD, paths.child))).toBe('');
+  });
+  it('names the role it found when the envelope belongs to another role', () => {
+    const { dir, paths } = family();
+    envelope(dir, 'qa', ['src/**']);
+    expect(hook(dir, from(writeFile(dir, join('src', 'a.js')), CHILD, paths.child))).toMatch(/BAND_ROLE_MISMATCH: agent code/);
+  });
+  it('blocks a subagent whose prompt two different agents were dispatched with', () => {
+    const { dir, brain } = family();
+    transcript(brain, MAIN, [userInput, dispatched(['conductor-code', BRIEF], ['conductor-qa', BRIEF])]);
+    const child = join(brain, CHILD, '.system_generated', 'logs', 'transcript_full.jsonl');
+    expect(hook(dir, from(writeFile(dir, 'x.txt'), CHILD, child))).toMatch(/could not identify .*2222.*conductor-code, conductor-qa/);
+  });
+  it('blocks a conversation that opens with neither the user\'s input nor a parent\'s message', () => {
+    const { dir, brain } = family();
+    const odd = transcript(brain, CHILD, [injected, { step_index: 1, source: 'MODEL', type: 'PLANNER_RESPONSE', content: 'hi' }]);
+    expect(hook(dir, from(writeFile(dir, 'x.txt'), CHILD, odd))).toMatch(/could not identify .*opens with neither/);
+  });
+  it('blocks a subagent its parent has no matching dispatch for', () => {
+    const { dir, brain } = family();
+    const orphan = transcript(brain, CHILD, [sentBy(MAIN, 'never dispatched')]);
+    expect(hook(dir, from(writeFile(dir, 'x.txt'), CHILD, orphan))).toMatch(/could not identify .*no invoke_subagent/);
+  });
+  it('blocks when the transcript is missing', () => {
+    const { dir, brain } = family();
+    const missing = join(brain, 'nobody', '.system_generated', 'logs', 'transcript_full.jsonl');
+    expect(hook(dir, from(writeFile(dir, 'x.txt'), 'nobody', missing))).toMatch(/could not identify .*nobody/);
+  });
+  it('blocks when the transcript is not in the conversation\'s own folder', () => {
+    const { dir, paths } = family();
+    expect(hook(dir, from(writeFile(dir, 'x.txt'), CHILD, paths.main))).toMatch(/could not identify .*not in its own folder/);
+  });
+});

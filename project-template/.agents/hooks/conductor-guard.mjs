@@ -6,7 +6,7 @@
 // Fail closed: an unmapped tool, a malformed argument or a guard that did not run blocks.
 import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
+import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const GUARD_TIMEOUT_MS = 60000;
@@ -37,7 +37,24 @@ function readFile(a, tool) {
   return one('Read', input);
 }
 
-// Arguments measured on agy 1.5.15. An argument outside a tool's list may change what runs or which
+// The installer names the band agents conductor-<role>; the guard knows them by role.
+const AGENT_PREFIX = 'conductor-';
+const roleOf = (type) => (type.startsWith(AGENT_PREFIX) ? type.slice(AGENT_PREFIX.length) : type);
+
+// Sent as Claude Code's Agent call, so Guard 6 sees a subagent dispatching (R7).
+function invokeSubagent(a, tool) {
+  if (!isText(a.TypeName)) return badArg(tool, 'TypeName', 'a non-empty string');
+  if (!isText(a.Prompt)) return badArg(tool, 'Prompt', 'a non-empty string');
+  return one('Agent', { subagent_type: roleOf(a.TypeName), description: a.Role, prompt: a.Prompt });
+}
+
+function sendMessage(a, tool) {
+  if (!isText(a.Recipient)) return badArg(tool, 'Recipient', 'a non-empty string');
+  if (typeof a.Message !== 'string') return badArg(tool, 'Message', 'a string');
+  return one('SendMessage', { to: a.Recipient, message: a.Message });
+}
+
+// Arguments measured on agy 1.5.15; invoke_subagent and send_message on 1.5.18. An argument outside a tool's list may change what runs or which
 // file is touched (a working directory, a sandbox switch, a path alias), so the call blocks until the
 // guard learns it (BUG-071 rule, extended to every mapped tool by BUG-093).
 const MAPPED = {
@@ -51,7 +68,79 @@ const MAPPED = {
     args: new Set(['Path', 'Target', 'Replacement', 'toolSummary']),
     map: (a, t) => (isText(a.Path) ? one('Edit', { file_path: a.Path, old_string: a.Target, new_string: a.Replacement }) : badArg(t, 'Path', 'a non-empty string')),
   },
+  invoke_subagent: { args: new Set(['TypeName', 'Role', 'Prompt', 'toolSummary']), map: invokeSubagent },
+  send_message: { args: new Set(['Recipient', 'Message', 'toolSummary']), map: sendMessage },
 };
+
+// FEAT-048 slice 9: agy gives a subagent its own conversation and hands no hook its type, so the
+// role comes from the transcripts agy writes at <brain>/<id>/.system_generated/logs/. A subagent's
+// transcript opens with its parent's message, and the parent's holds the invoke_subagent call.
+// Anything that does not read as measured on 1.5.18 blocks rather than guess a role.
+const MAX_HOPS = 32;
+const OPENING = /\n\[Message\] timestamp=\S+ sender=([A-Za-z0-9-]+) priority=\S+ content=([\s\S]*)\n<\/SYSTEM_MESSAGE>$/;
+const unidentified = (id, why) => `code-conductor guard could not identify the Antigravity conversation ${id}: ${why}`;
+const transcriptOf = (brain, id) => join(brain, id, '.system_generated', 'logs', 'transcript_full.jsonl');
+const readSteps = (path) => readFileSync(path, 'utf8').split('\n').filter((l) => l.trim() !== '').map((l) => JSON.parse(l));
+
+// null for a main conversation, which opens with the user's input. Steps agy's SDK writes, such
+// as the PreInvocation adapter's system message, can come first and are skipped; any other
+// opening is unknown, and an unknown opening must never pass for the main session.
+function openingMessage(brain, id) {
+  const first = readSteps(transcriptOf(brain, id)).find((s) => s && s.source !== 'SYSTEM_SDK');
+  if (first && first.type === 'USER_INPUT') return null;
+  const match = first && first.type === 'SYSTEM_MESSAGE' && typeof first.content === 'string' ? OPENING.exec(first.content) : null;
+  if (!match) throw new Error("its transcript opens with neither the user's input nor a parent's message");
+  return { parent: match[1], prompt: match[2] };
+}
+
+function dispatchedTypes(brain, parent, prompt) {
+  const types = new Set();
+  for (const step of readSteps(transcriptOf(brain, parent))) {
+    for (const call of Array.isArray(step.tool_calls) ? step.tool_calls : []) {
+      const args = call && call.name === 'invoke_subagent' ? call.args : null;
+      if (args && args.Prompt === prompt && isText(args.TypeName)) types.add(args.TypeName);
+    }
+  }
+  return [...types].sort();
+}
+
+// Claude Code keys a subagent's calls on the main session's id, and Guard 6 binds a run to it.
+function rootOf(brain, id) {
+  let current = id;
+  for (let hops = 0; hops < MAX_HOPS; hops++) {
+    const opening = openingMessage(brain, current);
+    if (!opening) return current;
+    current = opening.parent;
+  }
+  throw new Error(`it has more than ${MAX_HOPS} parents`);
+}
+
+function identifyIn(brain, id) {
+  const opening = openingMessage(brain, id);
+  if (!opening) return { who: { session_id: id } };
+  const types = dispatchedTypes(brain, opening.parent, opening.prompt);
+  if (types.length !== 1) {
+    throw new Error(types.length ? `its prompt was dispatched as ${types.join(', ')}` : `its parent ${opening.parent} has no invoke_subagent call with its prompt`);
+  }
+  return { who: { session_id: rootOf(brain, opening.parent), agent_type: roleOf(types[0]) }, parent: opening.parent };
+}
+
+// A call with no conversationId predates identity and is sent as before.
+export function identify(event) {
+  const id = event.conversationId;
+  if (id === undefined) return { who: {} };
+  if (!isText(id) || !isText(event.transcriptPath)) return { block: unidentified(String(id), 'the call has no conversationId or transcriptPath') };
+  const folder = dirname(dirname(dirname(event.transcriptPath)));
+  if (basename(folder) !== id) return { block: unidentified(id, `its transcript ${event.transcriptPath} is not in its own folder`) };
+  try {
+    return identifyIn(dirname(folder), id);
+  } catch (e) {
+    return { block: unidentified(id, e.message) };
+  }
+}
+
+// A subagent hands its report back with send_message to its parent; nothing else carries it.
+const isReport = (call, parent) => call.name === 'send_message' && isText(parent) && call.args.Recipient === parent;
 
 export function mapToolCall(toolCall) {
   if (!toolCall || typeof toolCall !== 'object') return { block: 'code-conductor guard blocked an Antigravity call with no toolCall' };
@@ -92,7 +181,10 @@ export function decide(stdinText) {
   const event = JSON.parse(stdinText);
   const mapped = mapToolCall(event && event.toolCall);
   if (mapped.block) return mapped.block;
-  const payload = { cwd: ROOT, hook_event_name: 'PreToolUse', ...mapped.payload };
+  const identity = identify(event);
+  if (identity.block) return identity.block;
+  if (isReport(event.toolCall, identity.parent)) return null;
+  const payload = { ...identity.who, cwd: ROOT, hook_event_name: 'PreToolUse', ...mapped.payload };
   return readDecision(runGuard(payload));
 }
 
