@@ -1,5 +1,5 @@
 {
   "name": "code-conductor",
   "version": "1.0.0",
-  "description": "code-conductor band agents (spec, plan, test-writer, code, qa, audit, security, docs, release, define-review) as Antigravity subagents, each named conductor-<role>."
+  "description": "code-conductor's agents as Antigravity subagents, each named conductor-<role>."
 }
