@@ -41,6 +41,7 @@ tests/.tmp/
 !/.claude/agents/define-review.md
 !/.claude/agents/docs.md
 !/.claude/agents/plan.md
+!/.claude/agents/proxy.md
 !/.claude/agents/qa.md
 !/.claude/agents/release.md
 !/.claude/agents/security.md
