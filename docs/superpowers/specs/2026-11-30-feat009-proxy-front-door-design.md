@@ -64,6 +64,9 @@ When the brief starts with `WRAP`:
   - every error code matching `\b[A-Z][A-Z0-9]*_[A-Z0-9_]*[A-Z0-9]\b`.
 
   The tokens are deduplicated and returned in first-seen order.
+- **Amended on review of PR #388.** A `[SECURITY]` or `[BUG]` line may hold neither kind of token, and Response Tags never suppresses those tags. So:
+  - `wrapTokens` also returns every source line that starts with `[SECURITY]` or `[BUG]`, trimmed, after the tokens above;
+  - the Proxy-First rule never wraps a reply that holds such a line, or that asks the developer to confirm or approve an action.
 - `wrapCheck(source, reply)` returns `{ reply, kept }`, where `reply` is the text before `END REPLY`. It throws `WrapError` with the code `PROXY_WRAP_INVALID` when:
   - either input exceeds `REPORT_MAX_BYTES`;
   - `END REPLY` is not the last non-blank line, or appears more than once;

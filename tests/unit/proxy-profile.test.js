@@ -139,3 +139,13 @@ describe('proxy front door documentation [FEAT-009 slice 2 AC7]', () => {
     for (const phrase of ['Proxy-First', '`- Proxy: off`', '`PROXY_WRAP_INVALID`']) expect(wiki).toContain(phrase);
   });
 });
+
+// Review finding on PR #388: the never-suppressed tags and a confirmation prompt must reach the developer as written.
+describe('Proxy-First never wraps a finding or a confirmation prompt [FEAT-009 slice 2]', () => {
+  const template = read('project-template/CLAUDE.md');
+  const section = template.slice(template.indexOf('### Proxy-First'), template.indexOf('### Search-First'));
+
+  it('skips the wrap for a [SECURITY] or [BUG] line and for a confirm-or-approve question', () => {
+    expect(section).toContain('Never wrap a reply that holds a `[SECURITY]` or `[BUG]` line, or that asks the developer to confirm or approve an action: relay it as written.');
+  });
+});

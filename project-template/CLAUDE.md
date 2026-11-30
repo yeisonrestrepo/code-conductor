@@ -65,6 +65,7 @@ A free-text request from the developer goes to the `proxy` agent first, so the c
 - **Outbound:** when a reply would run past 20 lines, write it to `.conductor/proxy/source.md`, dispatch `proxy` with a brief that starts with `WRAP` and names that file, write its report to `.conductor/proxy/reply.txt`, then run `node .claude/scripts/proxy-intent.mjs wrap-check .conductor/proxy/source.md < .conductor/proxy/reply.txt`.
   - `PROXY_WRAP_OK`: relay the reply without its `END REPLY` line.
   - `PROXY_WRAP_INVALID`: relay the source.
+  - Never wrap a reply that holds a `[SECURITY]` or `[BUG]` line, or that asks the developer to confirm or approve an action: relay it as written.
 
 ### Search-First
 Before modifying any file:

@@ -85,9 +85,14 @@ export class WrapError extends Error {
   }
 }
 
+// Response Tags never suppresses these two, and a finding line may hold neither a
+// backticked span nor an error code, so the whole line is a token of its own.
+const FINDING_LINE = /^\[(SECURITY|BUG)\]/;
+
 export function wrapTokens(source) {
   const tokens = [...source.matchAll(WRAP_TOKEN)].map((m) => m[1] ?? m[0]).filter((t) => t.trim() !== '');
-  return [...new Set(tokens)];
+  const findings = source.split(/\r?\n/).map((l) => l.trim()).filter((l) => FINDING_LINE.test(l));
+  return [...new Set([...tokens, ...findings])];
 }
 
 function replyBody(reply) {

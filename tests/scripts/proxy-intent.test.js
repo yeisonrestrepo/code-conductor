@@ -218,3 +218,30 @@ describe('proxy-intent.mjs wrap-check [FEAT-009 slice 2 AC4]', () => {
     expect(cli(['wrap'], wrapped()).status).toBe(2);
   });
 });
+
+// Review finding on PR #388: a finding line holds no backticked span and no error code,
+// so the wrap could lose it although Response Tags says it is never suppressed.
+describe('wrapCheck keeps finding lines [FEAT-009 slice 2]', () => {
+  const SECURITY = '[SECURITY] src/login.js:14 — A03: the query is built by string concatenation';
+  const BUG = '[BUG] src/cart.js:88 — the total skips the last line item';
+  const FINDINGS = ['The review is done and the change is safe to merge after two fixes.', `  ${SECURITY}  `, BUG, 'Everything else in the diff reads cleanly and needs no change at all.'].join('\n');
+
+  it('adds each [SECURITY] and [BUG] line, trimmed, to the required tokens', () => {
+    expect(wrapTokens(FINDINGS)).toEqual([SECURITY, BUG]);
+    expect(wrapTokens(`${BUG}\n${BUG}\nsee \`a.mjs\``)).toEqual(['a.mjs', BUG]);
+  });
+
+  it('takes no token from a tag that does not start its line', () => {
+    expect(wrapTokens('No [BUG] and no [SECURITY] finding.\n[BUGFIX] done')).toEqual([]);
+  });
+
+  it('accepts a rewrite that keeps both lines verbatim', () => {
+    expect(wrapCheck(FINDINGS, `Two fixes needed.\n${SECURITY}\n${BUG}\nEND REPLY\n`).kept).toBe(2);
+  });
+
+  it.each([
+    ['a dropped [SECURITY] line', `Two fixes needed.\n${BUG}`, /dropped 1 token: \[SECURITY\] src\/login\.js:14/],
+    ['a dropped [BUG] line', `Two fixes needed.\n${SECURITY}`, /dropped 1 token: \[BUG\] src\/cart\.js:88/],
+    ['a paraphrased finding', `${SECURITY}\n[BUG] src/cart.js:88 — total is wrong`, /dropped 1 token: \[BUG\]/],
+  ])('refuses %s', (_name, body, reason) => wrapFails(FINDINGS, wrapped(body), reason));
+});
