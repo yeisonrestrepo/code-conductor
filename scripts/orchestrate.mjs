@@ -147,6 +147,9 @@ export const ROLE_ARTIFACTS = {
   release: { tk: 'RW', scope: null },
   // Test-writer's scope comes from its plan task, as code's does (FEAT-033).
   'test-writer': { tk: 'RW', scope: null },
+  // FEAT-032: analyst's scope is the requirements files beside the spec; ux is read-only and has none.
+  analyst: { tk: 'RW', scope: null },
+  ux: { tk: 'R', scope: null },
 };
 // The router table's "may hand back" column.
 // FEAT-036 C9, FEAT-035 C7: docs and release claim their entry gate; no role claims ship_released.
@@ -156,8 +159,10 @@ export const MAY_HAND_BACK = {
   docs: ['verify_pass'],
   release: ['verify_pass'],
   'test-writer': ['build_executed'],
+  analyst: ['boundary_routed'],
+  ux: ['boundary_routed'],
 };
-const PHASE = { spec: 'spec', plan: 'plan', code: 'impl', audit: 'rev', qa: 'rev', security: 'rev', docs: 'rev', release: 'impl', 'test-writer': 'impl' };
+const PHASE = { spec: 'spec', plan: 'plan', code: 'impl', audit: 'rev', qa: 'rev', security: 'rev', docs: 'rev', release: 'impl', 'test-writer': 'impl', analyst: 'spec', ux: 'spec' };
 // Guard 7's chaining set (FEAT-012 D7). The hook carries a copy pinned to this one (D10).
 export const SHELL_METACHARACTERS = [';', '&', '|', '`', '$(', '<', '>', '\n', '\r'];
 // D6: each package manager's invocation of the owner's `test` script. `bun test` would run
@@ -1925,8 +1930,10 @@ function recordHalt(root, halt) {
 }
 
 // FEAT-061: a phase command dispatches its role outside a run. With a run file present, even a foreign or broken one, the verb writes nothing: the envelope path is the run's.
-const ENVELOPE_ROLES = ['spec', 'plan', 'audit', 'qa', 'docs', 'release'];
-const ENVELOPE_USAGE = 'usage: orchestrate.mjs envelope <spec|plan|audit|qa|docs|release> [--item <label>] | --clear';
+const ENVELOPE_ROLES = ['spec', 'plan', 'audit', 'qa', 'docs', 'release', 'analyst', 'ux'];
+const ENVELOPE_USAGE = 'usage: orchestrate.mjs envelope <spec|plan|audit|qa|docs|release|analyst|ux> [--item <label>] | --clear';
+// FEAT-032: the FEAT-037 skill stack ux consumes; a test pins it to lib/installer/frontend-skills.mjs, which a deployed script cannot import.
+export const UX_SKILLS = ['impeccable', 'emil-design-eng', 'design-taste-frontend'];
 const LABEL = /^[a-zA-Z0-9._-]+$/; // The sys.s pattern snap-validate enforces.
 
 function parseEnvelopeArgs(args) {
@@ -1965,6 +1972,8 @@ function withRunFile(root, role, st) {
   if (role === 'docs' && live) throw new Refusal(`envelope docs: run ${st.run.item} is live in this session; reconcile documentation after a release, not inside a run`);
   // FEAT-035 C1: a release is cut from the mainline after a run, never inside one.
   if (role === 'release' && live) throw new Refusal(`envelope release: run ${st.run.item} is live in this session; cut a release after the run, not inside it`);
+  // FEAT-032: no run seats analyst or ux yet, so the Define-band message would name the wrong owner.
+  if ((role === 'analyst' || role === 'ux') && live) throw new Refusal(`envelope ${role}: run ${st.run.item} is live in this session; ${role} runs from /cc-spec before a run, not inside one`);
   if (live) {
     throw new Refusal(`envelope ${role}: run ${st.run.item} is live in this session and its Define band writes this document; continue with /cc-orchestrate, or end the run`);
   }
@@ -1987,11 +1996,22 @@ function releaseScope(root) {
   }
 }
 
+// FEAT-032: the spec glob ends in `/**`, so the analyst reaches requirements files there and never the spec itself.
+const requirementsScope = (specScope) => specScope.map((glob) => `${glob}/*-requirements.md`);
+
+// FEAT-032 E3: a project without the FEAT-037 stack has nothing for ux to consume, so the seat stays closed.
+function checkUxSkills(root) {
+  if (UX_SKILLS.some((name) => existsSync(join(root, '.claude', 'skills', name, 'SKILL.md')))) return;
+  throw new Halt('ORCH_UX_NO_SKILLS', `no frontend design skill is installed under .claude/skills/ (${UX_SKILLS.join(', ')}); ux has nothing to consume, so its seat stays closed`);
+}
+
 function adhocFields(root, role, label) {
+  if (role === 'ux') checkUxSkills(root);
   const fields = {
     ph: PHASE[role], c: headCommit(root), s: label, n: [], f: [], d: [], x: [], role, tk: ROLE_ARTIFACTS[role].tk, gate: expectedGate(role),
   };
   if (role === 'spec' || role === 'plan') fields.scope = resolveDocs(root, label).scopes[role];
+  if (role === 'analyst') fields.scope = requirementsScope(resolveDocs(root, label).scopes.spec);
   if (role === 'docs') fields.scope = docsScope(root);
   if (role === 'release') fields.scope = releaseScope(root);
   if (role === 'qa') fields.p = { test_command: checkTestCommand(resolveTestCommand(root)) };

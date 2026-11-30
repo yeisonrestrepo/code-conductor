@@ -98,6 +98,39 @@ describe('cc-spec mirrors', () => {
   it('differ only in the script path nesting', () => {
     expect(unnest(read(SPEC_MIRRORS[1]))).toBe(read(SPEC_MIRRORS[0]));
   });
+
+  // FEAT-032: the Analyst and UX intake runs before the questions, and each role is skippable.
+  const INTAKE = [
+    '## Analyst and UX intake (FEAT-032)',
+    'node "$S/requirements.mjs" check <path>',
+    'which are not asked again; ask only what its `## Open Questions` lists',
+    'Only with `--analyst` in `$ARGUMENTS` and no complete document from step 1',
+    'node "$S/orchestrate.mjs" envelope analyst --item <ID-or-adhoc>',
+    'Dispatch `Agent({ subagent_type: "analyst"',
+    'a backend-only item never instantiates UX',
+    'node "$S/orchestrate.mjs" envelope ux --item <ID-or-adhoc>',
+    '`ORCH_UX_NO_SKILLS` means no frontend design skill is installed',
+    'Dispatch `Agent({ subagent_type: "ux"',
+    "Copy its `- UX<k>:` lines verbatim into the spec's `## UX Constraints` section",
+    '## UX Constraints\n[Only when the UX agent ran',
+  ];
+  it.each(SPEC_MIRRORS)('%s carries the FEAT-032 intake before the questions', (rel) => {
+    const text = read(rel);
+    for (const phrase of INTAKE) expect(text).toContain(phrase);
+    expect(text.indexOf('## Analyst and UX intake (FEAT-032)')).toBeLessThan(text.indexOf('Then ask only for missing context.'));
+  });
+});
+
+// FEAT-032 C4: both CLAUDE.md mirrors name the two Define-band roles in their delegation tables.
+describe('delegation rows for analyst and ux [FEAT-032]', () => {
+  const ROWS = [
+    '| Requirements from a ticket | analyst agent (/cc-spec --analyst) |',
+    '| UX constraints (frontend)  | ux agent (/cc-spec --ux)           |',
+  ];
+  it.each(['CLAUDE.md', 'project-template/CLAUDE.md'])('%s carries both rows once', (rel) => {
+    const lines = read(rel).split('\n');
+    for (const row of ROWS) expect(lines.filter((l) => l === row)).toHaveLength(1);
+  });
 });
 
 const INIT_MIRRORS = ['.claude/commands/cc-init.md', 'project-template/.claude/commands/cc-init.md'];

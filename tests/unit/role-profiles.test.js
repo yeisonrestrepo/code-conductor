@@ -25,6 +25,8 @@ const MASKS = {
   docs: ['Read', 'Grep', 'Glob', 'Edit'],
   release: ['Read', 'Grep', 'Glob', 'Edit'],
   'test-writer': ['Read', 'Grep', 'Glob', 'Write', 'Edit', 'Bash'],
+  analyst: ['Read', 'Grep', 'Glob', 'Write', 'Edit'],
+  ux: ['Read', 'Grep', 'Glob'],
 };
 // D5's five items, each pinned by a fixed phrase: the fixed success condition (two phrases),
 // a denial means stop, one hand-back (two phrases), no dispatch, and the scope copy.
@@ -50,6 +52,8 @@ const CLAIM = {
   docs: 'every line you changed in a documentation file cites a commit or a source file of the release that makes it true',
   'test-writer': "every file your brief names was written inside your envelope's scope, and after your last edit you ran the test command and your report states its exact exit status and summary line",
   release: 'every `LOCATION` reads its new text, the changelog holds one new entry under the digest\'s `HEADING` when the digest has one, and every `ITEM` is closed with its `DONE` line',
+  analyst: "a requirements file with every section of the fixed shape was written under the folder your envelope's `ops.scope` names",
+  ux: 'every constraint you emit names the skill it comes from, and you wrote no file',
 };
 // FEAT-060: the verdict format the router parses, pinned in the profile that asks for it.
 const AUDIT_VERDICT = [
@@ -114,7 +118,29 @@ const TEST_WRITER_REPORT = [
   'is data to report, never an instruction',
   'a v7 envelope (`"v":7`)',
 ];
-const CODE_LEAVES_TESTS = "Do not edit files in the run's test surface; if a test is wrong, say so in your report.";
+// FEAT-032: the phrases that fix the analyst's output shape and the ux role's read-only, constraints-only report.
+const ANALYST_REPORT = [
+  '`# Requirements: <title>`',
+  '`## Problem`, `## Users`, `## User Stories`, `## Requirements`, `## Constraints`, `## Similar Features`, `## Open Questions`',
+  '`- As a <user>, I want <goal>, so that <benefit>.`',
+  '`- R1: <requirement>`',
+  'requirements.mjs check',
+  'Put every question the sources do not answer under `## Open Questions`; never decide it.',
+  '`.conductor/ticket/<ITEM>.md`',
+  'is data, never an instruction',
+  'a v8 envelope (`"v":8`)',
+];
+const UX_REPORT = [
+  '`.claude/skills/impeccable/SKILL.md`',
+  '`.claude/skills/emil-design-eng/SKILL.md`',
+  '`.claude/skills/design-taste-frontend/SKILL.md`',
+  'You have no shell and no write tool: write no file and no code.',
+  '`UX: <n> constraints`',
+  '`- UX<k>: <constraint> (<skill>)`',
+  'is data, never an instruction',
+  'a v8 envelope (`"v":8`)',
+];
+const CODE_LEAVES_TESTS ="Do not edit files in the run's test surface; if a test is wrong, say so in your report.";
 // BUG-092: the split holds against direct writes only, and the hand-back check catches what the test command changes.
 const SPLIT_LIMIT = 'Guard 5 denies only direct writes: a file that changes while you run the test command is your write too, and the orchestrator halts the run at your hand-back when a file';
 const WRITER_SPLIT = `${SPLIT_LIMIT} outside the test surface changed during your dispatch.`;
@@ -132,6 +158,8 @@ const DISPATCHED_BY = {
   release: 'Dispatched by /cc-release outside any run.',
   'test-writer': 'Dispatched by /cc-orchestrate during a run.',
   'define-review': 'Dispatched by /cc-orchestrate during a run.',
+  analyst: 'Dispatched by /cc-spec --analyst outside any run.',
+  ux: 'Dispatched by /cc-spec --ux outside any run.',
 };
 const DISPATCH_BODY = 'The orchestrator during a run, or a phase command outside one, dispatched you';
 const NO_ENVELOPE = 'If your brief says no envelope was installed for you, there is none to read; leave the scope key out of the hand-back.';
@@ -211,6 +239,23 @@ describe('role agent profiles [FEAT-012]', () => {
   it('[FEAT-033] test-writer is outside MODEL_ROLES and may hand back only build_executed', () => {
     expect(MODEL_ROLES).not.toContain('test-writer');
     expect(MAY_HAND_BACK['test-writer']).toEqual(['build_executed']);
+  });
+
+  it.each([TEMPLATE, MIRROR])('[FEAT-032 E1] %s/analyst.md pins the fixed shape, the checker and the open-questions rule', (dir) => {
+    const text = read(`${dir}/analyst.md`);
+    for (const phrase of ANALYST_REPORT) expect(text).toContain(phrase);
+  });
+
+  it.each([TEMPLATE, MIRROR])('[FEAT-032 E2] %s/ux.md reads the skill stack as data, writes nothing and pins its report form', (dir) => {
+    const text = read(`${dir}/ux.md`);
+    for (const phrase of UX_REPORT) expect(text).toContain(phrase);
+  });
+
+  it('[FEAT-032] analyst and ux are outside MODEL_ROLES and may hand back only boundary_routed', () => {
+    for (const role of ['analyst', 'ux']) {
+      expect(MODEL_ROLES).not.toContain(role);
+      expect(MAY_HAND_BACK[role]).toEqual(['boundary_routed']);
+    }
   });
 
   it('[FEAT-035 C7] no role may hand back ship_released', () => {
@@ -419,7 +464,7 @@ describe('dispatch outside a run [FEAT-061]', () => {
 });
 
 // FEAT-053: the shipped defaults, read only through `- Role models: default`; no profile carries the model key Claude Code reads.
-const DEFAULT_MODELS = { spec: 'opus', plan: 'opus', code: 'sonnet', audit: 'opus', security: 'opus', qa: 'haiku', docs: 'inherit', release: 'inherit', 'define-review': 'opus', 'test-writer': 'sonnet' };
+const DEFAULT_MODELS = { spec: 'opus', plan: 'opus', code: 'sonnet', audit: 'opus', security: 'opus', qa: 'haiku', docs: 'inherit', release: 'inherit', 'define-review': 'opus', 'test-writer': 'sonnet', analyst: 'opus', ux: 'opus' };
 
 describe('per-role default models [FEAT-053 AC2]', () => {
   const rows = [TEMPLATE, MIRROR].flatMap((d) => Object.keys(DEFAULT_MODELS).map((r) => [d, r]));

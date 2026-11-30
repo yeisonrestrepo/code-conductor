@@ -2857,7 +2857,7 @@ describe('pre-existing findings never reach the public part [FEAT-059]', () => {
 });
 
 describe('envelope verb outside a run [FEAT-061]', () => {
-  const ENV_USAGE = 'orchestrate: usage: orchestrate.mjs envelope <spec|plan|audit|qa|docs|release> [--item <label>] | --clear';
+  const ENV_USAGE = 'orchestrate: usage: orchestrate.mjs envelope <spec|plan|audit|qa|docs|release|analyst|ux> [--item <label>] | --clear';
   const INSTALLED = (role) => `installed: ${role} envelope at ${ENVELOPE_FILE}`;
   const validates = (role) => spawnSync(process.execPath, [join(REPO_ROOT, 'scripts/snap-validate.mjs'), join(root, ENVELOPE_FILE), '--to', role], { encoding: 'utf8' }).status;
   const walk = (dir) => (existsSync(dir) ? readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(join(dir, e.name)) : [join(dir, e.name)])) : []);
@@ -2989,6 +2989,68 @@ describe('envelope verb outside a run [FEAT-061]', () => {
     expect(r.status).toBe(2);
     expect(r.err).toContain('records no test command, so Guard 7 grants qa no shell');
     expect(runFile().halt).toBeNull();
+  });
+});
+
+describe('analyst and ux envelopes [FEAT-032]', () => {
+  const validates = (role) => spawnSync(process.execPath, [join(REPO_ROOT, 'scripts/snap-validate.mjs'), join(root, ENVELOPE_FILE), '--to', role], { encoding: 'utf8' }).status;
+  const skill = (name) => { mkdirSync(join(root, '.claude', 'skills', name), { recursive: true }); writeFileSync(join(root, '.claude', 'skills', name, 'SKILL.md'), '# skill\n'); };
+  const NO_SKILLS = 'orchestrate: ORCH_UX_NO_SKILLS: no frontend design skill is installed under .claude/skills/ (impeccable, emil-design-eng, design-taste-frontend); ux has nothing to consume, so its seat stays closed';
+
+  it('[E1] analyst installs a v8 RW envelope scoped to requirements files beside the spec', () => {
+    agents([...ROLES, 'analyst']);
+    expect(orch(['envelope', 'spec', '--item', 'FEAT-011']).status).toBe(0);
+    const specScope = envelope().ops.scope;
+    const r = orch(['envelope', 'analyst', '--item', 'FEAT-011']);
+    expect(r.status).toBe(0);
+    expect(r.out.split('\n')[0]).toBe(`installed: analyst envelope at ${ENVELOPE_FILE}`);
+    expect(validates('analyst')).toBe(0);
+    expect(envelope()).toMatchObject({ v: 8, sys: { ph: 'spec', s: 'FEAT-011', role: 'analyst', tk: 'RW' }, ops: { gate: 'boundary_routed' } });
+    expect(specScope[0].endsWith('/**')).toBe(true);
+    expect(envelope().ops.scope).toEqual([`${specScope[0]}/*-requirements.md`]);
+    expect(existsSync(join(root, RUN_FILE))).toBe(false);
+  });
+
+  it.each(['impeccable', 'emil-design-eng', 'design-taste-frontend'])('[E2] ux installs a v8 read-only envelope with no scope when %s is installed', (name) => {
+    agents(['ux']);
+    skill(name);
+    const r = orch(['envelope', 'ux', '--item', 'FEAT-011']);
+    expect(r.status).toBe(0);
+    expect(validates('ux')).toBe(0);
+    expect(envelope()).toMatchObject({ v: 8, sys: { ph: 'spec', role: 'ux', tk: 'R' }, ops: { gate: 'boundary_routed' } });
+    expect(envelope().ops.scope).toBeUndefined();
+  });
+
+  it('[E3] ux is refused with ORCH_UX_NO_SKILLS when no frontend skill is installed, and writes nothing', () => {
+    agents(['ux']);
+    mkdirSync(join(root, '.claude', 'skills', 'impeccable'), { recursive: true });
+    expect(orch(['envelope', 'ux'])).toEqual({ status: 2, out: '', err: NO_SKILLS });
+    expect(existsSync(join(root, ENVELOPE_FILE))).toBe(false);
+  });
+
+  it.each(['analyst', 'ux'])('[E3] %s is refused inside a live run and the run file is untouched', (role) => {
+    agents([...ROLES, 'analyst', 'ux']);
+    skill('impeccable');
+    expect(orch(['start', 'FEAT-011']).status).toBe(0);
+    const before = readFileSync(join(root, RUN_FILE), 'utf8');
+    const r = orch(['envelope', role]);
+    expect(r.status).toBe(2);
+    expect(r.err).toBe(`orchestrate: envelope ${role}: run FEAT-011 is live in this session; ${role} runs from /cc-spec before a run, not inside one`);
+    expect(readFileSync(join(root, RUN_FILE), 'utf8')).toBe(before);
+  });
+
+  it('UX_SKILLS names the FEAT-037 frontend skill stack', async () => {
+    const { FRONTEND_SKILLS } = await import('../../lib/installer/frontend-skills.mjs');
+    expect(orchestrateModule.UX_SKILLS).toEqual(FRONTEND_SKILLS.map((s) => s.name));
+  });
+
+  it('both roles may hand back only boundary_routed and stay outside MODEL_ROLES', () => {
+    for (const role of ['analyst', 'ux']) {
+      expect(orchestrateModule.MAY_HAND_BACK[role]).toEqual(['boundary_routed']);
+      expect(orchestrateModule.MODEL_ROLES).not.toContain(role);
+    }
+    expect(orchestrateModule.ROLE_ARTIFACTS.analyst.tk).toBe('RW');
+    expect(orchestrateModule.ROLE_ARTIFACTS.ux.tk).toBe('R');
   });
 });
 
@@ -5650,7 +5712,7 @@ describe('test-writer in the Build band [FEAT-033]', () => {
     agents();
     const r = orch(['envelope', 'test-writer']);
     expect(r.status).toBe(2);
-    expect(r.err).toBe('orchestrate: usage: orchestrate.mjs envelope <spec|plan|audit|qa|docs|release> [--item <label>] | --clear');
+    expect(r.err).toBe('orchestrate: usage: orchestrate.mjs envelope <spec|plan|audit|qa|docs|release|analyst|ux> [--item <label>] | --clear');
   });
 });
 
