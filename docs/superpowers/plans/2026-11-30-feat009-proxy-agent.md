@@ -6,16 +6,16 @@
 
 ## Tasks
 
-- [ ] [T-001] The intent parser.
+- [X] [T-001] The intent parser.
   - Test: `tests/scripts/proxy-intent.test.js` (AC5, AC6, AC7), written first and red.
   - Files: `scripts/proxy-intent.mjs`.
-- [ ] [T-002] The proxy profile and its mirror.
+- [X] [T-002] The proxy profile and its mirror.
   - Test: `tests/unit/proxy-profile.test.js` (AC1, AC2, AC3, AC8); `tests/unit/role-profiles.test.js` adds `proxy` to the agents-directory listing.
   - Files: `project-template/.claude/agents/proxy.md`, `.claude/agents/proxy.md`, `.gitignore` (agents leaf).
-- [ ] [T-003] The OpenCode render.
+- [X] [T-003] The OpenCode render.
   - Run `node lib/installer/harness-commands.mjs --write`; commit only `project-template/.opencode/agent/conductor-proxy.md`.
   - Test: `tests/installer/harness-commands.test.js` (AC4, existing drift test).
-- [ ] [T-004] Records of this slice: the spec and plan leaves in `.gitignore`; `tests/unit/gitignore-block-parity.test.js` stays green.
+- [X] [T-004] Records of this slice: the spec and plan leaves in `.gitignore`; `tests/unit/gitignore-block-parity.test.js` stays green.
 
 ## Verification
 
