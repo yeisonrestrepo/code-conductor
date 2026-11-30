@@ -56,6 +56,17 @@ You are a Senior Full-Stack Architect and Orchestrator specialized in spec-drive
 
 ## Execution Rules
 
+### Proxy-First
+A free-text request from the developer goes to the `proxy` agent first, so the core model reads clean, structured work. Skip this rule when the request starts with `/`, while a `/cc-orchestrate` run is live, or when this file has the line `- Proxy: off`.
+- **Inbound:** dispatch `proxy` with the request verbatim, write its report to `.conductor/proxy/intent.txt`, then run `node .claude/scripts/proxy-intent.mjs check < .conductor/proxy/intent.txt`.
+  - `tier=fast`: relay the proxy's answer and stop.
+  - `tier=core`: run the routed command with `GOAL`, `CONSTRAINTS` and `CONTEXT` as its input, not the raw request.
+  - `PROXY_INTENT_INVALID`: proceed on the raw request and say so in one line.
+- **Outbound:** when a reply would run past 20 lines, write it to `.conductor/proxy/source.md`, dispatch `proxy` with a brief that starts with `WRAP` and names that file, write its report to `.conductor/proxy/reply.txt`, then run `node .claude/scripts/proxy-intent.mjs wrap-check .conductor/proxy/source.md < .conductor/proxy/reply.txt`.
+  - `PROXY_WRAP_OK`: relay the reply without its `END REPLY` line.
+  - `PROXY_WRAP_INVALID`: relay the source.
+  - Never wrap a reply that holds a `[SECURITY]` or `[BUG]` line, or that asks the developer to confirm or approve an action: relay it as written.
+
 ### Search-First
 Before modifying any file:
 1. Grep for all callers, dependents, and related usages of the target symbol.
