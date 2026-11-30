@@ -271,3 +271,33 @@ describe('mergeSettingsFile: legacy fingerprints (BUG-094)', () => {
     expect(readFileSync(sp, 'utf8')).toBe(without);
   });
 });
+
+// FEAT-048 slice 8: Antigravity's PreInvocation is a flat list of { type, command } handlers.
+describe('mergeSettingsFile: flat handlers (FEAT-048)', () => {
+  const FPS_AGY = ['conductor-guard.mjs', 'conductor-context.mjs'];
+  const GUARD = { matcher: '.*', hooks: [{ type: 'command', command: 'node hooks/conductor-guard.mjs' }] };
+  const OURS = { type: 'command', command: 'node hooks/conductor-context.mjs' };
+  const HOST_FLAT = { type: 'command', command: './scripts/reminder.sh' };
+  const run = (host) => {
+    write(tpl, { hooks: { PreToolUse: [GUARD], PreInvocation: [OURS] } });
+    if (host) write(sp, host);
+    return mergeSettingsFile(tpl, sp, FPS_AGY);
+  };
+
+  it('matches a flat handler by its own command', () => {
+    expect(entryMatches(OURS, 'conductor-context.mjs')).toBe(true);
+    expect(entryMatches(HOST_FLAT, 'conductor-context.mjs')).toBe(false);
+    expect(entryMatches({ command: 7 }, 'x')).toBe(false);
+  });
+  it('adds the flat entry once beside a host flat handler, and a re-run is unchanged', () => {
+    expect(run({ hooks: { PreInvocation: [HOST_FLAT] } })).toBe('merged');
+    expect(read(sp).hooks.PreInvocation).toEqual([HOST_FLAT, OURS]);
+    expect(read(sp).hooks.PreToolUse).toEqual([GUARD]);
+    expect(mergeSettingsFile(tpl, sp, FPS_AGY)).toBe('unchanged');
+  });
+  it('replaces an older flat entry of ours in place', () => {
+    const old = { type: 'command', command: 'node hooks/conductor-context.mjs --old' };
+    run({ hooks: { PreInvocation: [old, HOST_FLAT] } });
+    expect(read(sp).hooks.PreInvocation).toEqual([OURS, HOST_FLAT]);
+  });
+});

@@ -10,6 +10,12 @@
           }
         ]
       }
+    ],
+    "PreInvocation": [
+      {
+        "type": "command",
+        "command": "node hooks/conductor-context.mjs"
+      }
     ]
   }
 }
