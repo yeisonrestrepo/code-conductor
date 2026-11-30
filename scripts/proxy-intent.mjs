@@ -1,7 +1,9 @@
 // scripts/proxy-intent.mjs
 // FEAT-009: parses the intent block the proxy agent ends its report with. The tier is
 // derived from the route here, never claimed in the block, so the fast model cannot
-// promote or demote its own request. Zero dependencies, node: builtins only, writes nothing.
+// promote or demote its own request. It also checks the proxy's outbound wrap against
+// its source, so the fast model can shorten the core model's text but cannot drop a
+// path or an error code from it. Zero dependencies, node: builtins only, writes nothing.
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -72,17 +74,77 @@ export function parseIntent(report) {
   };
 }
 
-function main(args) {
-  if (args.length !== 1 || args[0] !== 'check') {
-    process.stderr.write('usage: node proxy-intent.mjs check < report\n');
+// A backticked span, or an error code outside one: the tokens a rewrite may not lose.
+const WRAP_TOKEN = /`([^`\n]*)`|\b[A-Z][A-Z0-9]*_[A-Z0-9_]*[A-Z0-9]\b/g;
+const WRAP_NAMED_MAX = 5;
+
+export class WrapError extends Error {
+  constructor(reason) {
+    super(reason);
+    this.code = 'PROXY_WRAP_INVALID';
+  }
+}
+
+export function wrapTokens(source) {
+  const tokens = [...source.matchAll(WRAP_TOKEN)].map((m) => m[1] ?? m[0]).filter((t) => t.trim() !== '');
+  return [...new Set(tokens)];
+}
+
+function replyBody(reply) {
+  const lines = reply.replace(/\r\n/g, '\n').split('\n').map((l) => l.trimEnd());
+  const end = lines.flatMap((l, i) => (l === 'END REPLY' ? [i] : []));
+  if (end.length !== 1) throw new WrapError('the reply needs exactly one END REPLY line');
+  if (lines.slice(end[0] + 1).some((l) => l !== '')) throw new WrapError('END REPLY must be the last non-blank line');
+  const body = lines.slice(0, end[0]).join('\n').trim();
+  if (body === '') throw new WrapError('the reply is empty');
+  return body;
+}
+
+export function wrapCheck(source, reply) {
+  for (const [name, text] of [['source', source], ['reply', reply]]) {
+    if (Buffer.byteLength(text, 'utf8') > REPORT_MAX_BYTES) throw new WrapError(`the ${name} exceeds ${REPORT_MAX_BYTES} bytes`);
+  }
+  const body = replyBody(reply);
+  if (Buffer.byteLength(body, 'utf8') > Buffer.byteLength(source, 'utf8')) throw new WrapError('the reply is longer than its source');
+  const tokens = wrapTokens(source);
+  const dropped = tokens.filter((t) => !body.includes(t));
+  if (dropped.length > 0) {
+    throw new WrapError(`the reply dropped ${dropped.length} token${dropped.length === 1 ? '' : 's'}: ${dropped.slice(0, WRAP_NAMED_MAX).join(', ')}`);
+  }
+  return { reply: body, kept: tokens.length };
+}
+
+function readSource(path) {
+  try {
+    return readFileSync(path, 'utf8');
+  } catch {
+    throw new WrapError('the source file cannot be read');
+  }
+}
+
+const USAGE = 'usage: node proxy-intent.mjs check < report\n       node proxy-intent.mjs wrap-check <source-file> < reply\n';
+const VERBS = {
+  check: { args: 0, run: () => {
+    const { route, tier } = parseIntent(readFileSync(0, 'utf8'));
+    return `PROXY_ROUTE ${route} tier=${tier}\n`;
+  } },
+  'wrap-check': { args: 1, run: ([sourceFile]) => {
+    const { kept } = wrapCheck(readSource(sourceFile), readFileSync(0, 'utf8'));
+    return `PROXY_WRAP_OK kept ${kept} tokens\n`;
+  } },
+};
+
+function main([name, ...rest]) {
+  const verb = Object.hasOwn(VERBS, name ?? '') ? VERBS[name] : null;
+  if (!verb || rest.length !== verb.args) {
+    process.stderr.write(USAGE);
     return 2;
   }
   try {
-    const { route, tier } = parseIntent(readFileSync(0, 'utf8'));
-    process.stdout.write(`PROXY_ROUTE ${route} tier=${tier}\n`);
+    process.stdout.write(verb.run(rest));
     return 0;
   } catch (e) {
-    if (!(e instanceof IntentError)) throw e;
+    if (!(e instanceof IntentError) && !(e instanceof WrapError)) throw e;
     process.stderr.write(`${e.code}: ${e.message}\n`);
     return 1;
   }
