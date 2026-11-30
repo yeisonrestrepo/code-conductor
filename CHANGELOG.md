@@ -1,5 +1,10 @@
 # Changelog
 
+## [1.62.0] - 2026-11-30
+
+### Added
+- **[FEAT-069]** Context injection on Antigravity CLI, continuing `[FEAT-048]` past `[FEAT-068]`. `--project --antigravity` now also installs `.agents/hooks/conductor-context.mjs` and merges a `PreInvocation` entry into `.agents/hooks.json`, so an Antigravity session gets the verbosity line and the context-guard turn warning that Claude Code, OpenCode and Codex already get. Antigravity runs no `UserPromptSubmit` hook from `hooks.json` (agy 1.5.18 has the event only for Agent Plugins), so the adapter runs on `PreInvocation`, before every model call, and acts only when `invocationNum` is 0, the first call of a user turn: tool rounds add nothing and the context guard counts prompts. It runs the project's unchanged `verbosity-remind.sh` and `context-guard.sh` (through Git for Windows' bash on Windows) with a Claude Code `UserPromptSubmit` payload (`conversationId` as `session_id`, `lastUserInput` as `prompt`), joins their trimmed output and replies with one `injectSteps` system message; it fails open on every path. `PreInvocation` takes a flat list of `{type, command}` handlers, so `entryMatches` and `entryHasCommand` in `lib/installer/settings-merge.mjs` now also read a flat handler; before, the merge looked only at `entry.hooks` and silently skipped the flat entry. Grouped entries merge as before. The installer merges `.agents/hooks.json` with both fingerprints (`conductor-guard.mjs`, `conductor-context.mjs`) and reports `installed the Antigravity context hooks (verbosity, context guard) in .agents/hooks.json`. Known limit: each injected system message stays in the conversation, because Antigravity has no ephemeral step left. The README Antigravity section, option row and layout tree and wiki Getting-Started describe the hook. Pinned by the new `tests/hooks/antigravity-context.test.js`, `mergeSettingsFile: flat handlers (FEAT-048)` in `tests/installer/settings-merge.test.js` and `deployProject: Antigravity context adapter (FEAT-048)` in `tests/installer/deploy.test.js`. Landed from PR #380 (Ludocius), part of issue #97.
+
 ## [1.61.0] - 2026-11-28
 
 ### Added
