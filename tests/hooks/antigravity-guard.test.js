@@ -222,6 +222,23 @@ describe('Antigravity adapter: invoke_subagent and send_message (FEAT-048 slice 
     const { dir, paths } = family();
     expect(hook(dir, from(message(dir, { Recipient: MAIN, Priority: 'high' }), CHILD, paths.child))).toMatch(/"send_message": argument "Priority" not covered/);
   });
+  // readHeadSteps reads only the first 64 KiB of a transcript; these pin its two edges.
+  it('identifies a subagent whose parent prompt is longer than the transcript head', () => {
+    const { dir, brain } = family();
+    const long = BRIEF + 'x'.repeat(70000);
+    transcript(brain, MAIN, [userInput, injected, dispatched(['conductor-code', long])]);
+    const child = transcript(brain, CHILD, [injected, sentBy(MAIN, long)]);
+    envelope(dir, 'code', ['src/**']);
+    expect(hook(dir, from(writeFile(dir, 'outside.txt'), CHILD, child))).toMatch(/BAND_SCOPE_VIOLATION/);
+  });
+  it('identifies a subagent whose short opening sits in a transcript longer than the head', () => {
+    const { dir, brain } = family();
+    const padding = Array.from({ length: 80 }, (_, i) => ({ step_index: i + 2, source: 'MODEL', type: 'PLANNER_RESPONSE', content: 'y'.repeat(1000) }));
+    const child = transcript(brain, CHILD, [injected, sentBy(MAIN, BRIEF), ...padding]);
+    expect(readFileSync(child).length).toBeGreaterThan(65536);
+    envelope(dir, 'code', ['src/**']);
+    expect(hook(dir, from(writeFile(dir, 'outside.txt'), CHILD, child))).toMatch(/BAND_SCOPE_VIOLATION/);
+  });
 });
 
 describe('Antigravity adapter: subagent identity (FEAT-048 slice 9)', () => {
