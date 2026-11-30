@@ -78,14 +78,14 @@ Note: `.env`, `.env.local`, `.env.*` (real values) are **not exempt** - the agen
 
 Two optional Define-band roles run here, before the questions below. Both are skippable, and both are skipped unless this section says otherwise. `--analyst` and `--ux` are flags, not part of the topic: leave them out of the topic and of the codebase search. Every command runs from the project root, with `S=.claude/scripts; [ -f "$S/orchestrate.mjs" ] || S=scripts`.
 
-1. **A requirements document.** If `$ARGUMENTS` names a path ending in `-requirements.md`, run `node "$S/requirements.mjs" check <path>`.
+1. **A requirements document.** If `$ARGUMENTS` names a path ending in `-requirements.md`, run `node "$S/requirements.mjs" check '<path>'`, with the path in single quotes.
    - `REQUIREMENTS: complete` (exit 0): the Analyst is skipped. Read the document. Its `## Problem`, `## Users`, `## Constraints` and `## Similar Features` answer questions 1 to 4 below, which are not asked again; ask only what its `## Open Questions` lists. Its `## User Stories` and `## Requirements` become the spec's Behavior and Acceptance Criteria, keeping each `R<n>` id.
    - Exit 1: show its `- <problem>` lines and continue as if no document were named.
 2. **The Analyst (`--analyst`).** Only with `--analyst` in `$ARGUMENTS` and no complete document from step 1:
    1. Run `node "$S/orchestrate.mjs" envelope analyst --item <ID-or-adhoc>`. Only a first stdout line that starts with `installed:` allows the dispatch; otherwise print `analyst not dispatched: <the verb's stderr line>` and continue without it.
    2. Dispatch `Agent({ subagent_type: "analyst", description: "write requirements", prompt })`. The brief names the item, the topic, the folder from the envelope's scope, the ticket snapshot `.conductor/ticket/<ITEM>.md` when it exists, and says that `/cc-spec` dispatched the agent outside any run.
    3. Show its report and `SNAP_HANDBACK` line, then run `node "$S/orchestrate.mjs" envelope --clear`, also when the agent was denied or ended without a hand-back.
-   4. Run step 1 on the path its hand-back lists in `ops.f`, with its `:C`, `:M` or `:D` suffix removed (`<path>:C` is checked as `<path>`).
+   4. Take the path its hand-back lists in `ops.f`, with its `:C`, `:M` or `:D` suffix removed (`<path>:C` is checked as `<path>`). Use it only if it matches `^[A-Za-z0-9._/-]+$`, contains no `..` segment, and matches the envelope's `ops.scope` glob (`<spec folder>/**/*-<item>-requirements.md`). Otherwise print `analyst hand-back rejected: <reason>` and continue as if no document were named. Then run step 1 on it, passing the path in single quotes.
 3. **The UX agent (`--ux`).** Only with `--ux` in `$ARGUMENTS`, and only when the item changes user-facing UI; a backend-only item never instantiates UX.
    1. Run `node "$S/orchestrate.mjs" envelope ux --item <ID-or-adhoc>`. `ORCH_UX_NO_SKILLS` means no frontend design skill is installed: print `ux skipped: <the verb's stderr line>` and continue without it. Any other refusal is printed as `ux not dispatched: <the verb's stderr line>`.
    2. Dispatch `Agent({ subagent_type: "ux", description: "UX constraints", prompt })`. The brief names the item, the user-facing change, the files it touches, and says that `/cc-spec` dispatched the agent outside any run.

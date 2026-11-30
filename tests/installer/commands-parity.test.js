@@ -102,7 +102,7 @@ describe('cc-spec mirrors', () => {
   // FEAT-032: the Analyst and UX intake runs before the questions, and each role is skippable.
   const INTAKE = [
     '## Analyst and UX intake (FEAT-032)',
-    'node "$S/requirements.mjs" check <path>',
+    "node \"$S/requirements.mjs\" check '<path>'",
     'which are not asked again; ask only what its `## Open Questions` lists',
     'Only with `--analyst` in `$ARGUMENTS` and no complete document from step 1',
     'node "$S/orchestrate.mjs" envelope analyst --item <ID-or-adhoc>',
@@ -114,7 +114,7 @@ describe('cc-spec mirrors', () => {
     "Copy its `- UX<k>:` lines verbatim into the spec's `## UX Constraints` section",
     '## UX Constraints\n[Only when the UX agent ran',
     // PR #385 review: ops.f carries a :C|M|D suffix, and the flags are not search terms.
-    "Run step 1 on the path its hand-back lists in `ops.f`, with its `:C`, `:M` or `:D` suffix removed (`<path>:C` is checked as `<path>`).",
+    "Take the path its hand-back lists in `ops.f`, with its `:C`, `:M` or `:D` suffix removed (`<path>:C` is checked as `<path>`).",
     'Run: `grep -r -l -e "<topic>" src/ --include="*.{ts,js,py,java,go,rs}" 2>/dev/null | head -20`, where `<topic>` is `$ARGUMENTS` without `--analyst`, `--ux` and `--delegate`.',
   ];
   it.each(SPEC_MIRRORS)('%s carries the FEAT-032 intake before the questions', (rel) => {
@@ -123,6 +123,27 @@ describe('cc-spec mirrors', () => {
     expect(text.indexOf('## Analyst and UX intake (FEAT-032)')).toBeLessThan(text.indexOf('Then ask only for missing context.'));
     expect(text).not.toContain('Run step 1 on the file its hand-back lists in `ops.f`.');
     expect(text).not.toContain('grep -r "$ARGUMENTS"');
+  });
+});
+
+// PR #385 review: ops.f is model output, so every copy validates it before it reaches a shell.
+const SPEC_COPIES = [
+  ...SPEC_MIRRORS,
+  'project-template/.agents/workflows/cc-spec.md',
+  'project-template/.opencode/command/cc-spec.md',
+  'project-template/.agents/skills/cc-spec/SKILL.md',
+];
+const HANDBACK_VALIDATION = [
+  'Use it only if it matches `^[A-Za-z0-9._/-]+$`, contains no `..` segment, and matches the envelope\'s `ops.scope` glob (`<spec folder>/**/*-<item>-requirements.md`).',
+  'Otherwise print `analyst hand-back rejected: <reason>` and continue as if no document were named. Then run step 1 on it, passing the path in single quotes.',
+  "check '<path>'`, with the path in single quotes.",
+];
+
+describe('cc-spec analyst hand-back path validation [FEAT-032]', () => {
+  it.each(SPEC_COPIES)('%s validates ops.f and quotes the checked path', (rel) => {
+    const text = read(rel);
+    for (const phrase of HANDBACK_VALIDATION) expect(text).toContain(phrase);
+    expect(text).not.toContain('requirements.mjs" check <path>');
   });
 });
 
