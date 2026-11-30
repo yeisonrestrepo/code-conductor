@@ -15,12 +15,20 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const HOOKS = ['verbosity-remind.sh', 'context-guard.sh'];
 
 // On Windows the `bash` on PATH may be the WSL launcher, which cannot run a native path
-// (BUG-062); Git for Windows' bash, found as the test suite finds it, can.
-function findBash() {
-  if (process.platform !== 'win32') return 'bash';
+// (BUG-062). Git for Windows keeps bash.exe three levels above its exec path
+// (<root>/mingw64/libexec/git-core), as tests/helpers/bash-probe.js assumes. Any other
+// layout falls back to `bash`, and a bash that cannot run the hooks only costs the context.
+function gitExecPath() {
   const git = spawnSync('git', ['--exec-path'], { encoding: 'utf8', timeout: 5000, windowsHide: true });
-  const gitBash = git.status === 0 ? resolve(git.stdout.trim(), '../../../bin/bash.exe') : null;
-  return gitBash && existsSync(gitBash) ? gitBash : 'bash';
+  return git.status === 0 ? git.stdout.trim() : '';
+}
+
+// The parameters exist so a test can drive the win32 branch from any platform.
+export function findBash({ platform = process.platform, execPath = gitExecPath, exists = existsSync } = {}) {
+  if (platform !== 'win32') return 'bash';
+  const gitRoot = execPath();
+  const gitBash = gitRoot ? resolve(gitRoot, '../../../bin/bash.exe') : null;
+  return gitBash && exists(gitBash) ? gitBash : 'bash';
 }
 
 function runHook(bash, name, input) {
