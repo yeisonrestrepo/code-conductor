@@ -330,3 +330,22 @@ describe('snap-build.mjs v7 [FEAT-033]', () => {
     }
   });
 });
+
+describe('snap-build.mjs v8 [FEAT-032]', () => {
+  it('[B1] writes v8 for analyst and ux, and each line validates', () => {
+    const analyst = build(JSON.stringify({ ph: 'spec', c: 'abc1234', s: 'FEAT-032', n: [], f: [], d: [], x: [], role: 'analyst', tk: 'RW', scope: ['docs/specs/**/*-requirements.md'], gate: 'boundary_routed' }));
+    expect(analyst.status).toBe(0);
+    expect(analyst.stdout.trim()).toBe('{"v":8,"sys":{"ph":"spec","c":"abc1234","s":"FEAT-032","role":"analyst","tk":"RW"},"ops":{"n":[],"f":[],"scope":["docs/specs/**/*-requirements.md"],"gate":"boundary_routed"},"mem":{"d":[],"x":[]},"pr":""}');
+    expect(validate(analyst.stdout.trim()).status).toBe(0);
+    const ux = build(JSON.stringify({ ph: 'spec', c: 'abc1234', s: 'FEAT-032', n: [], f: [], d: [], x: [], role: 'ux', tk: 'R', gate: 'boundary_routed' }));
+    expect(ux.status).toBe(0);
+    expect(JSON.parse(ux.stdout).v).toBe(8);
+    expect(validate(ux.stdout.trim()).status).toBe(0);
+  });
+
+  it('[B2] keeps test-writer at v7', () => {
+    const r = build(JSON.stringify({ ph: 'impl', c: 'abc1234', s: 'FEAT-032', n: [], f: [], d: [], x: [], role: 'test-writer', tk: 'X', gate: 'define_approved' }));
+    expect(r.status).toBe(0);
+    expect(JSON.parse(r.stdout).v).toBe(7);
+  });
+});

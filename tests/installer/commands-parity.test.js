@@ -98,6 +98,65 @@ describe('cc-spec mirrors', () => {
   it('differ only in the script path nesting', () => {
     expect(unnest(read(SPEC_MIRRORS[1]))).toBe(read(SPEC_MIRRORS[0]));
   });
+
+  // FEAT-032: the Analyst and UX intake runs before the questions, and each role is skippable.
+  const INTAKE = [
+    '## Analyst and UX intake (FEAT-032)',
+    "node \"$S/requirements.mjs\" check '<path>'",
+    'which are not asked again; ask only what its `## Open Questions` lists',
+    'Only with `--analyst` in `$ARGUMENTS` and no complete document from step 1',
+    'node "$S/orchestrate.mjs" envelope analyst --item <ID-or-adhoc>',
+    'Dispatch `Agent({ subagent_type: "analyst"',
+    'a backend-only item never instantiates UX',
+    'node "$S/orchestrate.mjs" envelope ux --item <ID-or-adhoc>',
+    '`ORCH_UX_NO_SKILLS` means no frontend design skill is installed',
+    'Dispatch `Agent({ subagent_type: "ux"',
+    "Copy its `- UX<k>:` lines verbatim into the spec's `## UX Constraints` section",
+    '## UX Constraints\n[Only when the UX agent ran',
+    // PR #385 review: ops.f carries a :C|M|D suffix, and the flags are not search terms.
+    "Take the path its hand-back lists in `ops.f`, with its `:C`, `:M` or `:D` suffix removed (`<path>:C` is checked as `<path>`).",
+    'Run: `grep -r -l -e "<topic>" src/ --include="*.{ts,js,py,java,go,rs}" 2>/dev/null | head -20`, where `<topic>` is `$ARGUMENTS` without `--analyst`, `--ux` and `--delegate`.',
+  ];
+  it.each(SPEC_MIRRORS)('%s carries the FEAT-032 intake before the questions', (rel) => {
+    const text = read(rel);
+    for (const phrase of INTAKE) expect(text).toContain(phrase);
+    expect(text.indexOf('## Analyst and UX intake (FEAT-032)')).toBeLessThan(text.indexOf('Then ask only for missing context.'));
+    expect(text).not.toContain('Run step 1 on the file its hand-back lists in `ops.f`.');
+    expect(text).not.toContain('grep -r "$ARGUMENTS"');
+  });
+});
+
+// PR #385 review: ops.f is model output, so every copy validates it before it reaches a shell.
+const SPEC_COPIES = [
+  ...SPEC_MIRRORS,
+  'project-template/.agents/workflows/cc-spec.md',
+  'project-template/.opencode/command/cc-spec.md',
+  'project-template/.agents/skills/cc-spec/SKILL.md',
+];
+const HANDBACK_VALIDATION = [
+  'Use it only if it matches `^[A-Za-z0-9._/-]+$`, contains no `..` segment, and matches the envelope\'s `ops.scope` glob (`<spec folder>/**/*-<item>-requirements.md`).',
+  'Otherwise print `analyst hand-back rejected: <reason>` and continue as if no document were named. Then run step 1 on it, passing the path in single quotes.',
+  "check '<path>'`, with the path in single quotes.",
+];
+
+describe('cc-spec analyst hand-back path validation [FEAT-032]', () => {
+  it.each(SPEC_COPIES)('%s validates ops.f and quotes the checked path', (rel) => {
+    const text = read(rel);
+    for (const phrase of HANDBACK_VALIDATION) expect(text).toContain(phrase);
+    expect(text).not.toContain('requirements.mjs" check <path>');
+  });
+});
+
+// FEAT-032 C4: both CLAUDE.md mirrors name the two Define-band roles in their delegation tables.
+describe('delegation rows for analyst and ux [FEAT-032]', () => {
+  const ROWS = [
+    '| Requirements from a ticket | analyst agent (/cc-spec --analyst) |',
+    '| UX constraints (frontend)  | ux agent (/cc-spec --ux)           |',
+  ];
+  it.each(['CLAUDE.md', 'project-template/CLAUDE.md'])('%s carries both rows once', (rel) => {
+    const lines = read(rel).split('\n');
+    for (const row of ROWS) expect(lines.filter((l) => l === row)).toHaveLength(1);
+  });
 });
 
 const INIT_MIRRORS = ['.claude/commands/cc-init.md', 'project-template/.claude/commands/cc-init.md'];

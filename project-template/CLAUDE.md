@@ -73,6 +73,8 @@ After modifying any method, variable, class, or component:
 |----------------------------|---------------------------|
 | Refactoring                | code-simplifier skill     |
 | Frontend UI/UX             | impeccable, emil-design-eng, design-taste-frontend skills |
+| Requirements from a ticket | analyst agent (/cc-spec --analyst) |
+| UX constraints (frontend)  | ux agent (/cc-spec --ux)           |
 | Pre-flight / adversarial   | critical-review skill     |
 | Codebase exploration (3+)  | Explore sub-agent         |
 | Parallel independent tasks | Multiple Agent calls      |

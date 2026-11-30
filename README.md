@@ -117,6 +117,8 @@ Two things make this cheaper than it sounds:
 
 For a well-defined backlog item, you do not have to drive every phase yourself. The orchestrator routes the item through **Define, Build and Verify** using seven role agents (`spec`, `plan`, `test-writer`, `code`, `audit`, `security`, `qa`), each boxed in by its own scope envelope.
 
+Two more Define-band roles run from `/cc-spec`, outside any run, and only when asked. `/cc-spec --analyst` has the `analyst` agent turn the ticket into a requirements document of a fixed shape (`scripts/requirements.mjs check` decides whether one is complete), and `/cc-spec` then asks only its open questions; naming a complete `*-requirements.md` skips the analyst. `/cc-spec --ux` has the read-only `ux` agent read the installed frontend design skills and emit constraints, never code, into the spec's `## UX Constraints` section; with no design skill installed the seat stays closed (`ORCH_UX_NO_SKILLS`).
+
 Launch Claude Code in the permission mode you normally use. The define review loop needs no launch settings, for example:
 
 ```bash
