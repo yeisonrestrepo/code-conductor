@@ -110,15 +110,15 @@ function readHeadSteps(path) {
   return cut < 0 ? readSteps(path) : parseSteps(buf.toString('utf8', 0, cut + 1));
 }
 
+const firstOwnStep = (steps) => steps.find((s) => s && s.source !== 'SYSTEM_SDK');
+
 // null for a main conversation, which opens with the user's input. Steps agy's SDK writes, such
 // as the PreInvocation adapter's system message, can come first and are skipped; any other
 // opening is unknown, and an unknown opening must never pass for the main session.
-const firstOwnStep = (steps) => steps.find((s) => s && s.source !== 'SYSTEM_SDK');
-
-// The head can end on the SDK's own steps when the message after them is longer than the head.
 function openingMessage(brain, id) {
   const path = transcriptOf(brain, id);
-  const first = firstOwnStep(readHeadSteps(path)) || firstOwnStep(readSteps(path));
+  // The head can end on the SDK's own steps when the message after them is longer than the head.
+  const first =firstOwnStep(readHeadSteps(path)) || firstOwnStep(readSteps(path));
   if (first && first.type === 'USER_INPUT') return null;
   const match = first && first.type === 'SYSTEM_MESSAGE' && typeof first.content === 'string' ? OPENING.exec(first.content) : null;
   if (!match) throw new Error("its transcript opens with neither the user's input nor a parent's message");
