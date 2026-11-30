@@ -64,7 +64,7 @@ The detail for each guard, its reason codes and its limits is on [Guards Referen
 
 ## `/cc-orchestrate` bands
 
-**Containers:** project payload (the `/cc-orchestrate` command and six agent files), script CLIs (`orchestrate.mjs`, `snap-build.mjs`, `snap-validate.mjs`, `ticket.mjs`) and state stores (`.claude/memory/orchestrator-run.json`, `band-envelope.json`, `.conductor/`).
+**Containers:** project payload (the `/cc-orchestrate` command and the eight agent files a run dispatches: seven roles and `define-review`), script CLIs (`orchestrate.mjs`, `snap-build.mjs`, `snap-validate.mjs`, `ticket.mjs`, `security-scan.mjs`) and state stores (`.claude/memory/orchestrator-run.json`, `band-envelope.json`, `.conductor/`).
 
 The main session is the orchestrator. It is the only thing that dispatches agents during a run, and Guard 6 (R7) denies a subagent's `Agent` or `SendMessage`.
 
@@ -83,26 +83,29 @@ flowchart TD
   end
 
   subgraph build["Build band"]
+    tw["test-writer role, tk RW<br/>writes the task's tests first,<br/>when it declares a test file"]
     code["code role, tk RW<br/>one dispatch per plan task<br/>hands back build_executed"]
+    tw --> code
   end
 
   subgraph verify["Verify band"]
     audit["audit role, tk R<br/>static review, no shell<br/>hands back build_executed"]
+    sec["security role, tk X<br/>dependency audit and local scan<br/>hands back build_executed"]
     qa["qa role, tk X<br/>runs the recorded test command<br/>hands back verify_pass"]
-    audit --> qa
+    audit --> sec --> qa
   end
 
   report["Report, then orchestrate.mjs end<br/>ship_released stays with a human"]
 
   start --> spec
-  ap2 --> code
+  ap2 --> tw
   code --> audit
   qa --> report
 
   classDef role fill:#1a7f74,stroke:#0d4d46,color:#ffffff
   classDef gate fill:#bf8700,stroke:#7d4e00,color:#ffffff
   classDef ext fill:#6e7781,stroke:#424a53,color:#ffffff
-  class spec,plan,code,audit,qa role
+  class spec,plan,tw,code,audit,sec,qa role
   class rv1,rv2 ext
   class ap1,ap2 gate
   class start,report ext
@@ -131,8 +134,10 @@ flowchart TB
 |---|---|---|---|---|
 | `spec` | define | RW | Read, Grep, Glob, Write, Edit | `boundary_routed` |
 | `plan` | define | RW | Read, Grep, Glob, Write, Edit | `boundary_routed` |
+| `test-writer` | build | RW | Read, Grep, Glob, Write, Edit, Bash | `build_executed` |
 | `code` | build | RW | Read, Grep, Glob, Write, Edit, Bash | `build_executed` |
 | `audit` | verify | R | Read, Grep, Glob | `build_executed` |
+| `security` | verify | X | Read, Grep, Glob, Bash | `build_executed` |
 | `qa` | verify | X | Read, Grep, Glob, Bash | `verify_pass` |
 | `define-review` | none (reviewer) | none | Read, Grep, Glob | none: reports open checklist rows |
 
@@ -142,12 +147,12 @@ More: [Orchestrator Guide](Orchestrator-Guide), [Band Roles & Agents](Band-Roles
 
 ## Installer phases
 
-**Container:** installer CLI. **Source:** `bin/code-conductor.mjs` drives `lib/installer/` (`env`, `config`, `deploy`, `file-merge`, `merge-md`, `settings`, `settings-merge`, `host-owned`, `heal`).
+**Container:** installer CLI. **Source:** `bin/code-conductor.mjs` drives `lib/installer/` (`env`, `config`, `deploy`, `file-merge`, `merge-md`, `settings`, `settings-merge`, `host-owned`, `heal`, `harness-commands`, `stale-uipro`, `frontend-skills`, `file-digests`, `plugins`).
 
 ```mermaid
 flowchart TD
   a["1. nodeMajorAtLeast 20"]
-  b["2. resolveAssetRoot, parseArgs<br/>--project, --verbosity, --version, --help;<br/>unknown arguments warn and are ignored"]
+  b["2. resolveAssetRoot, parseArgs<br/>--project, --verbosity, --opencode, --antigravity, --codex,<br/>--with-plugins, --with-frontend-skills, --version, --help;<br/>unknown arguments warn and are ignored"]
   c["3. resolveHome"]
   d["4. Pre-flight: assertAssets, assertMergeTargets,<br/>assertNotSelfInstall when --project"]
   e["5. deployGlobal<br/>copy global/ and skills/ to ~/.claude,<br/>merge CLAUDE.md, seed host-owned files"]
@@ -156,18 +161,20 @@ flowchart TD
   h["8. mergeVerbosityHook<br/>into ~/.claude/settings.json"]
   i["9. healGraphifyHook<br/>remove the retired hook, with a backup"]
   j["10. writeVersionFile<br/>memory/conductor-version.md"]
-  k["11. deployProject when --project<br/>copy .claude/ and scripts/, merge CLAUDE.md,<br/>.gitignore and settings.json hooks"]
+  k["11. deployProject when --project<br/>copy .claude/ and scripts/, merge CLAUDE.md,<br/>.gitignore and settings.json hooks;<br/>harness files with --opencode, --antigravity, --codex"]
+  l["12. when --project: remove a stale ui-ux-pro-max copy,<br/>classify the project, offer the frontend design skills"]
+  m["13. offer the superpowers plugin<br/>fail-open: never changes the exit code"]
   ok(["exit 0"])
   fail(["exit 1: pre-flight or environment failure<br/>exit 2: partial write"])
 
-  a --> b --> c --> d --> e --> f --> g --> h --> i --> j --> k --> ok
+  a --> b --> c --> d --> e --> f --> g --> h --> i --> j --> k --> l --> m --> ok
   d -.-> fail
   k -.-> fail
 
   classDef step fill:#1a7f74,stroke:#0d4d46,color:#ffffff
   classDef ext fill:#6e7781,stroke:#424a53,color:#ffffff
   classDef deny fill:#cf222e,stroke:#82071e,color:#ffffff
-  class a,b,c,d,e,f,g,h,i,j,k step
+  class a,b,c,d,e,f,g,h,i,j,k,l,m step
   class ok ext
   class fail deny
 ```

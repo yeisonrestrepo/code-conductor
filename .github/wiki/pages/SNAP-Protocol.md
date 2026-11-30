@@ -13,7 +13,7 @@ The wire names are short on purpose. A v3 envelope, pretty-printed here (on disk
 ```json
 {
   "v": 3,
-  "sys": { "ph": "...", "c": "...", "s": "...", "role": "spec|plan|code|audit|qa", "tk": "R|RW|X" },
+  "sys": { "ph": "...", "c": "...", "s": "...", "role": "spec|plan|code|audit|qa|...", "tk": "R|RW|X" },
   "ops": { "n": ["..."], "f": ["..."], "scope": ["glob patterns"], "gate": "boundary_routed|define_approved|build_executed|verify_pass|ship_released" },
   "mem": { "d": ["..."], "x": ["..."], "p": {} },
   "pr": "..."
@@ -22,7 +22,7 @@ The wire names are short on purpose. A v3 envelope, pretty-printed here (on disk
 
 | Field | Meaning |
 |---|---|
-| `v` | Version, 1 to 3 (`MAX_VERSION` in `snap-contract.mjs`) |
+| `v` | Version, 1 to 7 (`MAX_VERSION` in `snap-contract.mjs`) |
 | `sys.ph` | The phase, for example `spec`, `plan`, `impl`, `rev` from `/cc-compact` |
 | `sys.c` | The git commit hash the snapshot is keyed to |
 | `sys.s` | The active spec's slug, or `none` |
@@ -35,7 +35,7 @@ The wire names are short on purpose. A v3 envelope, pretty-printed here (on disk
 | `mem.p` | v3: pointers, for example the bound ticket on the spec envelope |
 | `pr` | v2 and later: free prose, for example the checkpoint body `/cc-checkpoint` appended to `project.md` |
 
-v1 and v2 have only `sys.ph/c/s`, `ops.n/f` and `mem.d/x`; v1 has no `pr`. `snap-contract.mjs` is the authority for every field set.
+v1 and v2 have only `sys.ph/c/s`, `ops.n/f` and `mem.d/x`; v1 has no `pr`. v4 to v7 add no field. `snap-contract.mjs` is the authority for every field set.
 
 ## Versions
 
@@ -43,7 +43,11 @@ v1 and v2 have only `sys.ph/c/s`, `ops.n/f` and `mem.d/x`; v1 has no `pr`. `snap
 |---------|-------------|
 | SNAP v1 | Initial format |
 | SNAP v2 | Added array caps and size limits |
-| SNAP v3 | Current. Band envelopes, scope globs, gate validation |
+| SNAP v3 | Band envelopes, scope globs, gate validation; roles `spec`, `plan`, `code`, `audit`, `qa` |
+| SNAP v4 | Adds the `security` role (FEAT-034) |
+| SNAP v5 | Adds the `docs` role (FEAT-036) |
+| SNAP v6 | Adds the `release` role (FEAT-035) |
+| SNAP v7 | Current. Adds the `test-writer` role (FEAT-033) |
 
 ## Array Caps
 
@@ -65,13 +69,13 @@ boundary_routed → define_approved → build_executed → verify_pass → ship_
 node .claude/scripts/snap-validate.mjs --to <role>
 ```
 
-`--to <role>` also requires `ops.gate` to be the exit gate of the band before that role's band: `spec` and `plan` receive `boundary_routed`, `code` receives `define_approved`, `audit` and `qa` receive `build_executed`. A mismatch is `SNAP_GATE_MISMATCH`. A failed validation halts the orchestrated run. Where this sits in a dispatch is drawn on [C4 Components](C4-Components#cc-orchestrate-bands).
+`--to <role>` also requires `ops.gate` to be the exit gate of the band before that role's band: `spec` and `plan` receive `boundary_routed`, `code` and `test-writer` receive `define_approved`, `audit`, `security` and `qa` receive `build_executed`, and `docs` and `release` receive `verify_pass`. A mismatch is `SNAP_GATE_MISMATCH`. A failed validation halts the orchestrated run. Where this sits in a dispatch is drawn on [C4 Components](C4-Components#cc-orchestrate-bands).
 
 ## Key Files
 
 | File | Purpose |
 |------|---------|
-| `scripts/snap-contract.mjs` | Schema definition (versions 1–3) |
+| `scripts/snap-contract.mjs` | Schema definition (versions 1–7) |
 | `scripts/snap-validate.mjs` | Validation |
 | `scripts/snap-build.mjs` | Builder |
 | `.claude/memory/band-envelope.json` | Active envelope for current role |

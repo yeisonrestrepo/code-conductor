@@ -26,10 +26,13 @@ No. The guards are **process guardrails for cooperative agents**, not a security
 
 Install `@latest` (minimum `1.34.4`). Older versions could strip or damage existing CLAUDE.md files.
 
-### The installer prints nothing — is that normal?
+### What does the installer print?
 
-Yes, when there is nothing to report: a fresh install, and a re-run that changes nothing, exit 0 silently. It prints a line when it has something to say:
+Little: the scaffold itself is silent on a fresh install and on a re-run that changes nothing. It prints a line when it has something to say:
 
+- the superpowers plugin offer: `superpowers plugin already installed`, the install result, or, when declined or non-interactive without `--with-plugins`, one stderr line with the manual install command;
+- on a `frontend` or `fullstack` project, the frontend design skills offer and its outcome;
+- with `--opencode`, `--antigravity` or `--codex`, what it installed for that harness;
 - each backup it takes before merging a file, for example `code-conductor: backed up CLAUDE.md to CLAUDE.md.installer-backup.<UTC timestamp> before merging`;
 - the removal of the retired graphify hook from `~/.claude/settings.json`, with a backup beside it;
 - warnings on stderr: an invalid `--verbosity`, an unrecognized argument, damaged `cc:managed` markers, or a `project.md` that still matches the shipped stub.

@@ -36,6 +36,7 @@ npx @yeison.restrepo.r/code-conductor@latest --project
 | `--antigravity` | With `--project`, also install the Antigravity CLI (`agy`) guard: `.agents/hooks/conductor-guard.mjs` plus a `PreToolUse` entry merged into `.agents/hooks.json`. It maps `run_command`, `read_file`, `write_file` and `edit_file` to the project's own guard and blocks every other tool. It also installs `.agents/hooks/conductor-context.mjs` with a `PreInvocation` entry, which injects the verbosity and context-guard lines once per prompt. Without `--project` it warns and writes nothing for Antigravity |
 | `--codex` | With `--project`, also merge into `.codex/hooks.json` a `PreToolUse` entry that runs the project's own guard and a `UserPromptSubmit` entry that injects the verbosity and context-guard lines; trust them once in Codex with `/hooks`. Without `--project` it warns and writes nothing for Codex |
 | `--with-plugins` | Install the superpowers plugin without asking (`claude plugin install superpowers@claude-plugins-official`); a non-interactive run installs it only with this flag. On any failure the installer prints the manual command and still exits 0 |
+| `--with-frontend-skills` | With `--project` on a `frontend` or `fullstack` project, install the three frontend design skills without asking; a non-interactive run installs them only with this flag. See [Skills](Skills) |
 | `--version`, `-v` | Print the version and exit |
 | `--help`, `-h` | Print usage and exit |
 
@@ -80,16 +81,22 @@ git add .claude/ && git commit -m "chore: add code-conductor scaffold"
 <project>/                        # With --project
   CLAUDE.md                       # Managed block merged
   .gitignore                      # One labelled Code Conductor block
-  .claude/commands/cc-*.md        # 11 project commands
-  .claude/agents/                 # 6 agents: spec, plan, code, audit, qa, define-review
+  .claude/commands/cc-*.md        # 14 project commands
+  .claude/agents/                 # 11 agents: spec, plan, test-writer, code, audit, security,
+                                  # qa, docs, release, define-review, proxy
+  .claude/flow-status.mjs         # Flow status line
   .claude/hooks/pre-tool-use.mjs  # Guards 1–7
   .claude/hooks/context-guard.sh  # Turn counter (+ .ps1)
   .claude/hooks/post-compact.sh   # Counter reset after /compact (+ .ps1)
   .claude/hooks/verbosity-remind.sh  # Project-level verbosity re-injection
   .claude/memory/                 # project.md, bash-scan-allowlist.txt, context-threshold.txt
-  .claude/scripts/*.mjs           # All 11 script CLIs (detect-stack, orchestrate, snap-*, ...)
+  .claude/scripts/*.mjs           # All 18 script CLIs (detect-stack, orchestrate, snap-*, ...)
   .claude/settings.json           # Hook matchers (hooks merged into an existing file)
   .claude/review-loop.settings.json  # Auto-mode exception for the review loop
+  .opencode/                      # With --opencode: plugin/, command/, agent/
+  .agents/                        # With --antigravity: hooks/, hooks.json, workflows/;
+                                  # with --codex: skills/
+  .codex/                         # With --codex: hooks/, hooks.json
 ```
 
 Both the `.sh` and `.ps1` hooks are copied on every platform, and `settings.json` registers both. [Architecture Overview](Architecture-Overview#level-2-containers) shows how these payloads fit together.

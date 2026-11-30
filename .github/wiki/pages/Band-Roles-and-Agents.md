@@ -1,6 +1,6 @@
 # Band Roles and Agents
 
-During orchestrated runs, five role agents handle specific phases. Each is defined in `.claude/agents/` with a fixed tool mask, success condition, and scope constraint.
+Nine band roles handle specific phases: seven are seated in an orchestrated run, and `docs` and `release` are dispatched outside one. Each is defined in `.claude/agents/` with a fixed tool mask, success condition, and scope constraint.
 
 ## Role Matrix
 
@@ -11,11 +11,16 @@ During orchestrated runs, five role agents handle specific phases. Each is defin
 | `code.md` | code | build | RW | Test command only | Task scope from envelope |
 | `test-writer.md` | test-writer | build | RW | Test command only | The task's files inside the run's test surface only |
 | `audit.md` | audit | verify | R | No (Guard 7) | Nothing (no write tools; Guard 5 denies `tk: R`) |
+| `security.md` | security | verify | X | Its recorded dependency audit and scan commands only | Nothing (no write tools; Guard 5 denies `tk: X`) |
 | `qa.md` | qa | verify | X | Test command only | Nothing (no write tools; Guard 5 denies `tk: X`) |
 | `docs.md` | docs | ship | RW | No (Guard 7) | Documentation surface only |
 | `release.md` | release | ship | RW | No (Guard 7) | Release surface from the project's release profile only |
 
-A sixth agent, `define-review.md`, is a non-band advisory reviewer for the review loop.
+Two more agents are not band roles. `define-review.md` is an advisory reviewer for the review loop. `proxy.md` (FEAT-009) is the Boundary band's front door: the main session can dispatch it with a raw request before core work. It runs on `haiku` with `Read`, `Grep` and `Glob` only, answers a repository lookup itself, and otherwise ends its report in one `INTENT` block (`GOAL`, `CONSTRAINTS`, `CONTEXT`, `ROUTE`) naming the command that owns the work. `node .claude/scripts/proxy-intent.mjs check < report` parses the block and prints `PROXY_ROUTE <route> tier=<fast|core>`; the tier is derived from the route (`answer` is `fast`), never claimed by the agent. It writes no `SNAP_HANDBACK` line and claims no gate.
+
+`security.md` is seated in Verify after `audit`: it runs the project's dependency audit (`npm audit` or `pnpm audit` by lockfile, off with `--no-dependency-audit`) and the local `security-scan.mjs`, fixes nothing, and hands back `build_executed` with one verdict line; `qa` may not forward `verify_pass` unless that verdict is `APPROVE`.
+
+Outside a run, `/cc-review --spec --plan` dispatches `audit`, `/cc-test` dispatches `qa` with the test command in its envelope, and `/cc-spec --delegate` and `/cc-plan --delegate` dispatch `spec` and `plan`.
 
 `test-writer.md` is seated in a run, before `code`, for every plan task that declares a file in the run's test surface: the `- Test files:` globs of the project `CLAUDE.md`, `tests/**` by default; a glob that starts with a wildcard, reaches a reserved folder or overlaps the spec or plan folder halts `start`. It exists only in SNAP v7 envelopes, claims only `build_executed`, ticks no box, and runs the recorded test command expecting a red suite. Guard 5 denies `BAND_TEST_SURFACE` to a `code` write inside the surface and to a `test-writer` write outside it, whatever the envelope's scope lists. That split holds against direct writes only; a file changed through the test command is caught at the hand-back, where `orchestrate.mjs` halts `ORCH_HANDBACK_SURFACE_CROSSED` when one on the other role's side changed during the dispatch.
 
@@ -66,9 +71,9 @@ When a role completes, it returns exactly one `SNAP_HANDBACK` line. The orchestr
 
 Before each define approval:
 
-1. `define-review` agent checks the spec/plan against a declared checklist
-2. Open rows go back to the generating role via `SendMessage`
-3. Up to 3 reviewer passes, 2 revisions
+1. A fresh `define-review` agent checks the spec/plan against a declared checklist; the orchestrator saves its report under `.conductor/review/`
+2. While rows stay open, a fresh dispatch of the generating role revises the document from that file; no agent is messaged (FEAT-058)
+3. Up to 3 reviewer passes, 2 revisions; a revision that leaves the document's hash unchanged closes the loop `unchanged`
 4. `ORCH_REVIEW_CAP` refuses a fourth round (no halt)
 5. Advisory only — your approval is always required
 
