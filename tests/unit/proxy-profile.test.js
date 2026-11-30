@@ -123,3 +123,19 @@ describe('Proxy-First rule [FEAT-009 slice 2]', () => {
     }
   });
 });
+
+describe('proxy front door documentation [FEAT-009 slice 2 AC7]', () => {
+  it('the README names proxy among the installed agents and documents the opt-out and the wrap check', () => {
+    const readme = read('README.md');
+    expect(readme).toContain('### The proxy front door');
+    for (const phrase of ['`- Proxy: off`', '`PROXY_WRAP_INVALID`', 'proxy-intent.mjs wrap-check', 'an instruction, not a hook']) expect(readme).toContain(phrase);
+    expect(readme).toMatch(/agents\/ +Band roles:[^\n]*\n(\|[^\n]*\n)*?\|[^\n]*\bproxy \(FEAT-009\)/);
+  });
+
+  it('the wiki band-roles page lists proxy as a Boundary-band agent that is not a band role', () => {
+    const wiki = read('.github/wiki/pages/Band-Roles-and-Agents.md');
+    expect(wiki).toContain('`proxy.md`');
+    expect(wiki).toContain('not a band role');
+    for (const phrase of ['Proxy-First', '`- Proxy: off`', '`PROXY_WRAP_INVALID`']) expect(wiki).toContain(phrase);
+  });
+});

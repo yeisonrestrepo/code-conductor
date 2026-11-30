@@ -17,6 +17,12 @@ During orchestrated runs, five role agents handle specific phases. Each is defin
 
 A sixth agent, `define-review.md`, is a non-band advisory reviewer for the review loop.
 
+`proxy.md` is the front door of the Boundary band and is not a band role: it has no SNAP envelope, claims no gate, and holds `Read`, `Grep` and `Glob` on the fast model.
+
+- **Default entry point.** The `### Proxy-First` rule in the managed block of the project `CLAUDE.md` sends every free-text request to it first. The rule skips a request that starts with `/`, a live `/cc-orchestrate` run, and a project whose `CLAUDE.md` holds the line `- Proxy: off`. It is an instruction to the main session, not a hook.
+- **Inbound.** It answers a repository lookup itself, or ends its report in an `INTENT` block that names the command owning the work. `proxy-intent.mjs check` derives the tier from the route; an unparseable block (`PROXY_INTENT_INVALID`) falls back to the raw request.
+- **Outbound.** On a brief that starts with `WRAP` it shortens a long core-model reply and ends with one `END REPLY` line. `proxy-intent.mjs wrap-check <source>` refuses the rewrite with `PROXY_WRAP_INVALID` when it drops a backticked span or an error code, is longer than its source, or does not end in a single `END REPLY` line; the developer then gets the source text.
+
 `test-writer.md` is seated in a run, before `code`, for every plan task that declares a file in the run's test surface: the `- Test files:` globs of the project `CLAUDE.md`, `tests/**` by default; a glob that starts with a wildcard, reaches a reserved folder or overlaps the spec or plan folder halts `start`. It exists only in SNAP v7 envelopes, claims only `build_executed`, ticks no box, and runs the recorded test command expecting a red suite. Guard 5 denies `BAND_TEST_SURFACE` to a `code` write inside the surface and to a `test-writer` write outside it, whatever the envelope's scope lists. That split holds against direct writes only; a file changed through the test command is caught at the hand-back, where `orchestrate.mjs` halts `ORCH_HANDBACK_SURFACE_CROSSED` when one on the other role's side changed during the dispatch.
 
 `docs.md` is not seated in a run: `/cc-docs --release <ref>` dispatches it against one shipped release, outside any run. It exists only in SNAP v5 envelopes, claims only `verify_pass`, and leaves its edits uncommitted for you to review.
