@@ -5,7 +5,7 @@
 // .claude/hooks/pre-tool-use.mjs, and turns a deny or ask into agy's block reply.
 // Fail closed: an unmapped tool, a malformed argument or a guard that did not run blocks.
 import { spawnSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { closeSync, openSync, readFileSync, readSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
@@ -39,7 +39,9 @@ function readFile(a, tool) {
 
 // The installer names the band agents conductor-<role>; the guard knows them by role.
 const AGENT_PREFIX = 'conductor-';
-const roleOf = (type) => (type.startsWith(AGENT_PREFIX) ? type.slice(AGENT_PREFIX.length) : type);
+// Only a conductor- name is a band role. A host agent's name keeps a marker, so a host agent
+// called `docs` is never taken for the docs role.
+const roleOf = (type) => (type.startsWith(AGENT_PREFIX) ? type.slice(AGENT_PREFIX.length) : `agy:${type}`);
 
 // Sent as Claude Code's Agent call, so Guard 6 sees a subagent dispatching (R7).
 function invokeSubagent(a, tool) {
@@ -80,13 +82,39 @@ const MAX_HOPS = 32;
 const OPENING = /\n\[Message\] timestamp=\S+ sender=([A-Za-z0-9-]+) priority=\S+ content=([\s\S]*)\n<\/SYSTEM_MESSAGE>$/;
 const unidentified = (id, why) => `code-conductor guard could not identify the Antigravity conversation ${id}: ${why}`;
 const transcriptOf = (brain, id) => join(brain, id, '.system_generated', 'logs', 'transcript_full.jsonl');
-const readSteps = (path) => readFileSync(path, 'utf8').split('\n').filter((l) => l.trim() !== '').map((l) => JSON.parse(l));
+const HEAD_BYTES = 65536;
+
+// agy appends to a transcript while other calls run, so a last line without its newline may be
+// half written and is skipped. Every complete line must parse.
+function parseSteps(text) {
+  const lines = text.split('\n');
+  if (!text.endsWith('\n')) lines.pop();
+  return lines.filter((l) => l.trim() !== '').map((l) => JSON.parse(l));
+}
+
+const readSteps = (path) => parseSteps(readFileSync(path, 'utf8'));
+
+// The opening sits in the first few steps, so a long transcript is not read whole for it. A
+// first step longer than the head (a pasted prompt) falls back to the whole file.
+function readHeadSteps(path) {
+  const fd = openSync(path, 'r');
+  let bytes;
+  const buf = Buffer.alloc(HEAD_BYTES);
+  try {
+    bytes = readSync(fd, buf, 0, HEAD_BYTES, 0);
+  } finally {
+    closeSync(fd);
+  }
+  if (bytes < HEAD_BYTES) return parseSteps(buf.toString('utf8', 0, bytes));
+  const cut = buf.lastIndexOf(0x0a);
+  return cut < 0 ? readSteps(path) : parseSteps(buf.toString('utf8', 0, cut + 1));
+}
 
 // null for a main conversation, which opens with the user's input. Steps agy's SDK writes, such
 // as the PreInvocation adapter's system message, can come first and are skipped; any other
 // opening is unknown, and an unknown opening must never pass for the main session.
 function openingMessage(brain, id) {
-  const first = readSteps(transcriptOf(brain, id)).find((s) => s && s.source !== 'SYSTEM_SDK');
+  const first = readHeadSteps(transcriptOf(brain, id)).find((s) => s && s.source !== 'SYSTEM_SDK');
   if (first && first.type === 'USER_INPUT') return null;
   const match = first && first.type === 'SYSTEM_MESSAGE' && typeof first.content === 'string' ? OPENING.exec(first.content) : null;
   if (!match) throw new Error("its transcript opens with neither the user's input nor a parent's message");
@@ -125,10 +153,9 @@ function identifyIn(brain, id) {
   return { who: { session_id: rootOf(brain, opening.parent), agent_type: roleOf(types[0]) }, parent: opening.parent };
 }
 
-// A call with no conversationId predates identity and is sent as before.
+// agy 1.5.18 sends every call with both fields; a call without them cannot be identified.
 export function identify(event) {
   const id = event.conversationId;
-  if (id === undefined) return { who: {} };
   if (!isText(id) || !isText(event.transcriptPath)) return { block: unidentified(String(id), 'the call has no conversationId or transcriptPath') };
   const folder = dirname(dirname(dirname(event.transcriptPath)));
   if (basename(folder) !== id) return { block: unidentified(id, `its transcript ${event.transcriptPath} is not in its own folder`) };

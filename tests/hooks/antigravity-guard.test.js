@@ -1,11 +1,11 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { spawnSync } from 'node:child_process';
-import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { CORPUS, DIALECT } from '../fixtures/guard3-corpus.js';
-import { runCommand, readFile, writeFile, editFile } from '../fixtures/antigravity-payloads.js';
+import { runCommand, readFile, writeFile, editFile, fixtureTranscript } from '../fixtures/antigravity-payloads.js';
 
 // FEAT-048 slice 2 (#97): the Antigravity adapter wraps the shipped pre-tool-use.mjs.
 // Every call runs it the way agy does: `node hooks/conductor-guard.mjs` from <project>/.agents
@@ -27,6 +27,8 @@ function scaffold() {
   mkdirSync(join(dir, '.agents', 'hooks'), { recursive: true });
   copyFileSync(GUARD, join(dir, '.claude', 'hooks', 'pre-tool-use.mjs'));
   copyFileSync(ADAPTER, join(dir, '.agents', 'hooks', 'conductor-guard.mjs'));
+  mkdirSync(dirname(fixtureTranscript(dir)), { recursive: true });
+  writeFileSync(fixtureTranscript(dir), `${JSON.stringify({ step_index: 0, source: 'USER_EXPLICIT', type: 'USER_INPUT', content: 'hi' })}\n`);
   return dir;
 }
 
@@ -247,6 +249,24 @@ describe('Antigravity adapter: subagent identity (FEAT-048 slice 9)', () => {
     transcript(brain, MAIN, [userInput, dispatched(['conductor-code', BRIEF], ['conductor-qa', BRIEF])]);
     const child = join(brain, CHILD, '.system_generated', 'logs', 'transcript_full.jsonl');
     expect(hook(dir, from(writeFile(dir, 'x.txt'), CHILD, child))).toMatch(/could not identify .*2222.*conductor-code, conductor-qa/);
+  });
+  it('blocks a call with no conversationId, which agy always sends', () => {
+    const { dir } = family();
+    const { conversationId, transcriptPath, ...bare } = writeFile(dir, 'x.txt');
+    expect(hook(dir, bare)).toMatch(/could not identify .*no conversationId/);
+  });
+  it('still identifies a subagent while agy is appending a step to a transcript', () => {
+    const { dir, paths } = family();
+    envelope(dir, 'code', ['src/**']);
+    for (const p of [paths.main, paths.child]) writeFileSync(p, `${readFileSync(p, 'utf8')}{"step_index":9,"source":"MODEL","type":"PLANN`);
+    expect(hook(dir, from(writeFile(dir, 'outside.txt'), CHILD, paths.child))).toMatch(/BAND_SCOPE_VIOLATION/);
+  });
+  it('gives a host agent without the conductor- prefix no band role', () => {
+    const { dir, brain } = family();
+    transcript(brain, MAIN, [userInput, dispatched(['docs', BRIEF])]);
+    liveRun(dir, MAIN);
+    const child = join(brain, CHILD, '.system_generated', 'logs', 'transcript_full.jsonl');
+    expect(hook(dir, from(writeFile(dir, 'fresh.txt'), CHILD, child))).toMatch(/^Guard 6:/);
   });
   it('blocks a conversation that opens with neither the user\'s input nor a parent\'s message', () => {
     const { dir, brain } = family();

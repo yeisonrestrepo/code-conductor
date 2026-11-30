@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join, resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { AGENT_PREAMBLE, AGENT_SOURCE_DIR, ANTIGRAVITY_AGENT_PREAMBLE, ANTIGRAVITY_PLUGIN_DIR, OPENCODE_PREAMBLE, PREAMBLE, SOURCE_DIRS, renderAgent, renderAll, renderAntigravityAgent, renderCommand, staleRenders } from '../../lib/installer/harness-commands.mjs';
+import { AGENT_NAME_PREFIX, AGENT_PREAMBLE, AGENT_SOURCE_DIR, ANTIGRAVITY_AGENT_PREAMBLE, ANTIGRAVITY_PLUGIN_DIR, OPENCODE_PREAMBLE, PREAMBLE, SOURCE_DIRS, renderAgent, renderAll, renderAntigravityAgent, renderCommand, staleRenders } from '../../lib/installer/harness-commands.mjs';
 
 // FEAT-048 slice 3 (#97): agy workflows and Codex skills are rendered from the cc-* sources.
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
@@ -181,6 +181,11 @@ describe('renderAntigravityAgent', () => {
     expect(text).not.toMatch(/^(default-model|omitClaudeMd|model):/m);
     expect(text.split(ANTIGRAVITY_AGENT_PREAMBLE)).toHaveLength(2);
     expect(text.endsWith('\n\nYou are audit.\n')).toBe(true);
+  });
+  it('names agents with the prefix the Antigravity guard strips to find the role', () => {
+    const guard = readFileSync(join(ROOT, 'project-template', '.agents', 'hooks', 'conductor-guard.mjs'), 'utf8');
+    expect(guard).toContain(`const AGENT_PREFIX = '${AGENT_NAME_PREFIX}';`);
+    expect(agentFrontmatter(renderAntigravityAgent('qa', AGENT('Read'))).split('\n')[1]).toBe(`name: ${AGENT_NAME_PREFIX}qa`);
   });
   it('throws naming the agent and the tool when a tool has no Antigravity mapping', () => {
     expect(() => renderAntigravityAgent('odd', AGENT('Read, WebFetch'))).toThrow('odd: tool "WebFetch" has no Antigravity tool mapping');

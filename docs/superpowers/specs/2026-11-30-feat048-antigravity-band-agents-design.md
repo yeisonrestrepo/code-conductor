@@ -77,3 +77,11 @@ Part of #97. Slices 6 and 8 gave OpenCode its band agents and Antigravity its co
 - Identity rests on agy's transcript format, which is undocumented and was measured on 1.5.18. Any change to it blocks rather than mis-identifies.
 - The transcripts sit under `~/.gemini`, outside the project. A session that rewrites its own transcript could change how it is identified. That is the same trust level as `run_command`, which the guard already cannot fully confine.
 - Read-only roles get `read_file` only. agy has no search tool to give them.
+- Guard 6 gets the root conversation as `session_id`, but `orchestrate.mjs` binds a run to `CLAUDE_CODE_SESSION_ID`, which agy does not set. So `/cc-orchestrate` cannot start a run on agy, and Guard 6 has no run to enforce. Guards 5 and 7 apply to band agents dispatched by phase commands. Binding runs on other harnesses is left for later.
+- A subagent's report to its parent skips the guard and the decision log. It is the only reply channel agy gives a subagent.
+- Review follow-ups (PR #384):
+  - The guard now blocks a call that has no `conversationId`.
+  - A half-written last transcript line is skipped.
+  - The opening is read from the transcript's first 64 KiB.
+  - Only a `conductor-` name maps to a role.
+  - The agent-name prefix is pinned between the render and the guard.
