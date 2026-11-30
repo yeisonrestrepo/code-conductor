@@ -208,15 +208,25 @@ describe('Antigravity adapter: invoke_subagent and send_message (FEAT-048 slice 
     liveRun(dir, MAIN);
     expect(hook(dir, from(message(dir, { Recipient: MAIN }), CHILD, paths.child))).toBe('');
   });
-  it('sends a subagent message to anyone else through Guard 6 R7, keyed on the root session', () => {
+  // agy has no run, so Guard 6 R7 never fires there; the adapter blocks a band agent's dispatch itself.
+  it('blocks a band agent messaging anyone but its parent, with no run live', () => {
     const { dir, paths } = family();
-    liveRun(dir, MAIN);
-    expect(hook(dir, from(message(dir, { Recipient: MAIN }), GRANDCHILD, paths.grandchild))).toMatch(/ORCH_NESTED_DISPATCH: SendMessage from agent qa/);
+    expect(hook(dir, from(message(dir, { Recipient: MAIN }), GRANDCHILD, paths.grandchild))).toMatch(/"send_message": band agent qa may only report to its parent/);
   });
-  it('denies a band agent dispatching during a live run (Guard 6 R7)', () => {
+  it('blocks a band agent dispatching a non-band agent, with no run live', () => {
     const { dir, paths } = family();
+    expect(hook(dir, from(invoke(dir, { TypeName: 'self' }), CHILD, paths.child))).toMatch(/"invoke_subagent": band agent code may only report to its parent/);
+  });
+  it('blocks a band agent dispatching another band agent, with no run live', () => {
+    const { dir, paths } = family();
+    expect(hook(dir, from(invoke(dir), CHILD, paths.child))).toMatch(/"invoke_subagent": band agent code may only report/);
+  });
+  it('sends a host agent\'s message to anyone else through Guard 6 R7, keyed on the root session', () => {
+    const { dir, brain } = family();
+    transcript(brain, MAIN, [userInput, injected, dispatched(['self', BRIEF])]);
+    const child = transcript(brain, CHILD, [injected, sentBy(MAIN, BRIEF)]);
     liveRun(dir, MAIN);
-    expect(hook(dir, from(invoke(dir), CHILD, paths.child))).toMatch(/ORCH_NESTED_DISPATCH: Agent from agent code/);
+    expect(hook(dir, from(message(dir, { Recipient: 'someone-else' }), CHILD, child))).toMatch(/ORCH_NESTED_DISPATCH: SendMessage from agent agy:self/);
   });
   it('blocks send_message with an argument it does not know, naming it', () => {
     const { dir, paths } = family();

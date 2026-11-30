@@ -173,6 +173,13 @@ export function identify(event) {
 // A subagent hands its report back with send_message to its parent; nothing else carries it.
 const isReport = (call, parent) => call.name === 'send_message' && isText(parent) && call.args.Recipient === parent;
 
+// Guard 6 R7 denies a band agent's dispatch only during a run, and agy has no run. A child a band
+// agent dispatched is not a band role, so Guards 5 and 7 would never apply to it, and the role
+// could reach past its envelope through it. The tool mask alone is not trusted to stop that.
+const DISPATCH_TOOLS = new Set(['invoke_subagent', 'send_message']);
+const isBandRole = (who) => isText(who.agent_type) && !who.agent_type.startsWith('agy:');
+const bandDispatch = (tool, role) => `code-conductor guard blocked the Antigravity tool "${tool}": band agent ${role} may only report to its parent, never dispatch or message another agent`;
+
 export function mapToolCall(toolCall) {
   if (!toolCall || typeof toolCall !== 'object') return { block: 'code-conductor guard blocked an Antigravity call with no toolCall' };
   const tool = String(toolCall.name);
@@ -215,6 +222,7 @@ export function decide(stdinText) {
   const identity = identify(event);
   if (identity.block) return identity.block;
   if (isReport(event.toolCall, identity.parent)) return null;
+  if (DISPATCH_TOOLS.has(event.toolCall.name) && isBandRole(identity.who)) return bandDispatch(event.toolCall.name, identity.who.agent_type);
   const payload = { ...identity.who, cwd: ROOT, hook_event_name: 'PreToolUse', ...mapped.payload };
   return readDecision(runGuard(payload));
 }

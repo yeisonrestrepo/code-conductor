@@ -85,3 +85,4 @@ Part of #97. Slices 6 and 8 gave OpenCode its band agents and Antigravity its co
   - The opening is read from the transcript's first 64 KiB.
   - Only a `conductor-` name maps to a role.
   - The agent-name prefix is pinned between the render and the guard.
+  - A band agent's `invoke_subagent`, and its `send_message` to anyone but its parent, block in the adapter. Guard 6 R7 never fires on agy, which has no run, and a child of a band agent would otherwise escape Guards 5 and 7.
