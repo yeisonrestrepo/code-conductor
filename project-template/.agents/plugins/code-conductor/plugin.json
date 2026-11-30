@@ -1,0 +1,5 @@
+{
+  "name": "code-conductor",
+  "version": "1.0.0",
+  "description": "code-conductor's agents as Antigravity subagents, each named conductor-<role>."
+}
