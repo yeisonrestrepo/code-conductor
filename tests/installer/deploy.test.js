@@ -1189,3 +1189,38 @@ describe('deployProject: band agents for OpenCode (FEAT-048)', () => {
     expect(readFileSync(join(home, AGENT), 'utf8')).toBe('agent\n');
   });
 });
+
+// FEAT-048 slice 9 (#97): agy 1.5.18 loads custom subagents only from a plugin, and loads a
+// plugin found at <project>/.agents/plugins/<name>/ with no install step.
+describe('deployProject: band agents for Antigravity (FEAT-048)', () => {
+  const PLUGIN = join('.agents', 'plugins', 'code-conductor');
+  const AGENT = join(PLUGIN, 'agents', 'conductor-audit.md');
+  const MANIFEST = join(PLUGIN, 'plugin.json');
+  const REPORT = 'code-conductor: installed the band agents as an Antigravity plugin in .agents/plugins/code-conductor/';
+  beforeEach(() => {
+    mkdirSync(join(asset, 'project-template', PLUGIN, 'agents'), { recursive: true });
+    writeFileSync(join(asset, 'project-template', AGENT), 'agent\n');
+    writeFileSync(join(asset, 'project-template', MANIFEST), '{"name":"code-conductor"}\n');
+  });
+  it('installs no plugin without the antigravity option', () => {
+    deployProject(asset, home, { ...capture().opts, opencode: true, codex: true });
+    expect(existsSync(join(home, '.agents', 'plugins'))).toBe(false);
+  });
+  it('installs the manifest and the agents and reports them with the antigravity option', () => {
+    const out = capture();
+    deployProject(asset, home, { ...out.opts, antigravity: true });
+    expect(readFileSync(join(home, AGENT), 'utf8')).toBe('agent\n');
+    expect(readFileSync(join(home, MANIFEST), 'utf8')).toBe('{"name":"code-conductor"}\n');
+    expect(out.said).toContain(REPORT);
+  });
+  it('keeps the host\'s own plugins, overwrites ours and leaves a re-run unchanged', () => {
+    mkdirSync(join(home, '.agents', 'plugins', 'host-plugin'), { recursive: true });
+    writeFileSync(join(home, '.agents', 'plugins', 'host-plugin', 'plugin.json'), 'host');
+    mkdirSync(join(home, PLUGIN, 'agents'), { recursive: true });
+    writeFileSync(join(home, AGENT), 'stale');
+    deployProject(asset, home, { ...capture().opts, antigravity: true });
+    deployProject(asset, home, { ...capture().opts, antigravity: true });
+    expect(readFileSync(join(home, '.agents', 'plugins', 'host-plugin', 'plugin.json'), 'utf8')).toBe('host');
+    expect(readFileSync(join(home, AGENT), 'utf8')).toBe('agent\n');
+  });
+});

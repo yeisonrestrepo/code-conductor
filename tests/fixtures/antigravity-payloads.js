@@ -2,7 +2,14 @@
 // the fields the adapter reads. Paths are rebuilt against the test's project directory.
 import { join } from 'node:path';
 
-const event = (dir, toolCall) => ({ cwd: dir, hookEventName: 'PreToolUse', workspacePaths: [dir], toolCall });
+// agy 1.5.18 sends every call with its conversation and transcript (FEAT-048 slice 9); the
+// test project writes this main conversation's transcript under <dir>/brain/.
+export const FIXTURE_CONVERSATION = '00000000-0000-4000-8000-000000000000';
+export const fixtureTranscript = (dir) => join(dir, 'brain', FIXTURE_CONVERSATION, '.system_generated', 'logs', 'transcript_full.jsonl');
+
+const event = (dir, toolCall) => ({
+  cwd: dir, hookEventName: 'PreToolUse', workspacePaths: [dir], conversationId: FIXTURE_CONVERSATION, transcriptPath: fixtureTranscript(dir), toolCall,
+});
 
 export const runCommand = (dir, args) =>
   event(dir, { id: 'call_run', name: 'run_command', args: { toolSummary: 'run a command', WaitMsBeforeAsync: 0, BypassSandbox: false, IsDaemon: false, ...args } });
