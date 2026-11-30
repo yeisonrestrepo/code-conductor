@@ -411,8 +411,8 @@ describe('snap-validate.mjs', () => {
     expect(src).toContain('BLOCK_FIELDS')
     const V1 = { sys: ['ph', 'c', 's'], ops: ['n', 'f'], mem: ['d', 'x'] }
     const V3 = { sys: ['ph', 'c', 's', 'role', 'tk'], ops: ['n', 'f', 'scope', 'gate'], mem: ['d', 'x', 'p'] }
-    // v4 to v7 share the v3 field sets (FEAT-034, FEAT-036, FEAT-035, FEAT-033).
-    expect(BLOCK_FIELDS).toEqual({ 1: V1, 2: V1, 3: V3, 4: V3, 5: V3, 6: V3, 7: V3 })
+    // v4 to v8 share the v3 field sets (FEAT-034, FEAT-036, FEAT-035, FEAT-033, FEAT-032).
+    expect(BLOCK_FIELDS).toEqual({ 1: V1, 2: V1, 3: V3, 4: V3, 5: V3, 6: V3, 7: V3, 8: V3 })
     const r = run(fixture(j({ ...VALID, sys: { ...VALID.sys, extra: 1 } })))
     expect(r.status).toBe(1)
     expect(r.stderr).toBe('SNAP_ERROR: unexpected key: sys.extra\n')
@@ -537,7 +537,7 @@ describe('snap-validate.mjs v3 [ARCH-010]', () => {
   it('rejects an unknown --to role with the usage line', () => {
     const r = runTo(fixture(j(VALID3)), '--to', 'boss')
     expect(r.status).toBe(1)
-    expect(r.stderr).toBe('SNAP_ERROR: usage: snap-validate.mjs <file> [--to spec|plan|code|audit|qa|security|docs|release|test-writer]\n')
+    expect(r.stderr).toBe('SNAP_ERROR: usage: snap-validate.mjs <file> [--to spec|plan|code|audit|qa|security|docs|release|test-writer|analyst|ux]\n')
   })
 })
 
@@ -686,5 +686,33 @@ describe('snap-validate.mjs v7 [FEAT-033]', () => {
   it('[V6] validates the hand-back form with no --to', () => {
     const handBack = { ...VALID7, ops: { ...VALID7.ops, f: ['tests/a.test.js:C'], gate: 'build_executed' } }
     expect(run(fixture(j(handBack)))).toEqual({ status: 0, stderr: '', stdout: '' })
+  })
+})
+
+describe('snap-validate.mjs v8 [FEAT-032]', () => {
+  const ANALYST8 = { ...VALID3, v: 8, sys: { ...VALID3.sys, ph: 'spec', role: 'analyst', tk: 'RW' }, ops: { n: [], f: [], scope: ['docs/specs/**/*-requirements.md'], gate: 'boundary_routed' } }
+  const UX8 = { ...VALID3, v: 8, sys: { ...VALID3.sys, ph: 'spec', role: 'ux', tk: 'R' }, ops: { n: [], f: [], gate: 'boundary_routed' } }
+
+  it('[V1] accepts a v8 analyst envelope --to analyst and a v8 ux envelope --to ux on boundary_routed', () => {
+    expect(runTo(fixture(j(ANALYST8)), '--to', 'analyst')).toEqual({ status: 0, stderr: '' })
+    expect(runTo(fixture(j(UX8)), '--to', 'ux')).toEqual({ status: 0, stderr: '' })
+  })
+
+  it.each([['analyst', ANALYST8], ['ux', UX8]])('[V2] rejects a v7 envelope naming %s with the v7 roster', (_role, env) => {
+    const r = run(fixture(j({ ...env, v: 7 })))
+    expect(r.status).toBe(1)
+    expect(r.stderr).toBe('SNAP_ERROR: role must be spec|plan|code|audit|qa|security|docs|release|test-writer\n')
+  })
+
+  it('[V3] names the v8 roster when a v8 role is outside it', () => {
+    const r = run(fixture(j({ ...UX8, sys: { ...UX8.sys, role: 'boss' } })))
+    expect(r.status).toBe(1)
+    expect(r.stderr).toBe('SNAP_ERROR: role must be spec|plan|code|audit|qa|security|docs|release|test-writer|analyst|ux\n')
+  })
+
+  it('[V4] --to ux halts SNAP_GATE_MISMATCH on define_approved', () => {
+    const r = runTo(fixture(j({ ...UX8, ops: { ...UX8.ops, gate: 'define_approved' } })), '--to', 'ux')
+    expect(r.status).toBe(1)
+    expect(r.stderr).toBe('SNAP_ERROR: SNAP_GATE_MISMATCH: ux expects boundary_routed, got define_approved\n')
   })
 })

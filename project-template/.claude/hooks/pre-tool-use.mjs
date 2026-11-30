@@ -160,7 +160,7 @@ function guard2DuplicateWrite(input) {
 // Copies of scripts/snap-contract.mjs values (ARCH-010 D7). This file is mirrored to two
 // locations and the contract sits at a different relative path from each, so no import is
 // correct in both; tests/hooks/guard5.test.js pins every copy to the contract instead.
-const BAND_ROLES = ['spec', 'plan', 'code', 'audit', 'qa', 'security', 'docs', 'release', 'test-writer'];
+const BAND_ROLES = ['spec', 'plan', 'code', 'audit', 'qa', 'security', 'docs', 'release', 'test-writer', 'analyst', 'ux'];
 const BAND_TOOL_KINDS = ['R', 'RW', 'X'];
 const BAND_WRITE_TOOLS = ['Write', 'Edit', 'create_file', 'write_file'];
 const BAND_ENVELOPE_MAX_BYTES = 10485760;
@@ -189,8 +189,8 @@ function readEnvelope(path) {
     if (statSync(path).size > BAND_ENVELOPE_MAX_BYTES) return null;
     env = JSON.parse(readFileSync(path, 'utf8'));
   } catch { return null; }
-  // FEAT-034, FEAT-036, FEAT-035, FEAT-033: security exists from v4, docs from v5, release from v6 and test-writer only at v7; snap-validate already bound each role to its version.
-  if (!isPlainObject(env) || ![3, 4, 5, 6, 7].includes(env.v) || !isPlainObject(env.sys) || !isPlainObject(env.ops)) return null;
+  // FEAT-034, FEAT-036, FEAT-035, FEAT-033, FEAT-032: security exists from v4, docs from v5, release from v6, test-writer from v7, analyst and ux only at v8; snap-validate already bound each role to its version.
+  if (!isPlainObject(env) || ![3, 4, 5, 6, 7, 8].includes(env.v) || !isPlainObject(env.sys) || !isPlainObject(env.ops)) return null;
   if (!BAND_ROLES.includes(env.sys.role) || !BAND_TOOL_KINDS.includes(env.sys.tk)) return null;
   const scope = env.ops.scope;
   if (env.sys.tk === 'RW' && !(Array.isArray(scope) && scope.every((g) => typeof g === 'string'))) return null;

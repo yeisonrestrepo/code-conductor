@@ -365,6 +365,30 @@ describe('Guard 5: band scope for role agents [ARCH-010]', () => {
     });
   });
 
+  describe('[FEAT-032] the analyst and ux roles under a v8 envelope', () => {
+    const REQ = 'docs/specs/**/*-requirements.md';
+    const v8 = (role, tk, ops = {}) => writeFileSync(envelopePath(), JSON.stringify({
+      v: 8,
+      sys: { ph: 'spec', c: 'abc1234', s: 'FEAT-032', role, tk },
+      ops: { n: [], f: [], gate: 'boundary_routed', ...ops },
+      mem: { d: [], x: [] },
+    }));
+    const at = (rel) => join(root, ...rel.split('/'));
+    const as = (role, tool, file, hook = HOOK) => fireWith(hook, payload(tool, file, { cwd: root, agent: role }));
+
+    it.each([HOOK, TEMPLATE_HOOK])('[E1] %s allows analyst a requirements file and denies it the spec', (hook) => {
+      v8('analyst', 'RW', { scope: [REQ] });
+      expect(as('analyst', 'Write', at('docs/specs/2026-11-30-x-requirements.md'), hook)).toBeNull();
+      const spec = at('docs/specs/2026-11-30-x-design.md');
+      expect(as('analyst', 'Write', spec, hook).permissionDecisionReason).toBe(violation(spec, REQ));
+    });
+
+    it.each([HOOK, TEMPLATE_HOOK].flatMap((h) => WRITE_TOOLS.map((t) => [h, t])))('[E2] %s denies ux a %s under its read-only envelope', (hook, tool) => {
+      v8('ux', 'R');
+      expect(as('ux', tool, at('src/App.tsx'), hook).permissionDecisionReason).toBe('Guard 5: BAND_READ_ONLY: role ux holds tk R, not RW.');
+    });
+  });
+
   it('[AC10] carries band constants equal to scripts/snap-contract.mjs (D7)', () => {
     const text = readFileSync(HOOK, 'utf8');
     const list = (name) => JSON.parse(text.match(new RegExp(`const ${name} = (\\[[^\\]]*\\]);`))[1].replace(/'/g, '"'));

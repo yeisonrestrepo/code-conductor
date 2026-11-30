@@ -74,6 +74,11 @@ describe('Guard 7: a band role runs the recorded test command or nothing [FEAT-0
     expect(as('release', 'node tools/version-gate.mjs')).toEqual(denied('Guard 7: ROLE_SHELL_DENIED: release has no shell.'));
   });
 
+  it.each([['analyst', false], ['analyst', true], ['ux', false], ['ux', true]])('[FEAT-032 E2] denies %s any shell (live run: %s)', (role, live) => {
+    if (live) runFile();
+    expect(as(role, 'npm test')).toEqual(denied(`Guard 7: ROLE_SHELL_DENIED: ${role} has no shell.`));
+  });
+
   it('[FEAT-033 W1] allows test-writer exactly the live run\'s test command', () => {
     runFile();
     expect(as('test-writer', 'npm test')).toBeNull();
