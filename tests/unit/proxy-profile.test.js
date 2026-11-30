@@ -1,5 +1,7 @@
 import { describe, it, expect } from 'vitest';
-import { readFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join, resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { GATES, ROLES } from '../../scripts/snap-contract.mjs';
@@ -79,5 +81,45 @@ describe('proxy wrap mode [FEAT-009 slice 2]', () => {
     for (const phrase of [...WRAP_PINNED, ...PINNED]) expect(text).toContain(phrase);
     expect(Math.ceil(Buffer.byteLength(text, 'utf8') / 4)).toBeLessThanOrEqual(999);
     expect(read(MIRROR)).toBe(text);
+  });
+});
+
+const CHECK_LINE = 'node .claude/scripts/proxy-intent.mjs check < .conductor/proxy/intent.txt';
+const WRAP_LINE = 'node .claude/scripts/proxy-intent.mjs wrap-check .conductor/proxy/source.md < .conductor/proxy/reply.txt';
+
+describe('Proxy-First rule [FEAT-009 slice 2]', () => {
+  const template = read('project-template/CLAUDE.md');
+  const managed = template.slice(template.indexOf('<!-- cc:managed:start -->'), template.indexOf('<!-- cc:managed:end -->'));
+  const section = managed.slice(managed.indexOf('### Proxy-First'), managed.indexOf('### Search-First'));
+
+  it('[AC6] holds one Proxy-First section, first under Execution Rules, inside the managed block', () => {
+    expect(template.split('### Proxy-First').length).toBe(2);
+    expect(managed).toContain('## Execution Rules\n\n### Proxy-First\n');
+    expect(section.length).toBeGreaterThan(0);
+  });
+
+  it('[AC6] names the proxy agent, both CLI lines, the opt-out and the exemptions', () => {
+    for (const phrase of ['the `proxy` agent', `\`${CHECK_LINE}\``, `\`${WRAP_LINE}\``, '`- Proxy: off`', 'starts with `/`', 'while a `/cc-orchestrate` run is live']) {
+      expect(section).toContain(phrase);
+    }
+  });
+
+  it('[AC6] names each outcome and its fallback', () => {
+    for (const phrase of ['`tier=fast`: relay', '`tier=core`: run the routed command', '`PROXY_INTENT_INVALID`: proceed on the raw request', '`PROXY_WRAP_OK`: relay the reply without its `END REPLY` line', '`PROXY_WRAP_INVALID`: relay the source']) {
+      expect(section).toContain(phrase);
+    }
+  });
+
+  // The rule is only usable if Guard 3's Bash scan lets the main session run its two lines.
+  it.each([CHECK_LINE, WRAP_LINE])('Guard 3 allows `%s`', (command) => {
+    const cwd = mkdtempSync(join(tmpdir(), 'proxy-guard-'));
+    try {
+      const input = JSON.stringify({ hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command }, cwd });
+      const r = spawnSync(process.execPath, [join(ROOT, 'project-template/.claude/hooks/pre-tool-use.mjs')], { input, cwd, encoding: 'utf8' });
+      expect(r.status).toBe(0);
+      expect(r.stdout + r.stderr).not.toContain('BASH SCAN BLOCKED');
+    } finally {
+      rmSync(cwd, { recursive: true, force: true });
+    }
   });
 });
