@@ -2002,7 +2002,88 @@ After `[BUG-044]` and `[BUG-042]`, unless a third specimen forces the queue. Two
   `command`), block every other defined argument with a clear reason,
   and add a test.
 - Follow-up of `[BUG-071]`.
-- Intake of issue #366; reported by the automated security review of
+- Intake of issues #366, #371 and #372; reported by the automated
+  security review of #365.
+
+### [ ] `[BUG-105]` OpenCode band agents render allow for bash and edit, skipping the host's approval prompt
+
+- Symptom: the rendered OpenCode subagents, per the issue, map each
+  source tool to `<key>: allow`
+  (`project-template/.opencode/agent/conductor-code.md`; also
+  `conductor-qa.md`, `conductor-security.md` and
+  `conductor-test-writer.md` for `bash`, and the writing roles for
+  `edit`). In OpenCode, `allow` also skips the user's approval prompt,
+  which Claude Code's `tools:` list never does, so a project that sets
+  `bash: ask` globally is not asked inside these subagents.
+- Impact per the issue: bounded. The guard plugin still limits a band
+  role's shell to the run's recorded test command with no chaining
+  (Guard 7), and Guard 5 still scopes its writes, so the practical
+  effect is that this one command runs without confirmation.
+- Fix shape suggested by the issue: render `ask` for `bash` and `edit`
+  (or omit the key so the host's policy applies), keeping `"*": deny`
+  for unlisted tools, or document the difference in the README's
+  OpenCode section. `lib/installer/harness-commands.mjs` generates these
+  files and the drift test pins them, so any fix belongs in the
+  renderer.
+- Intake of issue #378; reported by the automated security review of
+  the 1.61.0 release candidate (#377).
+
+### [ ] `[BUG-106]` Impeccable survey reports already installed without verifying file digests
+
+- Symptom: `surveyImpeccable`
+  (`lib/installer/frontend-skills.mjs:108-113`), per the issue, reports
+  Impeccable as `already installed` whenever
+  `.claude/frontend-skills.json` has the right pin, a `files` map and an
+  installed status. It never recomputes the digests of
+  `.claude/skills/impeccable/`, so the recorded sha256 map is never used
+  to verify anything.
+- Impact per the issue: a committed or edited record, or skill files
+  changed after install, makes the report claim 4.11.1 is present while
+  the content differs.
+- Fix shape suggested by the issue: compare `digestTree(...)` against
+  `entry.files` and report `present at a different revision` when they
+  differ, with a test.
+- Follow-up of `[FEAT-037]`.
+- Intake of issue #376; reported by the automated security review of
+  #374.
+
+### [ ] `[BUG-107]` Frontend skills install resolves npx registry and local bins from the untrusted project
+
+- Symptom: `lib/installer/frontend-skills.mjs:154-155`, per the issue,
+  runs `npx --yes impeccable@4.11.1 ...` and `npx --yes skills@1.9.0 ...`
+  with `cwd` set to the user's project, so npm applies the project's
+  `.npmrc` (including a `registry` override) and prefers a matching
+  package already in the project's `node_modules`.
+- Impact per the issue: in an untrusted checkout, the project decides
+  which code runs under the pinned name and version, so the pin covers
+  name and version only, not source or integrity. Limited to running
+  the installer inside an already-untrusted project.
+- Fix shape suggested by the issue: set `npm_config_registry` to the
+  public registry in the child env, or document that the pin trusts the
+  project's npm configuration.
+- Follow-up of `[FEAT-037]`.
+- Intake of issue #375; reported by the automated security review of
+  #374.
+
+### [ ] `[BUG-108]` OpenCode guard maps unprefixed subagents to band roles
+
+- Symptom: `roleOf`
+  (`project-template/.opencode/plugin/conductor-guard.js:108` and
+  `:207`), per the issue, strips the `conductor-` prefix when present
+  but passes any other subagent name through unchanged, so a
+  host-defined OpenCode subagent named after a band role (`code`, `qa`,
+  `docs`, ...) reaches the guard with that role as `agent_type`.
+- Impact per the issue: mostly fails safe, since Guards 5 and 7
+  restrict it. The exception is Guard 6's write restriction, which band
+  roles skip (`pre-tool-use.mjs`, `guard6OrchestratorRun`); that is not
+  reachable on OpenCode today, because `/cc-orchestrate` cannot start a
+  run there, but would become reachable once it can.
+- Fix shape suggested by the issue: treat only `conductor-<role>`
+  agents as band roles, and send every other subagent with an
+  `agent_type` that cannot collide with `BAND_ROLES` (for example
+  `opencode:<name>`). Add a test for an unprefixed subagent named
+  `code`.
+- Intake of issue #370; reported by the automated security review of
   #365.
 
 ### DOSSIER (unfiled, no id yet): Session Denial Tally and Uncharacterized Shapes
