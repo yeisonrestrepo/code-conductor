@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { BASH } from '../helpers/bash.js';
+import { findBash } from '../../project-template/.codex/hooks/conductor-context.mjs';
 
 // FEAT-048 slice 5 (#97): Codex drops a prompt-submit reply that starts with `[`, so the
 // adapter runs the project's unchanged context hooks and answers in JSON.
@@ -29,6 +30,31 @@ const run = (input = PAYLOAD) => spawnSync(process.execPath, [join(dir, '.codex'
   cwd: dir, input, encoding: 'utf8', timeout: 60000, env: { ...process.env, HOME: dir, USERPROFILE: dir },
 });
 const contextOf = (res) => JSON.parse(res.stdout).hookSpecificOutput;
+
+// #362: the win32 branch derives Git for Windows' bash from the exec path and must fall
+// back to `bash` on any layout it does not recognise. Injected, so it runs on every OS.
+describe('Codex context adapter: findBash', () => {
+  const execPath = () => join('C:', 'Git', 'mingw64', 'libexec', 'git-core');
+  const derived = resolve(execPath(), '../../../bin/bash.exe');
+
+  it('uses the bash three levels above the git exec path on win32', () => {
+    const seen = [];
+    const exists = (p) => { seen.push(p); return true; };
+    expect(findBash({ platform: 'win32', execPath, exists })).toBe(derived);
+    expect(seen).toEqual([derived]);
+  });
+  it('falls back to bash on win32 when the derived path is absent', () => {
+    expect(findBash({ platform: 'win32', execPath, exists: () => false })).toBe('bash');
+  });
+  it('falls back to bash on win32 when git gives no exec path', () => {
+    const exists = () => { throw new Error('must not probe without an exec path'); };
+    expect(findBash({ platform: 'win32', execPath: () => '', exists })).toBe('bash');
+  });
+  it('returns bash off win32 without asking git', () => {
+    const execPath = () => { throw new Error('must not ask git off win32'); };
+    expect(findBash({ platform: 'linux', execPath })).toBe('bash');
+  });
+});
 
 describe.skipIf(!BASH)('Codex context adapter', () => {
   it('turns the shipped verbosity line into Codex JSON context', () => {
