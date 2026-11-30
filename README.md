@@ -111,6 +111,16 @@ Two things make this cheaper than it sounds:
 - **Every phase opens with a resume read.** `/cc-spec`, `/cc-plan` and `/cc-implement` restore any context stored for the current git commit, so work survives branch switches, rollbacks, and multi-day gaps (see [Local state cache and session persistence](#local-state-cache-and-session-persistence)).
 - **Memory does the remembering.** Decisions land in `.claude/memory/project.md` (committed, shared with the team) and preferences in `~/.claude/memory/personal.md` (local). The next session reads them instead of asking you.
 
+### The proxy front door
+
+In a project install, a free-text request goes to the `proxy` agent first (FEAT-009). It runs on the fast model with `Read`, `Grep` and `Glob` only, so the core model is spent on planning and code, not on reading a noisy request.
+
+- **Inbound.** The proxy strips the conversational noise and keeps every requirement, path and error text verbatim. It answers a repository lookup itself, or hands the core model an intent block that names the command owning the work. `proxy-intent.mjs check` derives the tier from the route, so the fast model cannot promote or demote its own request. A block that does not parse (`PROXY_INTENT_INVALID`) falls back to the raw request.
+- **Outbound.** A reply that would run past 20 lines goes back through the proxy, which shortens it. `proxy-intent.mjs wrap-check <source>` then compares the rewrite with its source and refuses it with `PROXY_WRAP_INVALID` when it drops a backticked span, an error code or a `[SECURITY]` or `[BUG]` line, is longer than the source, or does not end in a single `END REPLY` line. On a refusal you get the original text. A reply that holds a `[SECURITY]` or `[BUG]` line, or that asks you to confirm or approve an action, is never wrapped.
+- **What skips it.** A request that starts with `/`, a live `/cc-orchestrate` run, and any project whose `CLAUDE.md` holds the line `- Proxy: off`.
+
+The rule lives in the `### Proxy-First` section of the managed block in the project `CLAUDE.md`. It is an instruction, not a hook: the main session follows it the way it follows Search-First, and nothing denies a turn that skips it. Guard 3 allows both `proxy-intent.mjs` lines the rule runs, and a test pins that.
+
 ---
 
 ## Walkthrough: hands-off delivery with `/cc-orchestrate`
