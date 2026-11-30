@@ -178,8 +178,8 @@ const QA_DIR = "A listed path that ends in `/` is a directory entry: a failing t
 const QA_DIR_SUBFOLDER = '`pkg/tests/.tmp/` matches `tests/.tmp/x.test.js` printed by a runner in `pkg/`';
 
 describe('role agent profiles [FEAT-012]', () => {
-  it('ships exactly the ROLES plus define-review in both agents directories [FEAT-041, FEAT-034]', () => {
-    const expected = [...ROLES, 'define-review'].map((r) => `${r}.md`).sort();
+  it('ships exactly the ROLES plus define-review and proxy in both agents directories [FEAT-041, FEAT-034, FEAT-009]', () => {
+    const expected = [...ROLES, 'define-review', 'proxy'].map((r) => `${r}.md`).sort();
     for (const dir of [TEMPLATE, MIRROR]) expect(readdirSync(join(ROOT, dir)).sort()).toEqual(expected);
   });
 

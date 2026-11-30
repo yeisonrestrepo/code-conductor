@@ -392,7 +392,7 @@ By default, only the global core files are installed. Flags extend that:
 | `--no-deps` / `-NoDeps` | Accepted for compatibility with the retired shell installers; a no-op that copies agent files only and does not affect the superpowers offer or the frontend skills offer (see `--with-plugins` and `--with-frontend-skills`) |
 | `--verbosity MIN\|INFO\|VERBOSE` / `-Verbosity LEVEL` | Default response verbosity (default `MIN`). `MIN` = one sentence per response, `INFO` = bullet list, `VERBOSE` = full explanation. Re-run the installer to change it. PowerShell's `-Verbosity:INFO` form is not supported; it warns and the level stays `MIN`. |
 | `--opencode` | With `--project`, also install the OpenCode guard plugin at `.opencode/plugin/conductor-guard.js`, the context plugin at `.opencode/plugin/conductor-context.js`, the `cc-*` commands in `.opencode/command/` and the band agents in `.opencode/agent/` (see [OpenCode](#opencode)). Without `--project` it warns and writes nothing for OpenCode |
-| `--antigravity` | With `--project`, also install the Antigravity CLI guard: `.agents/hooks/conductor-guard.mjs` and a `PreToolUse` entry merged into `.agents/hooks.json` (see [Antigravity CLI](#antigravity-cli)). Without `--project` it warns and writes nothing for Antigravity |
+| `--antigravity` | With `--project`, also install the Antigravity CLI guard and context adapter: `.agents/hooks/conductor-guard.mjs` and `.agents/hooks/conductor-context.mjs`, with a `PreToolUse` and a `PreInvocation` entry merged into `.agents/hooks.json` (see [Antigravity CLI](#antigravity-cli)). Without `--project` it warns and writes nothing for Antigravity |
 | `--codex` | With `--project`, also merge into `.codex/hooks.json` a `PreToolUse` entry that runs the project's guard and a `UserPromptSubmit` entry that injects the verbosity and context-guard lines (see [Codex CLI](#codex-cli)). Without `--project` it warns and writes nothing for Codex |
 | `--with-plugins` | Install the superpowers plugin without asking, through `claude plugin install superpowers@claude-plugins-official` (60 s timeout). A non-interactive run installs it only with this flag; an interactive run asks instead. If the install cannot run, the installer prints `/plugin install superpowers@claude-plugins-official` and still exits 0 |
 | `--with-frontend-skills` | With `--project` on a `frontend` or `fullstack` project, install the three frontend design skills without asking (120 s timeout per command). A non-interactive run installs them only with this flag; an interactive run asks instead (default Yes). `--with-plugins` does not imply it, nor the reverse. The outcome, the pins and the sha256 of Impeccable's installed files are recorded in `.claude/frontend-skills.json` |
@@ -436,11 +436,12 @@ The plugin needs `node` on `PATH`. If the guard cannot run, the call is blocked 
 | Guards 5, 6 and 7 (band roles, orchestrator run) | Not enforced: agy does not tell the hook which agent made the call |
 | `run_command`, `read_file`, `write_file` or `edit_file` with an argument outside its known set, measured on agy 1.5.15 (`run_command`: `CommandLine`, `toolSummary`, `WaitMsBeforeAsync`, `BypassSandbox`, `IsDaemon`; `read_file`: `Path`, `StartLine`, `EndLine`, `toolSummary`; `write_file`: `Path`, `Content`, `toolSummary`; `edit_file`: `Path`, `Target`, `Replacement`, `toolSummary`) | Blocked, naming the argument. If a later agy adds an argument to one of these tools, that tool's calls block until the adapter learns it |
 | Any other tool (browser, MCP, subagents, a tool a later agy adds) | Blocked: the guard cannot inspect it |
-| Guard warnings and `UserPromptSubmit` context injection | Not available |
+| Guard warnings | Not available |
+| Context injection (verbosity line, context-guard turn warning) | Injected once per prompt. agy runs no `UserPromptSubmit` hook from `hooks.json`, so a flat `PreInvocation` entry runs `.agents/hooks/conductor-context.mjs` before each model call. Only on the first call of your turn (`invocationNum` 0) does it run the project's unchanged `verbosity-remind.sh` and `context-guard.sh` (Git for Windows' bash on Windows), with the conversation id as the session id. It then injects their output as one system message. Tool rounds add nothing, so the turn counter counts prompts. Each injected message stays in the conversation. It fails open: a missing hook or bash adds nothing |
 | `cc-*` commands | Installed as workflows in `.agents/workflows/`; run them as `/cc-spec`, `/cc-plan` and so on. They are rendered from the Claude Code commands by `lib/installer/harness-commands.mjs`, so they still name Claude Code tools and the agent uses its closest equivalent |
-| Band agents, verbosity hooks | Not installed for Antigravity |
+| Band agents | Not installed for Antigravity |
 
-The adapter needs `node` on `PATH`. If the guard cannot run, crashes or prints something that is not JSON, the call is blocked. Checked live against agy 1.5.15: `cat *.log` was denied by Guard 3, a read under `node_modules/` by Guard 4, and `echo ok` ran.
+The adapter needs `node` on `PATH`. If the guard cannot run, crashes or prints something that is not JSON, the call is blocked. Checked live against agy 1.5.15: `cat *.log` was denied by Guard 3, a read under `node_modules/` by Guard 4, and `echo ok` ran. The context adapter was checked live against agy 1.5.18: the model followed the injected verbosity line, and `invocationNum` was 0 again on the second prompt of a conversation.
 
 ### Codex CLI
 
@@ -611,6 +612,7 @@ code-conductor/
 |   +-- .opencode/agent/conductor-*.md       Rendered band agents as OpenCode subagents, only with --opencode
 |   +-- .opencode/plugin/conductor-context.js  OpenCode verbosity and context-guard plugin, only with --opencode
 |   +-- .agents/hooks/conductor-guard.mjs    Antigravity CLI guard adapter, only with --antigravity (FEAT-048)
+|   +-- .agents/hooks/conductor-context.mjs  Antigravity CLI context-hook adapter, only with --antigravity
 |   +-- .agents/hooks.json                   Antigravity hook entry, merged, only with --antigravity
 |   +-- .codex/hooks/conductor-guard.mjs     Codex guard adapter, only with --codex (BUG-094)
 |   +-- .codex/hooks/conductor-context.mjs   Codex context-hook adapter, only with --codex

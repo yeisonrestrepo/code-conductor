@@ -882,6 +882,47 @@ describe('deployProject: Antigravity guard (FEAT-048)', () => {
   });
 });
 
+// FEAT-048 slice 8 (#97): the context adapter rides PreInvocation, a flat handler list.
+describe('deployProject: Antigravity context adapter (FEAT-048)', () => {
+  const CONTEXT_REL = join('.agents', 'hooks', 'conductor-context.mjs');
+  const HOOKS_REL = join('.agents', 'hooks.json');
+  const SHIPPED = '// shipped agy context\n';
+  const GUARD = { matcher: '.*', hooks: [{ type: 'command', command: 'node hooks/conductor-guard.mjs' }] };
+  const OURS = { type: 'command', command: 'node hooks/conductor-context.mjs' };
+  const SHIPPED_HOOKS = `${JSON.stringify({ hooks: { PreToolUse: [GUARD], PreInvocation: [OURS] } }, null, 2)}\n`;
+  const REPORT = 'code-conductor: installed the Antigravity context hooks (verbosity, context guard) in .agents/hooks.json';
+  const hooksOf = (dir) => JSON.parse(readFileSync(join(dir, HOOKS_REL), 'utf8'));
+  beforeEach(() => {
+    mkdirSync(join(asset, 'project-template', '.agents', 'hooks'), { recursive: true });
+    writeFileSync(join(asset, 'project-template', '.agents', 'hooks', 'conductor-guard.mjs'), '// guard\n');
+    writeFileSync(join(asset, 'project-template', CONTEXT_REL), SHIPPED);
+    writeFileSync(join(asset, 'project-template', HOOKS_REL), SHIPPED_HOOKS);
+  });
+  it('installs the adapter byte for byte and wires PreInvocation', () => {
+    const out = capture();
+    deployProject(asset, home, { ...out.opts, antigravity: true });
+    expect(readFileSync(join(home, CONTEXT_REL), 'utf8')).toBe(SHIPPED);
+    expect(hooksOf(home).hooks.PreInvocation).toEqual([OURS]);
+    expect(out.said).toContain(REPORT);
+  });
+  it('keeps a host PreInvocation handler, adds ours once and leaves a re-run unchanged', () => {
+    const host = { type: 'command', command: './scripts/reminder.sh' };
+    mkdirSync(join(home, '.agents'), { recursive: true });
+    writeFileSync(join(home, HOOKS_REL), JSON.stringify({ hooks: { PreInvocation: [host] } }));
+    deployProject(asset, home, { ...capture().opts, antigravity: true });
+    const first = readFileSync(join(home, HOOKS_REL), 'utf8');
+    expect(hooksOf(home).hooks.PreInvocation).toEqual([host, OURS]);
+    expect(hooksOf(home).hooks.PreToolUse).toEqual([GUARD]);
+    deployProject(asset, home, { ...capture().opts, antigravity: true });
+    expect(readFileSync(join(home, HOOKS_REL), 'utf8')).toBe(first);
+  });
+  it('ships the real adapter and a flat PreInvocation entry in the template', () => {
+    expect(existsSync(join(ROOT, 'project-template', CONTEXT_REL))).toBe(true);
+    const tpl = JSON.parse(readFileSync(join(ROOT, 'project-template', HOOKS_REL), 'utf8'));
+    expect(tpl.hooks.PreInvocation).toEqual([OURS]);
+  });
+});
+
 // FEAT-048 slice 2 (#97): Codex sends Claude's own payload and honours its deny (measured
 // live on 0.171), so --codex only merges .codex/hooks.json pointing at the unchanged guard.
 describe('deployProject: Codex hook (FEAT-048, BUG-094)', () => {
