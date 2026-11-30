@@ -160,6 +160,7 @@ describe('router [FEAT-011 AC7]', () => {
       spec: ['boundary_routed'], plan: ['boundary_routed'], code: ['build_executed'],
       audit: ['build_executed'], qa: ['verify_pass'], security: ['build_executed'],
       docs: ['verify_pass'], release: ['verify_pass'], 'test-writer': ['build_executed'],
+      analyst: ['boundary_routed'], ux: ['boundary_routed'],
     });
   });
 
@@ -174,6 +175,8 @@ describe('router [FEAT-011 AC7]', () => {
       docs: { tk: 'RW', scope: null },
       release: { tk: 'RW', scope: null },
       'test-writer': { tk: 'RW', scope: null },
+      analyst: { tk: 'RW', scope: null },
+      ux: { tk: 'R', scope: null },
     });
   });
 
