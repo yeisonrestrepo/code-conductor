@@ -24,7 +24,7 @@ All commands are tagged `(Conductor)` in the Claude Code command palette.
 
 | Command | What it does |
 |---|---|
-| `/cc-spec [name] [--delegate]` | Search codebase, ask only for missing context, write a full spec, **wait for approval**. With `--delegate`, the `spec` agent writes the file inside an envelope scoped to the spec folder. |
+| `/cc-spec [name] [--delegate] [--analyst] [--ux]` | Search codebase, ask only for missing context, write a full spec, **wait for approval**. With `--delegate`, the `spec` agent writes the file inside an envelope scoped to the spec folder. With `--analyst`, the `analyst` agent first writes a requirements document from the ticket, and only its open questions are asked; naming a complete `*-requirements.md` skips it. With `--ux`, the read-only `ux` agent turns the installed frontend design skills into the spec's `## UX Constraints`. |
 | `/cc-plan [--delegate]` | From approved spec: ordered tasks with exact file paths, test list, commit order, risks. Tasks carry `[T-NNN]` IDs with plain ASCII checkboxes. With `--delegate`, the `plan` agent writes the file. |
 | `/cc-implement` | Execute tasks with 5-step ritual: grep-locate → single-line read → flip `[>]` → execute → flip `[X]`. Never reads the full plan. Step 4.5: OWASP security scan. Step 6: SQLite cache write. |
 

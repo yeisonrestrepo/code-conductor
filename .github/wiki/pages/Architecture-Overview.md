@@ -73,7 +73,7 @@ flowchart LR
   subgraph shipped["code-conductor: shipped in the npm package"]
     cli["Installer CLI<br/>[Node]<br/>bin/code-conductor.mjs + lib/installer/*"]
     gpay["Global payload<br/>[Files: ~/.claude]<br/>CLAUDE.md, 4 commands, 5 skills,<br/>verbosity-remind.sh, memory/, settings.json"]
-    ppay["Project payload<br/>[Files: project .claude]<br/>14 commands, 11 agents, hooks,<br/>memory stubs, scripts/, settings.json"]
+    ppay["Project payload<br/>[Files: project .claude]<br/>14 commands, 13 agents, hooks,<br/>memory stubs, scripts/, settings.json"]
     hooks["Hook processes<br/>[Node + bash/PowerShell]<br/>pre-tool-use.mjs on PreToolUse;<br/>context-guard and verbosity-remind on UserPromptSubmit;<br/>post-compact on PostCompact"]
     scripts["Script CLIs<br/>[Node, .claude/scripts]<br/>orchestrate, snap-build, snap-validate,<br/>resume-read, conductor-db, detect-stack, ticket ..."]
     state[("State stores<br/>[Files + SQLite]<br/>.claude/memory, .conductor/,<br/>docs/superpowers specs and plans")]
@@ -110,9 +110,9 @@ flowchart LR
 |---|---|---|
 | **Installer CLI** | `bin/code-conductor.mjs` with `lib/installer/*`, published as the package's npm `bin`. There is no `install.sh` or `install.ps1`. Flags: `--project`, `--verbosity MIN\|INFO\|VERBOSE`, `--opencode`, `--antigravity`, `--codex`, `--with-plugins`, `--with-frontend-skills`, `--no-deps`, `--version`, `--help` | [Getting Started](Getting-Started), [C4 Components: installer](C4-Components#installer-phases) |
 | **Global payload** `~/.claude/` | `CLAUDE.md` (managed block merged), `/cc-checkpoint`, `/cc-stack`, `/cc-lang`, `/cc-compact`, the five skills under `skills/<name>/SKILL.md`, `hooks/verbosity-remind.sh`, `memory/personal.md` and `verbosity.md`, `settings.json` | [Skills](Skills), [Memory Architecture](Memory-Architecture) |
-| **Project payload** `<project>/.claude/` | 14 project commands, 11 agents (`spec`, `plan`, `test-writer`, `code`, `audit`, `security`, `qa`, `docs`, `release`, `define-review`, `proxy`), the hooks, memory stubs, `flow-status.mjs`, `review-loop.settings.json`, `settings.json`, and all 18 `scripts/*.mjs` under `.claude/scripts/`. With `--opencode`, `--antigravity` or `--codex`, the harness files under `.opencode/`, `.agents/` or `.codex/` | [Commands Reference](Commands-Reference), [Band Roles & Agents](Band-Roles-and-Agents) |
+| **Project payload** `<project>/.claude/` | 14 project commands, 13 agents (`spec`, `plan`, `test-writer`, `code`, `audit`, `security`, `qa`, `docs`, `release`, `analyst`, `ux`, `define-review`, `proxy`), the hooks, memory stubs, `flow-status.mjs`, `review-loop.settings.json`, `settings.json`, and all 19 `scripts/*.mjs` under `.claude/scripts/`. With `--opencode`, `--antigravity` or `--codex`, the harness files under `.opencode/`, `.agents/` or `.codex/` | [Commands Reference](Commands-Reference), [Band Roles & Agents](Band-Roles-and-Agents) |
 | **Hook processes** | Short-lived processes Claude Code starts per event. `pre-tool-use.mjs` (Guards 1–7) runs on `Read`, `Write`, `Edit`, `create_file`, `write_file`, `Bash`, `Agent` and `SendMessage`. `context-guard` (`.sh` and `.ps1`) and `verbosity-remind.sh` run on every `UserPromptSubmit`; `post-compact` (`.sh` and `.ps1`) runs after `/compact` | [Guards Reference](Guards-Reference), [C4 Components](C4-Components) |
-| **Script CLIs** | Zero-dependency Node modules the commands call: `orchestrate.mjs` (band router), `snap-build`/`snap-validate`/`snap-contract` (SNAP), `resume-read`, `conductor-db` (SQLite cache), `session-id`, `detect-stack`, `claude-md-fields`, `adopt-claude-md`, `init-wizard`, `doc-locations`, `ticket`, `security-scan`, `docs-sync`, `release`, `session-metrics`, `proxy-intent` | [SNAP Protocol](SNAP-Protocol), [Orchestrator Guide](Orchestrator-Guide) |
+| **Script CLIs** | Zero-dependency Node modules the commands call: `orchestrate.mjs` (band router), `snap-build`/`snap-validate`/`snap-contract` (SNAP), `resume-read`, `conductor-db` (SQLite cache), `session-id`, `detect-stack`, `claude-md-fields`, `adopt-claude-md`, `init-wizard`, `doc-locations`, `ticket`, `security-scan`, `docs-sync`, `release`, `session-metrics`, `proxy-intent`, `requirements` | [SNAP Protocol](SNAP-Protocol), [Orchestrator Guide](Orchestrator-Guide) |
 | **State stores** | `.claude/memory/` (`project.md` in git; `turn-count.txt`, `band-envelope.json`, `orchestrator-run.json`, `session-snapshot.json`), `.conductor/` (local-only: `cache.db`, `ticket/`), and `docs/superpowers/specs` and `plans` written by `/cc-spec` and `/cc-plan` | [Memory Architecture](Memory-Architecture) |
 | **Release instruments** `tools/` | Repository-only. `id-ceiling` has two halves: its ceiling query is run by hand before minting, and its duplicate check (no id filed twice) runs in CI on every PR through `tests/tools/repo-invariants.test.js`; `version-gate` and `record-parity` run through `tests/tools/repo-invariants.test.js`; `skip-baseline` runs in `test.yml` after the suite; `records-guard` runs in `records-guard.yml` on every pull request not opened by the owner | [Contributing](Contributing) |
 | **CI workflows** | `test.yml` (Node 20 and 24 on Ubuntu, Node 24 on Windows), `publish.yml` (on a published GitHub Release), `records-guard.yml` (on every pull request, from the base branch), `wiki-sync.yml` (on push to `main`, fail-open) | [Contributing](Contributing) |
@@ -132,14 +132,14 @@ The manual workflow is `/cc-spec` → approval → `/cc-plan` → approval → `
 <project>/
 ├── .claude/
 │   ├── agents/          # spec, plan, test-writer, code, audit, security, qa,
-│   │                    # docs, release, define-review, proxy
+│   │                    # docs, release, analyst, ux, define-review, proxy
 │   ├── commands/        # 14 /cc-* project commands
 │   ├── flow-status.mjs  # flow status line
 │   ├── hooks/           # pre-tool-use.mjs (Guards 1–7), context-guard (.sh/.ps1),
 │   │                    # post-compact (.sh/.ps1), verbosity-remind.sh
 │   ├── memory/          # project.md, bash-scan-allowlist.txt, context-threshold.txt,
 │   │                    # plus run state written at runtime
-│   ├── scripts/         # the 18 script CLIs
+│   ├── scripts/         # the 19 script CLIs
 │   ├── settings.json    # hook matchers
 │   └── review-loop.settings.json  # auto-mode exception for the review loop
 ├── .conductor/          # local-only (gitignored): cache.db, ticket/

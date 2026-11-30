@@ -82,15 +82,15 @@ git add .claude/ && git commit -m "chore: add code-conductor scaffold"
   CLAUDE.md                       # Managed block merged
   .gitignore                      # One labelled Code Conductor block
   .claude/commands/cc-*.md        # 14 project commands
-  .claude/agents/                 # 11 agents: spec, plan, test-writer, code, audit, security,
-                                  # qa, docs, release, define-review, proxy
+  .claude/agents/                 # 13 agents: spec, plan, test-writer, code, audit, security,
+                                  # qa, docs, release, analyst, ux, define-review, proxy
   .claude/flow-status.mjs         # Flow status line
   .claude/hooks/pre-tool-use.mjs  # Guards 1–7
   .claude/hooks/context-guard.sh  # Turn counter (+ .ps1)
   .claude/hooks/post-compact.sh   # Counter reset after /compact (+ .ps1)
   .claude/hooks/verbosity-remind.sh  # Project-level verbosity re-injection
   .claude/memory/                 # project.md, bash-scan-allowlist.txt, context-threshold.txt
-  .claude/scripts/*.mjs           # All 18 script CLIs (detect-stack, orchestrate, snap-*, ...)
+  .claude/scripts/*.mjs           # All 19 script CLIs (detect-stack, orchestrate, snap-*, ...)
   .claude/settings.json           # Hook matchers (hooks merged into an existing file)
   .claude/review-loop.settings.json  # Auto-mode exception for the review loop
   .opencode/                      # With --opencode: plugin/, command/, agent/

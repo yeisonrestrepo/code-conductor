@@ -1,6 +1,6 @@
 # Band Roles and Agents
 
-Nine band roles handle specific phases: seven are seated in an orchestrated run, and `docs` and `release` are dispatched outside one. Each is defined in `.claude/agents/` with a fixed tool mask, success condition, and scope constraint.
+Eleven band roles handle specific phases: seven are seated in an orchestrated run, and `docs`, `release`, `analyst` and `ux` are dispatched outside one. Each is defined in `.claude/agents/` with a fixed tool mask, success condition, and scope constraint.
 
 ## Role Matrix
 
@@ -8,6 +8,8 @@ Nine band roles handle specific phases: seven are seated in an orchestrated run,
 |-------|------|------|-----------|-------|-----------|
 | `spec.md` | spec | define | RW | No (Guard 7) | Spec files only |
 | `plan.md` | plan | define | RW | No (Guard 7) | Plan files only |
+| `analyst.md` | analyst | define | RW | No (Guard 7) | Its item's `*-<item>-requirements.md` in the spec folder only |
+| `ux.md` | ux | define | R | No (Guard 7) | Nothing (no write tools; Guard 5 denies `tk: R`) |
 | `code.md` | code | build | RW | Test command only | Task scope from envelope |
 | `test-writer.md` | test-writer | build | RW | Test command only | The task's files inside the run's test surface only |
 | `audit.md` | audit | verify | R | No (Guard 7) | Nothing (no write tools; Guard 5 denies `tk: R`) |
@@ -19,6 +21,8 @@ Nine band roles handle specific phases: seven are seated in an orchestrated run,
 Two more agents are not band roles. `define-review.md` is an advisory reviewer for the review loop. `proxy.md` (FEAT-009) is the Boundary band's front door: the main session can dispatch it with a raw request before core work. It runs on `haiku` with `Read`, `Grep` and `Glob` only, answers a repository lookup itself, and otherwise ends its report in one `INTENT` block (`GOAL`, `CONSTRAINTS`, `CONTEXT`, `ROUTE`) naming the command that owns the work. `node .claude/scripts/proxy-intent.mjs check < report` parses the block and prints `PROXY_ROUTE <route> tier=<fast|core>`; the tier is derived from the route (`answer` is `fast`), never claimed by the agent. It writes no `SNAP_HANDBACK` line and claims no gate.
 
 `security.md` is seated in Verify after `audit`: it runs the project's dependency audit (`npm audit` or `pnpm audit` by lockfile, off with `--no-dependency-audit`) and the local `security-scan.mjs`, fixes nothing, and hands back `build_executed` with one verdict line; `qa` may not forward `verify_pass` unless that verdict is `APPROVE`.
+
+`analyst.md` and `ux.md` (FEAT-032) are not seated in a run: `/cc-spec --analyst` and `/cc-spec --ux` dispatch them before the spec is written, and `orchestrate.mjs envelope` refuses them while a run is live. Both exist only in SNAP v8 envelopes and hand back `boundary_routed`. `analyst` turns the ticket into a requirements document of a fixed shape (`Problem`, `Users`, `User Stories`, `Requirements`, `Constraints`, `Similar Features`, `Open Questions`), which `requirements.mjs check` judges complete before `/cc-spec` uses it. `ux` reads the installed frontend design skills and emits `- UX<k>:` constraints, never code; with no design skill installed its envelope is refused `ORCH_UX_NO_SKILLS`.
 
 Outside a run, `/cc-review --spec --plan` dispatches `audit`, `/cc-test` dispatches `qa` with the test command in its envelope, and `/cc-spec --delegate` and `/cc-plan --delegate` dispatch `spec` and `plan`.
 

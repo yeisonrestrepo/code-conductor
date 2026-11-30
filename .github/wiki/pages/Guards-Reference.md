@@ -89,7 +89,7 @@ CC_HOOK_DEBUG=1   # show diagnostic lines
 | **Enforces** | Writes must be inside the role's installed SNAP envelope scope |
 | **Data** | `.claude/memory/band-envelope.json` |
 
-Roles checked: `spec`, `plan`, `code`, `audit`, `qa`, `security`, `docs`, `release`, `test-writer`. A role not holding `RW` or writing outside scope is denied. During a run, a `code` write inside the run's test surface and a `test-writer` write outside it are denied `BAND_TEST_SURFACE`, whatever the envelope's scope lists. Assumes cooperative agents (`agent_type` is taken on trust).
+Roles checked: `spec`, `plan`, `code`, `audit`, `qa`, `security`, `docs`, `release`, `test-writer`, `analyst`, `ux`. A role not holding `RW` or writing outside scope is denied. During a run, a `code` write inside the run's test surface and a `test-writer` write outside it are denied `BAND_TEST_SURFACE`, whatever the envelope's scope lists. Assumes cooperative agents (`agent_type` is taken on trust).
 
 ## Guard 6: Orchestrator Writes
 
@@ -118,6 +118,8 @@ Nested `Agent` or `SendMessage` from a subagent is denied (`ORCH_NESTED_DISPATCH
 | `audit` | None (`ROLE_SHELL_DENIED`) |
 | `docs` | None (`ROLE_SHELL_DENIED`) |
 | `release` | None (`ROLE_SHELL_DENIED`) |
+| `analyst` | None (`ROLE_SHELL_DENIED`) |
+| `ux` | None (`ROLE_SHELL_DENIED`) |
 | `code` | Exactly the recorded test command, byte for byte |
 | `test-writer` | Exactly the recorded test command, byte for byte |
 | `qa` | Exactly the recorded test command, byte for byte; outside every run, the `test_command` in its band envelope (FEAT-061) |

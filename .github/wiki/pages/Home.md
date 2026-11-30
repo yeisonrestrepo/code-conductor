@@ -17,7 +17,7 @@ code-conductor is a drop-in governance layer for [Claude Code](https://www.anthr
 | [Commands Reference](Commands-Reference) | All `/cc-*` slash commands |
 | [Orchestrator Guide](Orchestrator-Guide) | Hands-off delivery with `/cc-orchestrate` |
 | [SNAP Protocol](SNAP-Protocol) | Minified JSON handoffs between phases |
-| [Band Roles & Agents](Band-Roles-and-Agents) | The nine band roles, the reviewer and the proxy agent, and their boundaries |
+| [Band Roles & Agents](Band-Roles-and-Agents) | The eleven band roles, the reviewer and the proxy agent, and their boundaries |
 | [Skills](Skills) | Cross-cutting behavior: simplifier, verbosity, memory-first |
 | [Memory Architecture](Memory-Architecture) | Project memory, personal memory and the lookup chain |
 | [Contributing](Contributing) | How work enters this repository |
