@@ -891,7 +891,8 @@ After `[BUG-044]` and `[BUG-042]`, unless a third specimen forces the queue. Two
 * **Components Affected:** `lib/installer/harness-commands.mjs`, `lib/installer/deploy.mjs`, `lib/installer/settings-merge.mjs`, `project-template/.agents/hooks.json`, `project-template/.agents/hooks/conductor-context.mjs`, `project-template/.agents/hooks/conductor-guard.mjs`, `project-template/.agents/plugins/code-conductor/`, `project-template/.agents/workflows/`, README, wiki Getting-Started, tests.
 * **Acceptance Criteria:** `[FEAT-048]`'s, for these surfaces: Claude Code installs unchanged byte for byte; agent renders generated and drift-tested, each limited to its source's tools; `invoke_subagent` attributed or blocked, never passed unattributed; the unchanged context hooks reused, never forked, and failing open; zero new runtime dependencies.
 
-### [ ] `[FEAT-076]` CI Test-Suite Runtime Reduction Through Per-OS Sharding and In-Process Tests
+### [X] `[FEAT-076]` CI Test-Suite Runtime Reduction Through Per-OS Sharding and In-Process Tests
+* **DONE, shipped as `1.62.1` on 2026-12-01.** Steps 1 and 2 of the issue's plan. **Split (#408):** `tests/scripts/orchestrate.test.js` alone set each leg's time, and `--shard` cannot split a file, so its describes moved verbatim into six files grouped by measured duration (`orchestrate.test.js`, which keeps the name the backlog's "Pinned by" references use, plus `orchestrate-handback`, `-resume`, `-test-surface`, `-unattended` and `-verify`), with the top-level constants, helpers and per-test `root`/`home`/`script` fixture in the new `tests/helpers/orchestrate-fixture.js`; the only body edit is `resetRoot()` in two describes. The sorted test-identity lists of the old file and the six new ones are identical (1343 tests, 1335 passed, 8 skipped), and `tools/skip-baseline.json` renames the five Windows rows of the BUG-092 describe to `orchestrate-test-surface.test.js`. **Shard (#410):** `.github/workflows/test.yml` runs the Windows leg as two matrix jobs, `part: 1` and `part: 2`, each `vitest --shard=<part>/2` uploading its JSON report; a `skip-baseline` job named `test (windows-latest, 24, ci-windows-node24)`, the check branch protection requires, runs unless cancelled, fails when any test leg failed, and asserts the Windows baseline over both reports. `tools/skip-baseline.mjs` accepts `--report` more than once, aborts when a test file appears in two reports or a report is missing, and compares the union. `actions/upload-artifact` (v7.0.2) and `actions/download-artifact` (v8.0.2) are pinned by commit SHA; `tools/README.md` and the wiki Contributing table name the gate job. Measured by the PRs: Windows 22.4 min on `main`, 14.3 min after the split, then shards of 6.3 and 7.7 min, with the whole run at 8.1 min; Ubuntu legs 4.5 to 5.3 min. The per-file duration table is reported posted on #391; not re-measured at landing. **Not delivered:** in-process rewrites of the process-starting files and narrowing the Windows leg on PRs (steps 3 and 4), not needed once every leg is under 10 minutes. Pinned by the sharded-report cases of `tests/tools/skip-baseline.test.js`. Landed from PR #408 (author Ludocius) and PR #410 (author Ludocius), intake of issue #391; the id was reserved by the triage and is owner-minted at landing. Spec: `docs/superpowers/specs/2026-12-01-feat076-ci-test-runtime-design.md` (with a follow-up section for #410). Plan: `docs/superpowers/plans/2026-12-01-feat076-ci-test-runtime.md` (Task 3 for #410).
 * **Description:** Intake of issue [#391](https://github.com/yeisonrestrepo/code-conductor/issues/391). Each CI run of the test suite takes about 20 minutes, and the Windows job is the bottleneck: 16 to 23 minutes against 8 to 12 for each Ubuntu job. The issue reports that 52 of the 84 test files start a real `node` or `bash` process per test through `spawnSync`, `execFileSync` or `execSync`, at about 150 to 300 ms per start on Linux and several times that on Windows; `tests/hooks/antigravity-guard.test.js`, for example, runs 211 tests in about 32 s, almost all of it starting `pre-tool-use.mjs`. The run time grows with every test that starts a process. The proposed plan: rank the test files by duration per OS from the `vitest-report.json` CI already writes, separating process-start cost from the logic under test; split each OS job into 2 to 3 shards with `vitest --shard` while keeping the skip baseline working; in the slowest files, call the exported functions in-process and keep a few end-to-end tests per guard that start the real hook; optionally, run the full Windows suite on `main` and nightly and, on PRs, only the tests that touch paths, shells or the installer.
 * **Impact:** Shorter CI feedback on every PR, with the Windows leg no longer setting the wall-clock time, without giving up the suite's coverage.
 * **Components Affected:** `.github/workflows/test.yml` (the per-OS matrix and its `vitest-report.json` and `tools/skip-baseline.mjs` steps), `tools/skip-baseline.json`, the process-starting test files, starting with `tests/hooks/antigravity-guard.test.js`.
@@ -1901,7 +1902,8 @@ After `[BUG-044]` and `[BUG-042]`, unless a third specimen forces the queue. Two
 - Intake of issue #340; reported by the automated security review of
   the 1.59.7 release candidate (#338).
 
-### [ ] `[BUG-100]` Codex upgrade does not warn that guards are off until hooks are re-trusted
+### [X] `[BUG-100]` Codex upgrade does not warn that guards are off until hooks are re-trusted
+* **DONE, shipped as `1.62.1` on 2026-12-01.** The issue's fix shape: `installCodexHook` in `lib/installer/deploy.mjs` picks its line from the merge status through `CODEX_HOOK_LINES`. `merged` and `malformed-replaced`, an edit of an existing file, print `updated the Codex hooks in .codex/hooks.json; Codex asks for trust again after this edit, so the guards are not enforced until you re-trust the hooks in Codex with /hooks`; `legacy-replaced` keeps its line byte for byte; `created` and `unchanged` keep the generic `trust it once` line, a warning on `unchanged` being false and repeated on every re-run. Both edit lines share the `CODEX_RETRUST` constant. Pinned by the upgrade-from-1.59.6 and malformed-file cases and the two updated `merged` cases in `tests/installer/deploy.test.js`. Landed from PR #396 (author Ludocius), intake of issue #363; the id was reserved by the triage and is owner-minted at landing. Spec: `docs/superpowers/specs/2026-12-01-bug100-codex-upgrade-does-not-warn-that-guards-design.md`. Plan: `docs/superpowers/plans/2026-12-01-bug100-codex-upgrade-does-not-warn-that-guards.md`.
 
 - Symptom: on an upgrade from 1.59.6, the installer adds a new
   `UserPromptSubmit` entry to `.codex/hooks.json`. Per the installer's
@@ -1924,7 +1926,8 @@ After `[BUG-044]` and `[BUG-042]`, unless a third specimen forces the queue. Two
 - Intake of issue #363; reported by the automated security review of
   the 1.60.0 release candidate (#361).
 
-### [ ] `[BUG-101]` OpenCode render test misses a bare @ before a quote after $ARGUMENTS substitution
+### [X] `[BUG-101]` OpenCode render test misses a bare @ before a quote after $ARGUMENTS substitution
+* **DONE, shipped as `1.62.1` on 2026-12-01.** A render change, as the issue anticipated: `neutralizeForOpencode` in `lib/installer/harness-commands.mjs` inserts one space after `$ARGUMENTS` when anything but whitespace or a comma follows it, replacing the backtick-only rule, which is a subset and renders as before. The spec's choice: every attach-forming character is spaced, not only quotes, since `@.` attaches the working directory. `--write` changed exactly the seven OpenCode commands that put a quote after `$ARGUMENTS` (`cc-debug`, `cc-metrics`, `cc-plan`, `cc-refactor`, `cc-review`, `cc-spec`, `cc-test`); workflows and skills are byte-identical. Pinned by the `fix the form @` substitution sample over every OpenCode command and a unit case for `"`, `'`, `.`, `,` and end of text in `tests/installer/harness-commands.test.js`. Landed from PR #397 (author Ludocius), intake of issue #358; the id was reserved by the triage and is owner-minted at landing. Spec: `docs/superpowers/specs/2026-12-01-bug101-opencode-render-test-misses-a-bare-design.md`. Plan: `docs/superpowers/plans/2026-12-01-bug101-opencode-render-test-misses-a-bare.md`.
 
 - Symptom: `tests/installer/harness-commands.test.js`, per the issue,
   checks every `.opencode/command/cc-*.md` after substituting
@@ -1948,7 +1951,8 @@ After `[BUG-044]` and `[BUG-042]`, unless a third specimen forces the queue. Two
 - Intake of issue #358; from the approving review of #357, non-blocking
   note 1.
 
-### [ ] `[BUG-102]` Guard 5 and Guard 6 stop restricting when the run file exists but is unreadable
+### [X] `[BUG-102]` Guard 5 and Guard 6 stop restricting when the run file exists but is unreadable
+* **DONE, shipped as `1.62.1` on 2026-12-01.** Fail closed for the roles: `unreadableRunRoot` in both `pre-tool-use.mjs` copies (byte-identical) finds a run file that is present but unreadable; Guard 5's `testSurfaceDenial` then denies `code` and `test-writer` writes with `BAND_TEST_SURFACE`, and Guard 6 R7 (`guard6NestedDispatch`) denies a role's `Agent` / `SendMessage` with `ORCH_NESTED_DISPATCH`, both naming the file and `orchestrate.mjs end`. The decision the issue left open, recorded in the spec: the main session keeps its `ORCH_RUN_INVALID` warning and is not denied, since a crash mid-write leaves the same bytes as deliberate damage and a crashed run must never lock a later session out; `end` stays reachable. No new reason code; one line on the wiki Guards-Reference page. Pinned by `[S13]` in `tests/hooks/guard5.test.js` and `[R3b]` in `tests/hooks/guard6.test.js` (invalid JSON, missing `session_id`, over the cap); the existing `[R3]` main-session cases are unchanged. Landed from PR #405 (author Ludocius), intake of issue #356; the id was reserved by the triage and is owner-minted at landing. Spec: `docs/superpowers/specs/2026-12-01-bug102-run-file-fail-closed-design.md`. Plan: `docs/superpowers/plans/2026-12-01-bug102-run-file-fail-closed.md`.
 
 - Symptom: `readRunFile` (`.claude/hooks/pre-tool-use.mjs:242`, and its
   `project-template/` mirror), per the issue, returns `null` when
@@ -1982,7 +1986,8 @@ After `[BUG-044]` and `[BUG-042]`, unless a third specimen forces the queue. Two
 - Intake of issue #356; reported by the security review of the 1.59.7
   release candidate (#338).
 
-### [ ] `[BUG-103]` OpenCode renders of Edit-only roles gain write capability through the edit permission
+### [X] `[BUG-103]` OpenCode renders of Edit-only roles gain write capability through the edit permission
+* **DONE, shipped as `1.62.1` on 2026-12-01.** Enforced, not recorded, and in the plugin, since only the OpenCode adapter folds `Write` into `edit`: `project-template/.opencode/plugin/conductor-guard.js` looks for a `Write` payload (from `write`, a patch `Add File`, or the target of a patch `Move to`) and, when the session's role profile `.claude/agents/<role>.md` does not list `Write` (`profileTools`), blocks the call before the guard runs, naming the role and its tools. `edit`, `multiedit` and a patch `Update File` are unaffected. The installed profile is the one source of truth; the role must match `^[a-z][a-z-]*$` (`PROFILE_ROLE`) before it becomes a path; an unreadable profile or one without a `tools:` line blocks `Write`; an agent with no profile is not a code-conductor role and is left alone. Pinned by `Edit-only roles cannot create files (BUG-103)` in `tests/hooks/opencode-guard.test.js` (six cases). Landed from PR #404 (author Ludocius), intake of issue #367; the id was reserved by the triage and is owner-minted at landing. Spec: `docs/superpowers/specs/2026-12-01-bug103-opencode-renders-of-edit-only-design.md`. Plan: `docs/superpowers/plans/2026-12-01-bug103-opencode-renders-of-edit-only.md`.
 
 - Symptom: `lib/installer/harness-commands.mjs:27`, per the issue, maps
   both `Write` and `Edit` to OpenCode's `edit` permission, and that
@@ -2000,7 +2005,8 @@ After `[BUG-044]` and `[BUG-042]`, unless a third specimen forces the queue. Two
 - Intake of issue #367; reported by the automated security review of
   #365.
 
-### [ ] `[BUG-104]` OpenCode guard task tool forwards arguments outside a closed set
+### [X] `[BUG-104]` OpenCode guard task tool forwards arguments outside a closed set
+* **DONE, shipped as `1.62.1` on 2026-12-01.** `taskTool` in `project-template/.opencode/plugin/conductor-guard.js` accepts only `TASK_ARGS` (`subagent_type`, `prompt`, `description`, `command`); `task_id` keeps its own reason, any other defined argument is blocked before the guard runs with a reason naming each in sorted order, and `command`, when present, must be a string. The choice the issues left open: `command` is allowed, being the name of the slash command that started a subtask in OpenCode's subtask part, picking no session, model or file. `unknownArgs` and `argsPhrase` now serve `bash` and `task`; the `bash` reason is byte-identical. Pinned by the AC4 rows of `tests/hooks/opencode-guard.test.js`. Landed from PR #401 (author Ludocius), intake of issues #366, #371 and #372; the id was reserved by the triage and is owner-minted at landing. Spec: `docs/superpowers/specs/2026-12-01-bug104-opencode-guard-task-tool-forwards-design.md`. Plan: `docs/superpowers/plans/2026-12-01-bug104-opencode-guard-task-tool-forwards.md`.
 
 - Symptom: `taskTool`
   (`project-template/.opencode/plugin/conductor-guard.js:117`), per the
@@ -2021,7 +2027,8 @@ After `[BUG-044]` and `[BUG-042]`, unless a third specimen forces the queue. Two
 - Intake of issues #366, #371 and #372; reported by the automated
   security review of #365.
 
-### [ ] `[BUG-105]` OpenCode band agents render allow for bash and edit, skipping the host's approval prompt
+### [X] `[BUG-105]` OpenCode band agents render allow for bash and edit, skipping the host's approval prompt
+* **DONE, shipped as `1.62.1` on 2026-12-01.** In the renderer, as the issue required: `opencodePermission` in `lib/installer/harness-commands.mjs` renders `ask` for `bash` and `edit` (`OPENCODE_DECISION`), while `read`, `grep` and `glob` stay `allow` and `"*": deny` stays first. The spec's choice: `ask` rather than an omitted key, because with `"*": deny` first an omitted key is denied, not left to the host. `--write` regenerated the nine `project-template/.opencode/agent/conductor-*.md` renders that list `Bash`, `Write` or `Edit`. One sentence in the README's OpenCode "Band agents" row says the agents ask before each shell command or file edit. Pinned by the full-mask render case and the no-`bash: allow`/`edit: allow` check over committed agents in `tests/installer/harness-commands.test.js`. Landed from PR #402 (author Ludocius), intake of issue #378; the id was reserved by the triage and is owner-minted at landing. Spec: `docs/superpowers/specs/2026-12-01-bug105-opencode-band-agents-render-allow-design.md`. Plan: `docs/superpowers/plans/2026-12-01-bug105-opencode-band-agents-render-allow.md`.
 
 - Symptom: the rendered OpenCode subagents, per the issue, map each
   source tool to `<key>: allow`
@@ -2044,7 +2051,8 @@ After `[BUG-044]` and `[BUG-042]`, unless a third specimen forces the queue. Two
 - Intake of issue #378; reported by the automated security review of
   the 1.61.0 release candidate (#377).
 
-### [ ] `[BUG-106]` Impeccable survey reports already installed without verifying file digests
+### [X] `[BUG-106]` Impeccable survey reports already installed without verifying file digests
+* **DONE, shipped as `1.62.1` on 2026-12-01.** The issue's fix shape: `surveyImpeccable` in `lib/installer/frontend-skills.mjs` recomputes `.claude/skills/impeccable/` with `impeccableFiles` (`digestTree`) and compares it with `entry.files` key by key; equal reads `already installed`, and a changed, added, removed or unreadable file, or a symlink, prints `present at a different revision (files changed since install); not changed`. The record keeps the install digests with status `present at a different revision`, and the survey re-checks a record in that state, so restored files read as installed again. Nothing is reinstalled or repaired. Pinned by F17b, F17c and F17d in `what is already there` of `tests/installer/frontend-skills.test.js`; F17 stays green. Landed from PR #399 (author Ludocius), intake of issue #376; the id was reserved by the triage and is owner-minted at landing. Spec: `docs/superpowers/specs/2026-12-01-bug106-impeccable-survey-reports-already-installed-design.md`. Plan: `docs/superpowers/plans/2026-12-01-bug106-impeccable-survey-reports-already-installed.md`.
 
 - Symptom: `surveyImpeccable`
   (`lib/installer/frontend-skills.mjs:108-113`), per the issue, reports
@@ -2063,7 +2071,8 @@ After `[BUG-044]` and `[BUG-042]`, unless a third specimen forces the queue. Two
 - Intake of issue #376; reported by the automated security review of
   #374.
 
-### [ ] `[BUG-107]` Frontend skills install resolves npx registry and local bins from the untrusted project
+### [X] `[BUG-107]` Frontend skills install resolves npx registry and local bins from the untrusted project
+* **DONE, shipped as `1.62.1` on 2026-12-01.** `spawnSkill` in `lib/installer/frontend-skills.mjs` creates an empty `prefix` folder inside the temp dir it already makes and runs `npx --prefix <it> …` (`spawnArgs(skill, prefix)`; quoted on the Windows shell line), so npm reads neither the project's `.npmrc` nor its `node_modules`; the folder is removed with the temp dir and the CLI still runs with the project as `cwd`. The spec's choice: `--prefix` instead of the issue's `npm_config_registry`, which would leave the project's `node_modules` and the rest of its `.npmrc` in charge and override the user's own registry. Measured by the PR on npm 11.13.0. The manual command, `installArgs` and the consent text are unchanged. Pinned by `the npx prefix (BUG-107)` and the updated F5 in `tests/installer/frontend-skills.test.js`. Landed from PR #398 (author Ludocius), intake of issue #375; the id was reserved by the triage and is owner-minted at landing. Spec: `docs/superpowers/specs/2026-12-01-bug107-frontend-skills-install-resolves-npx-design.md`. Plan: `docs/superpowers/plans/2026-12-01-bug107-frontend-skills-install-resolves-npx.md`.
 
 - Symptom: `lib/installer/frontend-skills.mjs:154-155`, per the issue,
   runs `npx --yes impeccable@4.11.1 ...` and `npx --yes skills@1.9.0 ...`
@@ -2081,7 +2090,8 @@ After `[BUG-044]` and `[BUG-042]`, unless a third specimen forces the queue. Two
 - Intake of issue #375; reported by the automated security review of
   #374.
 
-### [ ] `[BUG-108]` OpenCode guard maps unprefixed subagents to band roles
+### [X] `[BUG-108]` OpenCode guard maps unprefixed subagents to band roles
+* **DONE, shipped as `1.62.1` on 2026-12-01.** The issue's fix shape: `roleOf` in `project-template/.opencode/plugin/conductor-guard.js` strips `conductor-` to name a band role and sends every other name as `opencode:<name>`, which cannot equal any entry of `BAND_ROLES`; one function serves the session agent and the task target, and the primary session is unchanged. `opencode:` mirrors the Antigravity adapter's `agy:`. `pre-tool-use.mjs` is not changed: an `opencode:*` agent is a non-band subagent there, still under Guard 6's nested-dispatch denial. Pinned by the host-subagent `code` attribution and real-guard cases and the task-target case, now `opencode:general`, in `tests/hooks/opencode-guard.test.js`. Landed from PR #400 (author Ludocius), intake of issue #370; the id was reserved by the triage and is owner-minted at landing. Spec: `docs/superpowers/specs/2026-12-01-bug108-opencode-guard-maps-unprefixed-subagents-design.md`. Plan: `docs/superpowers/plans/2026-12-01-bug108-opencode-guard-maps-unprefixed-subagents.md`.
 
 - Symptom: `roleOf`
   (`project-template/.opencode/plugin/conductor-guard.js:108` and
@@ -2101,6 +2111,10 @@ After `[BUG-044]` and `[BUG-042]`, unless a third specimen forces the queue. Two
   `code`.
 - Intake of issue #370; reported by the automated security review of
   #365.
+
+### [X] `[BUG-111]` Prerelease profile check lets a latest channel or a repeated npm --tag move latest
+* **DONE, shipped as `1.62.1` on 2026-12-01.** `checkPrerelease` in `scripts/release.mjs` refuses `prerelease.publish.channel: "latest"` with `must not be latest, which would make a prerelease the latest release`, matched exactly because npm dist-tags are case-sensitive (`Latest` and `latest2` move nothing) and applied to every prerelease channel; `latestRisk` refuses an `npm publish` prerelease step with more than one `--tag` or `--tag=` argument, whatever its value, with `npm publish must carry exactly one --tag`, since npm honours the last one. Both are `RELEASE_PROFILE_INVALID`; the stable `publish` step, meant to move `latest`, is untouched, and `.claude/release-profile.json` is unchanged. Pinned by the new `[E1]` (channel `latest`) and `[E4]` (`--tag {channel} --tag latest`, `--tag=next --tag=latest`, `--tag next --tag=next`, near-misses `latest2` and `Latest`) rows of the FEAT-062 profile block in `tests/scripts/release.test.js`. Landed from PR #406 (author Ludocius), intake of issue #346; the PR and issue carry `[FEAT-062]`, which is `[X]` naming `1.60.0` and is not re-claimed, so this id is proposed by the release and owner-minted at landing. Spec: `docs/superpowers/specs/2026-12-01-feat062-prerelease-latest-channel-design.md`. Plan: `docs/superpowers/plans/2026-12-01-feat062-prerelease-latest-channel.md`.
+* **Description:** `[FEAT-062]` promises that a prerelease never becomes `latest`, but its prerelease profile check let two profiles through that break it: an `npm publish` step with a second `--tag` (npm honours the last one, and `latestRisk` looked only for some matching tag), and a prerelease channel named `latest` itself. Follow-up of `[FEAT-062]`.
 
 ### DOSSIER (unfiled, no id yet): Session Denial Tally and Uncharacterized Shapes
 
