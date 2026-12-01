@@ -356,6 +356,24 @@ describe('Guard 5: band scope for role agents [ARCH-010]', () => {
       expect(reason(as('test-writer', 'Write', at('tests/a.test.js')))).toBe(BAD_SURFACE);
     });
 
+    // BUG-102: a present but unreadable run file may hide a live run, so both roles fail closed.
+    const UNREADABLE_RUNS = [
+      ['invalid JSON', '{not json'],
+      ['a missing session_id', JSON.stringify({ v: 1, item: 'FEAT-033', test_surface: ['tests/**'] })],
+      ['a file over the read cap', JSON.stringify({ v: 1, session_id: 'sess-1', item: 'FEAT-033', test_surface: ['tests/**'], pad: 'x'.repeat(10485760) })],
+    ];
+    const UNREADABLE = /^Guard 5: BAND_TEST_SURFACE: the test surface cannot be read: \.claude\/memory\/orchestrator-run\.json is unreadable or not a valid run file\. Clear it with: node scripts\/orchestrate\.mjs end$/;
+    it.each(UNREADABLE_RUNS)('[S13] %s denies code and test-writer writes, on both hook copies', (_, text) => {
+      writeFileSync(join(root, '.claude', 'memory', 'orchestrator-run.json'), text);
+      for (const hook of [HOOK, TEMPLATE_HOOK]) {
+        codeEnvelope(['tests/a.test.js', 'src/a.js']);
+        expect(reason(as('code', 'Write', at('tests/a.test.js'), hook))).toMatch(UNREADABLE);
+        expect(reason(as('code', 'Write', at('src/a.js'), hook))).toMatch(UNREADABLE);
+        writerScope(['tests/a.test.js']);
+        expect(reason(as('test-writer', 'Write', at('tests/a.test.js'), hook))).toMatch(UNREADABLE);
+      }
+    });
+
     it('[S12] the installed hook copy denies the same writes', () => {
       liveRun();
       codeEnvelope(['tests/a.test.js', 'src/a.js']);

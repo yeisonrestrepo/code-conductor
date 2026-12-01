@@ -47,7 +47,7 @@ Branch on `resume_rc` - **only `0` and `4` are meaningful; every other code proc
 Before doing anything else, invoke both skills in order:
 
 ```
-Skill({ skill: "writing-plans", args: "$ARGUMENTS" })
+Skill({ skill: "writing-plans", args: "$ARGUMENTS " })
 Skill({ skill: "critical-review" })
 ```
 
