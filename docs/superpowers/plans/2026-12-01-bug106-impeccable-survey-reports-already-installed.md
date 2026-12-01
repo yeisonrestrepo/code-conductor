@@ -32,10 +32,10 @@ helper. A mismatch keeps `entry.files` in the outcome, and the survey re-checks 
 
 ---
 
-- [ ] [T-000] Task 0: commit the spec and the plan
+- [X] [T-000] Task 0: commit the spec and the plan
   - [X] [T-000-A] Add the two leaves to the `.gitignore` tracked-surface block, each after the last `2026-11-30` leaf of its folder.
   - [X] [T-000-B] `git add -f` the spec and the plan, then `git add -u .gitignore`.
-  - [ ] [T-000-C] `git commit -m "docs: add the BUG-106 Impeccable digest check spec and plan [BUG-106]"`
+  - [X] [T-000-C] `git commit -m "docs: add the BUG-106 Impeccable digest check spec and plan [BUG-106]"`
 
 ### Task 1: the digest check
 
@@ -44,11 +44,11 @@ helper. A mismatch keeps `entry.files` in the outcome, and the survey re-checks 
 - Test: `tests/installer/frontend-skills.test.js` (describe `what is already there`)
 
 - [ ] [T-001] Tests, then the survey
-  - [ ] [T-001-A] Modify `tests/installer/frontend-skills.test.js`, describe `what is already there`: a helper `recordedInstall(cwd)` that writes the three skills, the two lock entries and a record whose Impeccable entry is `installed` with `files: { 'SKILL.md': sha('# impeccable\n') }`; a constant `CHANGED = 'frontend design skill impeccable: present at a different revision (files changed since install); not changed'`. Cases: (A) `F17b reports changed files when SKILL.md differs from the record (BUG-106)`: rewrite `SKILL.md`, offer interactively with an `ask` that throws; no spawn; `stderr` equals `[CHANGED]`; the record's Impeccable entry has `status: 'present at a different revision'` and the original `files`. (B) `F17c reports changed files when a file was added (BUG-106)`: add `.claude/skills/impeccable/extra.md`; `stderr` equals `[CHANGED]`. (C) `F17d reports already installed again once the files are restored (BUG-106)`: change, offer, restore `SKILL.md`, offer again; the second `stdout` contains `frontend design skill impeccable: already installed` and the record's status is `already installed`.
-  - [ ] [T-001-B] Run `npx vitest run tests/installer/frontend-skills.test.js`. Expected red: FAIL (A), (B) and (C), since today's survey never reads the tree; PASS every other test, F17 included. Any other result halts the task.
-  - [ ] [T-001-C] Modify `lib/installer/frontend-skills.mjs` per decisions 1-4, with a comment saying why: the recorded digests are the only evidence of what was installed, so the survey checks them (BUG-106).
-  - [ ] [T-001-D] Run `npx vitest run tests/installer/frontend-skills.test.js tests/installer/frontend-skills-cli.test.js`. Expected: all green.
-  - [ ] [T-001-E] `git add -u lib/installer/frontend-skills.mjs tests/installer/frontend-skills.test.js docs/superpowers/plans/2026-12-01-bug106-impeccable-survey-reports-already-installed.md`
+  - [X] [T-001-A] Modify `tests/installer/frontend-skills.test.js`, describe `what is already there`: a helper `recordedInstall(cwd)` that writes the three skills, the two lock entries and a record whose Impeccable entry is `installed` with `files: { 'SKILL.md': sha('# impeccable\n') }`; a constant `CHANGED = 'frontend design skill impeccable: present at a different revision (files changed since install); not changed'`. Cases: (A) `F17b reports changed files when SKILL.md differs from the record (BUG-106)`: rewrite `SKILL.md`, offer interactively with an `ask` that throws; no spawn; `stderr` equals `[CHANGED]`; the record's Impeccable entry has `status: 'present at a different revision'` and the original `files`. (B) `F17c reports changed files when a file was added (BUG-106)`: add `.claude/skills/impeccable/extra.md`; `stderr` equals `[CHANGED]`. (C) `F17d reports already installed again once the files are restored (BUG-106)`: change, offer, restore `SKILL.md`, offer again; the second `stdout` contains `frontend design skill impeccable: already installed` and the record's status is `already installed`.
+  - [X] [T-001-B] Run `npx vitest run tests/installer/frontend-skills.test.js`. Expected red: FAIL (A), (B) and (C), since today's survey never reads the tree; PASS every other test, F17 included. Any other result halts the task.
+  - [X] [T-001-C] Modify `lib/installer/frontend-skills.mjs` per decisions 1-4, with a comment saying why: the recorded digests are the only evidence of what was installed, so the survey checks them (BUG-106).
+  - [X] [T-001-D] Run `npx vitest run tests/installer/frontend-skills.test.js tests/installer/frontend-skills-cli.test.js`. Expected: all green.
+  - [X] [T-001-E] `git add -u lib/installer/frontend-skills.mjs tests/installer/frontend-skills.test.js docs/superpowers/plans/2026-12-01-bug106-impeccable-survey-reports-already-installed.md`
   - [ ] [T-001-F] `git commit -m "fix: verify Impeccable's recorded digests before reporting it installed [BUG-106]"`
 
 ### Task 2: closeout
