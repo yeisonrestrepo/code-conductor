@@ -28,10 +28,10 @@
 
 ---
 
-- [ ] [T-000] Task 0: commit the spec and the plan
+- [X] [T-000] Task 0: commit the spec and the plan
   - [X] [T-000-A] Add the two leaves to the `.gitignore` tracked-surface block, each after the last `2026-11-30` leaf of its folder.
   - [X] [T-000-B] `git add -f` the spec and the plan, then `git add -u .gitignore`.
-  - [ ] [T-000-C] `git commit -m "docs: add the BUG-108 OpenCode agent namespace spec and plan [BUG-108]"`
+  - [X] [T-000-C] `git commit -m "docs: add the BUG-108 OpenCode agent namespace spec and plan [BUG-108]"`
 
 ### Task 1: roleOf
 
@@ -40,11 +40,11 @@
 - Test: `tests/hooks/opencode-guard.test.js` (`SESSIONS`, 30-39; describes at 184-208 and 231-261)
 
 - [ ] [T-001] Tests, then roleOf
-  - [ ] [T-001-A] Modify `tests/hooks/opencode-guard.test.js`: add `ses_host` (decision 1); rename and change the case in decision 2; add to `calls are attributed to their session's agent` the case `sends an unprefixed subagent named after a band role as opencode:<name> (BUG-108)`: a `write` from `ses_host` sends `agent_type: 'opencode:code'`, `session_id: 'ses_root'`; add `a subagent named code is not the band role code under Guard 7 (BUG-108)` to the AC5 describe: `bash` `git status` from `ses_host` against `project` is not denied with `Guard 7`.
-  - [ ] [T-001-B] Run `npx vitest run tests/hooks/opencode-guard.test.js`. Expected red: FAIL the renamed case, the new attribution case and the new Guard 7 case (today `code` is a band role, so Guard 7 denies it); PASS every other test. Any other result halts the task.
-  - [ ] [T-001-C] Modify `roleOf` per the spec; extend its comment: any other name is namespaced so a host agent named after a role is never taken for it (BUG-108), as the Antigravity adapter does with `agy:`.
-  - [ ] [T-001-D] Run `npx vitest run tests/hooks/opencode-guard.test.js tests/installer/harness-commands.test.js`. Expected: all green.
-  - [ ] [T-001-E] `git add -u project-template/.opencode/plugin/conductor-guard.js tests/hooks/opencode-guard.test.js docs/superpowers/plans/2026-12-01-bug108-opencode-guard-maps-unprefixed-subagents.md`
+  - [X] [T-001-A] Modify `tests/hooks/opencode-guard.test.js`: add `ses_host` (decision 1); rename and change the case in decision 2; add to `calls are attributed to their session's agent` the case `sends an unprefixed subagent named after a band role as opencode:<name> (BUG-108)`: a `write` from `ses_host` sends `agent_type: 'opencode:code'`, `session_id: 'ses_root'`; add `a subagent named code is not the band role code under Guard 7 (BUG-108)` to the AC5 describe: `bash` `git status` from `ses_host` against `project` is not denied with `Guard 7`.
+  - [X] [T-001-B] Run `npx vitest run tests/hooks/opencode-guard.test.js`. Expected red: FAIL the renamed case, the new attribution case and the new Guard 7 case (today `code` is a band role, so Guard 7 denies it); PASS every other test. Any other result halts the task.
+  - [X] [T-001-C] Modify `roleOf` per the spec; extend its comment: any other name is namespaced so a host agent named after a role is never taken for it (BUG-108), as the Antigravity adapter does with `agy:`.
+  - [X] [T-001-D] Run `npx vitest run tests/hooks/opencode-guard.test.js tests/installer/harness-commands.test.js`. Expected: all green.
+  - [X] [T-001-E] `git add -u project-template/.opencode/plugin/conductor-guard.js tests/hooks/opencode-guard.test.js docs/superpowers/plans/2026-12-01-bug108-opencode-guard-maps-unprefixed-subagents.md`
   - [ ] [T-001-F] `git commit -m "fix: send unprefixed OpenCode agents to the guard as opencode:<name> [BUG-108]"`
 
 ### Task 2: closeout
