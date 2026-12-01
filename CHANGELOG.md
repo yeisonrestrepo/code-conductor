@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.62.1] - 2026-12-01
+
+### Fixed
+- **[BUG-101]** The OpenCode render now spaces `$ARGUMENTS` from any following character that could join a bare ` @` into an attachable path, not only from a backtick. OpenCode substitutes `$ARGUMENTS` before attaching every `@path` its `FILE_REGEX` matches, outside any tool call, and seven commands put a quote right after it (`args: "$ARGUMENTS"`, and `'$ARGUMENTS'` in `cc-metrics`), so an argument ending in a bare ` @` became `@"` or `@'` and OpenCode tried to attach a file the user never named. `neutralizeForOpencode` in `lib/installer/harness-commands.mjs` now inserts one space after `$ARGUMENTS` whenever it is followed by anything but whitespace or a comma; the backtick case is a subset, so its output is unchanged, and a period is spaced too, because `@.` attaches the working directory. The re-render changed exactly the seven OpenCode commands `cc-debug`, `cc-metrics`, `cc-plan`, `cc-refactor`, `cc-review`, `cc-spec` and `cc-test` under `project-template/.opencode/command/`; the Antigravity workflows, Codex skills and `.claude/commands/` sources are byte-identical. A space left inside the quotes is harmless: the model reads the `Skill` args and `session-metrics.mjs` trims its `--dir` value. Pinned by `fix the form @` as a third substitution sample for every OpenCode command and the new `spaces $ARGUMENTS from a following quote or period so a bare @ cannot join it (BUG-101)` case in `tests/installer/harness-commands.test.js`. Landed from PR #397 (Ludocius), intake of issue #358.
+
+### Changed
+- README and the wiki pages under `.github/wiki/pages/` are brought in line with the code at the time: the superpowers offer always reports, `/cc-orchestrate` needs a definition for every dispatched role and has `resume` and `--unattended`, the `proxy` agent and `proxy-intent.mjs` are documented, `/cc-spec` lists `--analyst` and `--ux`, the hook matcher list names `Agent` and `SendMessage`, Guards 5 and 7 cover all 11 band roles, the flags table gains `--version`/`--help`, the agent copy list and the file structure name the missing agents, commands and scripts, and the wiki's Getting-Started, Home, Band-Roles-and-Agents, Commands-Reference, Guards-Reference, Orchestrator-Guide and SNAP-Protocol pages (SNAP versions 1–8) are updated. Documentation only, no id. Landed from PR #389 (Ludocius), issue #386.
+
 ## [1.62.0] - 2026-11-30
 
 ### Added

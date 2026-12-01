@@ -1924,7 +1924,8 @@ After `[BUG-044]` and `[BUG-042]`, unless a third specimen forces the queue. Two
 - Intake of issue #363; reported by the automated security review of
   the 1.60.0 release candidate (#361).
 
-### [ ] `[BUG-101]` OpenCode render test misses a bare @ before a quote after $ARGUMENTS substitution
+### [X] `[BUG-101]` OpenCode render test misses a bare @ before a quote after $ARGUMENTS substitution
+* **DONE, shipped as `1.62.1` on 2026-12-01.** The render change the issue left open was made: `neutralizeForOpencode` in `lib/installer/harness-commands.mjs` inserts one space after `$ARGUMENTS` whenever it is followed by anything but whitespace or a comma (`/\$ARGUMENTS(?=[^\s,])/`), so a quote, a period (`@.` attaches the working directory) or a backtick can no longer join a bare ` @` into an attachable path; the earlier backtick rule is a subset and its output is unchanged. The re-render changed exactly seven OpenCode commands (`cc-debug`, `cc-metrics`, `cc-plan`, `cc-refactor`, `cc-review`, `cc-spec`, `cc-test`); workflows, skills and the `.claude/commands/` sources are byte-identical. Pinned by `fix the form @`, a third substitution sample for every OpenCode command, and the new `spaces $ARGUMENTS from a following quote or period so a bare @ cannot join it (BUG-101)` case covering `"`, `'`, `.`, `,` and end of text, both in `tests/installer/harness-commands.test.js`. Landed from PR #397 (author Ludocius), intake of issue #358; the id was filed at intake and is owner-minted at landing.
 
 - Symptom: `tests/installer/harness-commands.test.js`, per the issue,
   checks every `.opencode/command/cc-*.md` after substituting
