@@ -19,6 +19,9 @@ jobs:
     # paths run for real; Node 24 executes the persistence suites that Node 20 skips.
     # Windows runs Node 24 only: the most coverage per minute, since the Node 20 paths
     # are platform-independent [BUG-058]. `env` is the leg's key in tools/skip-baseline.json.
+    # The Windows leg runs as two vitest shards [FEAT-076]: after the split it still took
+    # 14.3 min, bound by its own workers with 41 min of tests summed. The skip-baseline job
+    # below asserts both shard reports together, since each shard holds only part of the set.
     # fail-fast is off so one leg's red never hides the other's result.
     strategy:
       fail-fast: false
@@ -26,7 +29,8 @@ jobs:
         include:
           - { os: ubuntu-latest, node: '20', env: ci-node20 }
           - { os: ubuntu-latest, node: '24', env: ci-node24 }
-          - { os: windows-latest, node: '24', env: ci-windows-node24 }
+          - { os: windows-latest, node: '24', env: ci-windows-node24, part: 1 }
+          - { os: windows-latest, node: '24', env: ci-windows-node24, part: 2 }
     # Git Bash on Windows, so `bash` on PATH is Git's and not the WSL launcher [BUG-058].
     defaults:
       run:
@@ -53,7 +57,45 @@ jobs:
         run: npm ci
 
       - name: Run tests
-        run: npm test -- --reporter=default --reporter=json --outputFile.json=vitest-report.json
+        run: npm test -- --reporter=default --reporter=json --outputFile.json=vitest-report.json ${{ matrix.part && format('--shard={0}/2', matrix.part) || '' }}
 
       - name: Assert the skipped set against the measured baseline
+        if: ${{ !matrix.part }}
         run: node tools/skip-baseline.mjs --env ${{ matrix.env }} --report vitest-report.json
+
+      - name: Upload the shard report
+        if: ${{ matrix.part }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: vitest-report-${{ matrix.env }}-${{ matrix.part }}
+          path: vitest-report.json
+          if-no-files-found: error
+          retention-days: 1
+
+  # Same OS as the shards: the reports hold absolute file names, which the tool relativizes
+  # against its own checkout path. A missing shard report is an abort, never a smaller set.
+  skip-baseline:
+    needs: test
+    runs-on: windows-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        shell: bash
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: vitest-report-ci-windows-node24-*
+          path: reports
+
+      - name: Assert the Windows skipped set across both shards
+        run: >-
+          node tools/skip-baseline.mjs --env ci-windows-node24
+          --report reports/vitest-report-ci-windows-node24-1/vitest-report.json
+          --report reports/vitest-report-ci-windows-node24-2/vitest-report.json

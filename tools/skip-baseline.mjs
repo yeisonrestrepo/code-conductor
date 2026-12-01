@@ -21,7 +21,7 @@ export const BASELINE_FILE = 'tools/skip-baseline.json';
 export const NOT_RUN = new Set(['skipped', 'pending', 'todo']);
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const USAGE = 'usage: node tools/skip-baseline.mjs [--env <name>] --report <path>';
+const USAGE = 'usage: node tools/skip-baseline.mjs [--env <name>] --report <path> [--report <path> ...]';
 
 // Vitest writes absolute file names; the identity must not depend on the checkout path.
 function repoPath(name, root) {
@@ -66,7 +66,7 @@ export function parseBaseline(text) {
 }
 
 export function parseArgs(argv) {
-  const out = { env: null, report: null };
+  const out = { env: null, reports: [] };
   for (let i = 0; i < argv.length; i += 2) {
     const flag = argv[i];
     if (flag !== '--env' && flag !== '--report') return { error: `unknown argument ${JSON.stringify(flag)}` };
@@ -74,9 +74,10 @@ export function parseArgs(argv) {
     // An empty value is rejected too: `--env ""` would otherwise read as no --env and
     // pass as report-only, a fail-open in a gate whose rule is fail-closed.
     if (!value || value.startsWith('--')) return { error: `${flag} needs a value` };
-    out[flag.slice(2)] = value;
+    if (flag === '--report') out.reports.push(value);
+    else out.env = value;
   }
-  if (!out.report) return { error: '--report <path> is required' };
+  if (out.reports.length === 0) return { error: '--report <path> is required' };
   return out;
 }
 
@@ -119,11 +120,30 @@ function assertEnv(env, ids, reportPath, baselineText) {
   ] };
 }
 
-export function evaluate({ env, reportPath, reportText, baselineText, root = ROOT }) {
-  if (reportText === null) return abort(`report not found at ${reportPath}`);
-  let report;
-  try { report = JSON.parse(reportText); } catch (e) { return abort(`unreadable report (${e.message})`); }
-  const seen = skippedIdentities(report, root);
+// Several reports are the shards of one leg [FEAT-076]: each is checked on its own, and a
+// test file in two of them means the shards overlapped, so their union proves nothing.
+function collect(reports, root) {
+  const files = new Set();
+  const identities = [];
+  for (const { path, text } of reports) {
+    if (text === null) return { error: `report not found at ${path}` };
+    let report;
+    try { report = JSON.parse(text); } catch (e) { return { error: `unreadable report (${e.message})` }; }
+    const seen = skippedIdentities(report, root);
+    if (seen.error) return seen;
+    for (const file of report.testResults) {
+      const name = repoPath(file.name, root);
+      if (files.has(name)) return { error: `test file ${JSON.stringify(name)} appears in more than one report` };
+      files.add(name);
+    }
+    identities.push(...seen.identities);
+  }
+  return { identities: identities.sort() };
+}
+
+export function evaluate({ env, reports, baselineText, root = ROOT }) {
+  const reportPath = reports.map((r) => r.path).join(', ');
+  const seen = collect(reports, root);
   if (seen.error) return abort(seen.error);
   if (!env) return reportOnly(seen.identities, reportPath);
   return assertEnv(env, seen.identities, reportPath, baselineText);
@@ -137,8 +157,7 @@ function main() {
     ? abort(`${args.error}; ${USAGE}`)
     : evaluate({
       env: args.env,
-      reportPath: args.report,
-      reportText: readOrNull(resolve(args.report)),
+      reports: args.reports.map((path) => ({ path, text: readOrNull(resolve(path)) })),
       baselineText: args.env ? readOrNull(resolve(ROOT, BASELINE_FILE)) : null,
       root: ROOT,
     });
