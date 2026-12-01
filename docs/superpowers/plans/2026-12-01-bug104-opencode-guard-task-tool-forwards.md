@@ -29,10 +29,10 @@ unknown arguments.
 
 ---
 
-- [ ] [T-000] Task 0: commit the spec and the plan
+- [X] [T-000] Task 0: commit the spec and the plan
   - [X] [T-000-A] Add the two leaves to the `.gitignore` tracked-surface block, each after the last `2026-11-30` leaf of its folder.
   - [X] [T-000-B] `git add -f` the spec and the plan, then `git add -u .gitignore`.
-  - [ ] [T-000-C] `git commit -m "docs: add the BUG-104 OpenCode task argument set spec and plan [BUG-104]"`
+  - [X] [T-000-C] `git commit -m "docs: add the BUG-104 OpenCode task argument set spec and plan [BUG-104]"`
 
 ### Task 1: the closed task argument set
 
@@ -41,11 +41,11 @@ unknown arguments.
 - Test: `tests/hooks/opencode-guard.test.js` (describe `task arguments the guard cannot attribute or see (AC4)`)
 
 - [ ] [T-001] Tests, then the plugin
-  - [ ] [T-001-A] Modify `tests/hooks/opencode-guard.test.js`, AC4 describe: add to `cases` four rows, each `['an unknown "<k>" argument (BUG-104)', { description: 'd', prompt: 'p', subagent_type: 'conductor-audit', <k>: <v> }, /argument "<k>" is not supported/]` for `model: 'x/y'`, `files: ['a']`, `session_id: 's'` and `agent: 'build'`; a row `['a command that is not a string (BUG-104)', { ...same, command: 1 }, /argument "command" must be a string/]`; a case `names every unknown argument in sorted order (BUG-104)`: `{ ...same, zeta: 1, alpha: 2 }` blocks with `arguments "alpha", "zeta" are not supported`; a case `forwards a subtask's command (BUG-104)`: `{ ...same, command: 'cc-review' }` returns `''` and the guard receives one `Agent` payload.
-  - [ ] [T-001-B] Run `npx vitest run tests/hooks/opencode-guard.test.js`. Expected red: FAIL the four unknown-argument rows, the `command: 1` row and the sorted-names case (today all six are forwarded); PASS the subtask `command` case and every other test. Any other result halts the task.
-  - [ ] [T-001-C] Modify `project-template/.opencode/plugin/conductor-guard.js` per the spec and decisions 1-3; `bashTool` uses the helpers and its text stays the same. The comment above `TASK_ARGS` says why: `task` starts a new session, so an argument this guard does not know could change which session, model or files it runs with, and `command` only names the slash command that started a subtask (BUG-104).
-  - [ ] [T-001-D] Run `npx vitest run tests/hooks/opencode-guard.test.js tests/installer/harness-commands.test.js`. Expected: all green.
-  - [ ] [T-001-E] `git add -u project-template/.opencode/plugin/conductor-guard.js tests/hooks/opencode-guard.test.js docs/superpowers/plans/2026-12-01-bug104-opencode-guard-task-tool-forwards.md`
+  - [X] [T-001-A] Modify `tests/hooks/opencode-guard.test.js`, AC4 describe: add to `cases` four rows, each `['an unknown "<k>" argument (BUG-104)', { description: 'd', prompt: 'p', subagent_type: 'conductor-audit', <k>: <v> }, /argument "<k>" is not supported/]` for `model: 'x/y'`, `files: ['a']`, `session_id: 's'` and `agent: 'build'`; a row `['a command that is not a string (BUG-104)', { ...same, command: 1 }, /argument "command" is missing or not a string/]`; a case `names every unknown argument in sorted order (BUG-104)`: `{ ...same, zeta: 1, alpha: 2 }` blocks with `arguments "alpha", "zeta" are not supported`; a case `forwards a subtask's command (BUG-104)`: `{ ...same, command: 'cc-review' }` returns `''` and the guard receives one `Agent` payload.
+  - [X] [T-001-B] Run `npx vitest run tests/hooks/opencode-guard.test.js`. Expected red: FAIL the four unknown-argument rows, the `command: 1` row and the sorted-names case (today all six are forwarded); PASS the subtask `command` case and every other test. Any other result halts the task.
+  - [X] [T-001-C] Modify `project-template/.opencode/plugin/conductor-guard.js` per the spec and decisions 1-3; `bashTool` uses the helpers and its text stays the same. The comment above `TASK_ARGS` says why: `task` starts a new session, so an argument this guard does not know could change which session, model or files it runs with, and `command` only names the slash command that started a subtask (BUG-104).
+  - [X] [T-001-D] Run `npx vitest run tests/hooks/opencode-guard.test.js tests/installer/harness-commands.test.js`. Expected: all green.
+  - [X] [T-001-E] `git add -u project-template/.opencode/plugin/conductor-guard.js tests/hooks/opencode-guard.test.js docs/superpowers/plans/2026-12-01-bug104-opencode-guard-task-tool-forwards.md`
   - [ ] [T-001-F] `git commit -m "fix: block OpenCode task arguments outside a closed set [BUG-104]"`
 
 ### Task 2: closeout

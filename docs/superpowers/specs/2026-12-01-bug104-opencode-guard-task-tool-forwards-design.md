@@ -47,7 +47,7 @@ The unknown-argument listing is shared with `bashTool` through one helper, so bo
 
 - `{ description, prompt, subagent_type }` and the same with `command`: forwarded as today.
 - Any other key with a defined value: blocked before the guard runs, naming the key.
-- `command` that is not a string: blocked with `argument "command" must be a string`.
+- `command` that is not a string: blocked with the `badArg` text `argument "command" is missing or not a string`.
 - `task_id`, a missing `subagent_type`, an empty `prompt` and an `@` reference: blocked as today.
 
 ## Acceptance criteria
