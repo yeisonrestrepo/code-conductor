@@ -100,7 +100,7 @@ Roles checked: `spec`, `plan`, `code`, `audit`, `qa`, `security`, `docs`, `relea
 
 Allowed surface: `orchestrator-run.json`, `band-envelope.json`, `session-snapshot.json`, `.conductor/**`.
 
-Stale/invalid run files warn (`ORCH_RUN_STALE`, `ORCH_RUN_INVALID`) but never block.
+Stale/invalid run files only warn the main session (`ORCH_RUN_STALE`, `ORCH_RUN_INVALID`), so a crashed run never locks it out; an invalid run file denies `code` and `test-writer` writes (`BAND_TEST_SURFACE`) and a role's nested dispatch (`ORCH_NESTED_DISPATCH`).
 
 Nested `Agent` or `SendMessage` from a subagent is denied (`ORCH_NESTED_DISPATCH`).
 

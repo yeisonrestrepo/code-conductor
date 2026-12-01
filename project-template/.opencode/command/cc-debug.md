@@ -10,7 +10,7 @@ description: "(Conductor) Systematically diagnose and fix a bug"
 Before doing anything else, invoke both skills in order:
 
 ```
-Skill({ skill: "subagent-driven-development", args: "$ARGUMENTS" })
+Skill({ skill: "subagent-driven-development", args: "$ARGUMENTS " })
 Skill({ skill: "critical-review" })
 ```
 
