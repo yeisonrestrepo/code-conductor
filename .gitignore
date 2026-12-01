@@ -235,6 +235,7 @@ tests/.tmp/
 !/docs/superpowers/plans/2026-12-01-bug103-opencode-renders-of-edit-only.md
 !/docs/superpowers/plans/2026-12-01-bug104-opencode-guard-task-tool-forwards.md
 !/docs/superpowers/plans/2026-12-01-bug105-opencode-band-agents-render-allow.md
+!/docs/superpowers/plans/2026-12-01-bug106-impeccable-survey-reports-already-installed.md
 !/docs/superpowers/plans/2026-12-01-bug108-opencode-guard-maps-unprefixed-subagents.md
 !/docs/superpowers/plans/2026-12-01-feat062-prerelease-latest-channel.md
 !/docs/superpowers/plans/2026-12-01-feat076-ci-test-runtime.md
@@ -377,6 +378,7 @@ tests/.tmp/
 !/docs/superpowers/specs/2026-12-01-bug103-opencode-renders-of-edit-only-design.md
 !/docs/superpowers/specs/2026-12-01-bug104-opencode-guard-task-tool-forwards-design.md
 !/docs/superpowers/specs/2026-12-01-bug105-opencode-band-agents-render-allow-design.md
+!/docs/superpowers/specs/2026-12-01-bug106-impeccable-survey-reports-already-installed-design.md
 !/docs/superpowers/specs/2026-12-01-bug108-opencode-guard-maps-unprefixed-subagents-design.md
 !/docs/superpowers/specs/2026-12-01-feat062-prerelease-latest-channel-design.md
 !/docs/superpowers/specs/2026-12-01-feat076-ci-test-runtime-design.md
