@@ -53,24 +53,24 @@ change.
   truthy, where `CODEX_TRUST_ONCE` is today's generic text. The comment says why: any edit of an existing
   `hooks.json` makes Codex drop the trust, so the guards are off until `/hooks` (BUG-100).
 
-- [ ] [T-001] Tests, then the installer
+- [X] [T-001] Tests, then the installer
   - [X] [T-001-A] Modify `tests/installer/deploy.test.js`: add `const UPDATED = 'code-conductor: updated the Codex hooks in .codex/hooks.json; Codex asks for trust again after this edit, so the guards are not enforced until you re-trust the hooks in Codex with /hooks';` beside `REPLACED`. Change `keeps host hooks, adds ours once and leaves a re-run unchanged`: the first run expects `UPDATED` and not `INSTALLED`; the second expects `INSTALLED` and not `UPDATED`; neither contains `REPLACED`. Change the BUG-096 case to expect `UPDATED`, not `INSTALLED`, and not `REPLACED`. Add `not.toContain(UPDATED)` to `installs the adapter and hooks.json and tells the user to trust it with the codex option` and to both runs of the BUG-094 case. Add two cases: (A) `warns that the guards are off after an upgrade from 1.59.6 (BUG-100)`: write `{ hooks: { PreToolUse: [OURS] } }`, deploy with `codex: true`; `UserPromptSubmit` equals `[OURS_CONTEXT]`; `said` contains `UPDATED` and neither `INSTALLED` nor `REPLACED`; `UPDATED` contains `.codex/hooks.json`, `not enforced until` and `/hooks`. (B) `warns that the guards are off after replacing a malformed hooks.json (BUG-100)`: write `{not json` to `hooks.json`, deploy; `warned` has a line containing `was not valid JSON`; `said` contains `UPDATED` and not `INSTALLED`.
   - [X] [T-001-B] Run `npx vitest run tests/installer/deploy.test.js -t "Codex hook"`. Expected red, full match set of the filter (the `Codex hook (FEAT-048, BUG-094)` describe only): FAIL the two changed `merged` cases and the new (A) and (B), since today's installer prints `INSTALLED` for `merged` and `malformed-replaced`; PASS every other case of the describe (the symlink case is skipped where symlinks are unavailable). Any other result halts the task.
   - [X] [T-001-C] Modify `lib/installer/deploy.mjs` per the interfaces above.
   - [X] [T-001-D] Run `npx vitest run tests/installer/deploy.test.js tests/installer/cli.test.js`. Expected: all green.
   - [X] [T-001-E] `git add -u lib/installer/deploy.mjs tests/installer/deploy.test.js docs/superpowers/plans/2026-12-01-bug100-codex-upgrade-does-not-warn-that-guards.md`
-  - [ ] [T-001-F] `git commit -m "fix: warn that the Codex guards are off after any hooks.json edit [BUG-100]"`
+  - [X] [T-001-F] `git commit -m "fix: warn that the Codex guards are off after any hooks.json edit [BUG-100]"`
 
 ### Task 2: closeout
 
-- [ ] [T-002] Verify and open the PR
-  - [ ] [T-002-A] Run `npx vitest run tests/unit/gitignore-block-parity.test.js`. Expected: green.
-  - [ ] [T-002-B] Capture the after screenshot: the same upgrade demo run on `main` (before) and on the branch (after), plus the affected test run, rendered to PNG in the scratchpad; never committed.
-  - [ ] [T-002-C] `git add -u docs/superpowers/plans/2026-12-01-bug100-codex-upgrade-does-not-warn-that-guards.md`, `git commit -m "docs: tick the BUG-100 plan [BUG-100]"`, push, and open the PR with `Closes #363` and the screenshots attached.
+- [X] [T-002] Verify and open the PR
+  - [X] [T-002-A] Run `npx vitest run tests/unit/gitignore-block-parity.test.js`. Expected: green.
+  - [X] [T-002-B] Capture the after screenshot: the same upgrade demo run on `main` (before) and on the branch (after), plus the affected test run, rendered to PNG in the scratchpad; never committed.
+  - [X] [T-002-C] `git add -u docs/superpowers/plans/2026-12-01-bug100-codex-upgrade-does-not-warn-that-guards.md`, `git commit -m "docs: tick the BUG-100 plan [BUG-100]"`, push, and open the PR with `Closes #363` and the screenshots attached.
 
 ## Test list
 
-- [ ] [T-001] `tests/installer/deploy.test.js` (Task 1): upgrade from 1.59.6 prints the updated line; malformed replace prints the updated line; host-only file prints the updated line then the generic line on re-run; fresh install and legacy replace unchanged.
+- [X] [T-001] `tests/installer/deploy.test.js` (Task 1): upgrade from 1.59.6 prints the updated line; malformed replace prints the updated line; host-only file prints the updated line then the generic line on re-run; fresh install and legacy replace unchanged.
 
 ## Commit order
 
