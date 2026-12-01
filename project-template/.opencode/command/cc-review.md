@@ -56,7 +56,7 @@ If the file cannot be deleted after reading, report the error and halt.
 Before doing anything else, invoke both skills in order:
 
 ```
-Skill({ skill: "subagent-driven-development", args: "$ARGUMENTS" })
+Skill({ skill: "subagent-driven-development", args: "$ARGUMENTS " })
 Skill({ skill: "critical-review" })
 ```
 
