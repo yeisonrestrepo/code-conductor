@@ -29,10 +29,10 @@ dependency and no change to vitest config.
 
 ---
 
-- [ ] [T-000] Task 0: commit the spec and the plan
+- [X] [T-000] Task 0: commit the spec and the plan
   - [X] [T-000-A] Add the two leaves to the `.gitignore` tracked-surface block in sorted position.
   - [X] [T-000-B] `git add -f` the spec and the plan, then `git add -u .gitignore`.
-  - [ ] [T-000-C] `git commit -m "docs: add the FEAT-076 CI test runtime spec and plan [FEAT-076]"`
+  - [X] [T-000-C] `git commit -m "docs: add the FEAT-076 CI test runtime spec and plan [FEAT-076]"`
 
 ### Task 1: split the suite
 
@@ -41,11 +41,11 @@ dependency and no change to vitest config.
 - Modify: `tests/scripts/orchestrate.test.js`, `tools/skip-baseline.json`, `.github/workflows/test.yml` (comment)
 
 - [ ] [T-001] Split, prove equivalence, commit
-  - [ ] [T-001-A] Run the split script with the balanced groups.
-  - [ ] [T-001-B] Run the split files with the JSON reporter and compare against the report from `main` per decision 3. Expected: identical names, count and pass/skip status.
-  - [ ] [T-001-C] Rename the five BUG-092 rows in `tools/skip-baseline.json` to the file that now holds that describe, and update the timeout comment in `test.yml`.
-  - [ ] [T-001-D] Run `npx vitest run tests/tools/skip-baseline.test.js tests/unit/gitignore-block-parity.test.js`. Expected: green.
-  - [ ] [T-001-E] Stage the new files with `git add`, and the modified ones with `git add -u <path>`.
+  - [X] [T-001-A] Run the split script with the balanced groups.
+  - [X] [T-001-B] Run the split files with the JSON reporter and compare against the report from `main` per decision 3. Expected: identical names, count and pass/skip status.
+  - [X] [T-001-C] Rename the five BUG-092 rows in `tools/skip-baseline.json` to the file that now holds that describe, and update the timeout comment in `test.yml`.
+  - [X] [T-001-D] Run `npx vitest run tests/tools/skip-baseline.test.js tests/unit/gitignore-block-parity.test.js`. Expected: green.
+  - [X] [T-001-E] Stage the new files with `git add`, and the modified ones with `git add -u <path>`.
   - [ ] [T-001-F] `git commit -m "test: split the orchestrate suite into parallel files [FEAT-076]"`
 
 ### Task 2: closeout
