@@ -6,6 +6,10 @@ on:
   pull_request:
     branches: [main]
 
+# Neither job writes: the shard reports move as artifacts, which need no token scope.
+permissions:
+  contents: read
+
 jobs:
   test:
     runs-on: ${{ matrix.os }}
