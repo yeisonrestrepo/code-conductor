@@ -31,10 +31,10 @@ pinned names, while the CLIs still install into the project.
 
 ---
 
-- [ ] [T-000] Task 0: commit the spec and the plan
+- [X] [T-000] Task 0: commit the spec and the plan
   - [X] [T-000-A] Add the two leaves (`!/docs/superpowers/plans/2026-12-01-bug107-frontend-skills-install-resolves-npx.md`, `!/docs/superpowers/specs/2026-12-01-bug107-frontend-skills-install-resolves-npx-design.md`) to the `.gitignore` tracked-surface block, each after the last `2026-11-30` leaf of its folder.
   - [X] [T-000-B] `git add -f` both files, then `git add -u .gitignore`.
-  - [ ] [T-000-C] `git commit -m "docs: add the BUG-107 npx prefix spec and plan [BUG-107]"`
+  - [X] [T-000-C] `git commit -m "docs: add the BUG-107 npx prefix spec and plan [BUG-107]"`
 
 ### Task 1: the empty prefix in the spawn
 
@@ -43,11 +43,11 @@ pinned names, while the CLIs still install into the project.
 - Test: `tests/installer/frontend-skills.test.js` (imports; `skillOf`, `fakeSpawn`, 43-58; F5, 111-128; a new describe)
 
 - [ ] [T-001] Tests, then the spawn
-  - [ ] [T-001-A] Modify `tests/installer/frontend-skills.test.js`: import `spawnArgs`, `existsSync`, `readdirSync` and `isAbsolute`; make `skillOf` take the command too and match `IMPECCABLE_PACKAGE` or `--skill <name>` in the command string when `args` is not an array; make `fakeSpawn` record `prefix: { path, existed, entries }` for the value after `--prefix` (argv, or the quoted path in the Windows line). F5: `calls[i].args` equals `spawnArgs(skill, calls[i].prefix.path)`. New describe `the npx prefix (BUG-107)` with (A) `spawns with an empty prefix outside the project, first in the argv`: every call's prefix is absolute, does not start with `cwd`, existed with no entries, `args.slice(2)` equals `installArgs(skill)`, and `options.cwd` is `cwd`; (B) `quotes the prefix in the Windows command line`: `platform: 'win32'`, every `command` equals `npx --prefix "<path>" ${installArgs(skill).join(' ')}` and `options.shell` is `true`; (C) `removes the prefix after the offer`: no recorded prefix exists afterwards.
-  - [ ] [T-001-B] Run `npx vitest run tests/installer/frontend-skills.test.js`. Expected red: FAIL F5, (A), (B) and (C), since `spawnArgs` does not exist and no `--prefix` is passed; PASS every other test of the file. Any other result halts the task.
-  - [ ] [T-001-C] Modify `lib/installer/frontend-skills.mjs`: add `export const spawnArgs = (skill, prefix) => ['--prefix', prefix, ...installArgs(skill)];` and `const spawnLine = (skill, prefix) => \`npx --prefix "${prefix}" ${installArgs(skill).join(' ')}\`;` under `commandLine`, with the comment why (npm takes its local prefix, and so the project's `.npmrc` and `node_modules`, from `cwd`, unless `--prefix` is set on the command line; BUG-107). In `spawnSkill`, `const prefix = join(dir, 'prefix'); mkdirSync(prefix);` before the spawn, and spawn with `spawnLine(skill, prefix)` on win32 and `spawnArgs(skill, prefix)` otherwise.
-  - [ ] [T-001-D] Run `npx vitest run tests/installer/frontend-skills.test.js tests/installer/cli.test.js`. Expected: all green.
-  - [ ] [T-001-E] `git add -u lib/installer/frontend-skills.mjs tests/installer/frontend-skills.test.js docs/superpowers/plans/2026-12-01-bug107-frontend-skills-install-resolves-npx.md`
+  - [X] [T-001-A] Modify `tests/installer/frontend-skills.test.js`: import `spawnArgs`, `existsSync`, `readdirSync` and `isAbsolute`; make `skillOf` take the command too and match `IMPECCABLE_PACKAGE` or `--skill <name>` in the command string when `args` is not an array; make `fakeSpawn` record `prefix: { path, existed, entries }` for the value after `--prefix` (argv, or the quoted path in the Windows line). F5: `calls[i].args` equals `spawnArgs(skill, calls[i].prefix.path)`. New describe `the npx prefix (BUG-107)` with (A) `spawns with an empty prefix outside the project, first in the argv`: every call's prefix is absolute, does not start with `cwd`, existed with no entries, `args.slice(2)` equals `installArgs(skill)`, and `options.cwd` is `cwd`; (B) `quotes the prefix in the Windows command line`: `platform: 'win32'`, every `command` equals `npx --prefix "<path>" ${installArgs(skill).join(' ')}` and `options.shell` is `true`; (C) `removes the prefix after the offer`: no recorded prefix exists afterwards.
+  - [X] [T-001-B] Run `npx vitest run tests/installer/frontend-skills.test.js`. Expected red: FAIL F5, (A), (B) and (C), since `spawnArgs` does not exist and no `--prefix` is passed; PASS every other test of the file. Any other result halts the task.
+  - [X] [T-001-C] Modify `lib/installer/frontend-skills.mjs`: add `export const spawnArgs = (skill, prefix) => ['--prefix', prefix, ...installArgs(skill)];` and `const spawnLine = (skill, prefix) => \`npx --prefix "${prefix}" ${installArgs(skill).join(' ')}\`;` under `commandLine`, with the comment why (npm takes its local prefix, and so the project's `.npmrc` and `node_modules`, from `cwd`, unless `--prefix` is set on the command line; BUG-107). In `spawnSkill`, `const prefix = join(dir, 'prefix'); mkdirSync(prefix);` before the spawn, and spawn with `spawnLine(skill, prefix)` on win32 and `spawnArgs(skill, prefix)` otherwise.
+  - [X] [T-001-D] Run `npx vitest run tests/installer/frontend-skills.test.js tests/installer/cli.test.js`. Expected: all green.
+  - [X] [T-001-E] `git add -u lib/installer/frontend-skills.mjs tests/installer/frontend-skills.test.js docs/superpowers/plans/2026-12-01-bug107-frontend-skills-install-resolves-npx.md`
   - [ ] [T-001-F] `git commit -m "fix: run the frontend skills npx with an empty --prefix so the project cannot pick the package [BUG-107]"`
 
 ### Task 2: closeout
