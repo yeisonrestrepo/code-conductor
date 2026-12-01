@@ -232,6 +232,7 @@ tests/.tmp/
 !/docs/superpowers/plans/2026-12-01-bug101-opencode-render-test-misses-a-bare.md
 !/docs/superpowers/plans/2026-12-01-bug102-run-file-fail-closed.md
 !/docs/superpowers/plans/2026-12-01-bug103-opencode-renders-of-edit-only.md
+!/docs/superpowers/plans/2026-12-01-bug104-opencode-guard-task-tool-forwards.md
 !/docs/superpowers/plans/2026-12-01-feat076-ci-test-runtime.md
 !/docs/superpowers/specs/2026-06-09-bug001-cc-compact-design.md
 !/docs/superpowers/specs/2026-06-09-bug002-spec-read-budget-design.md
@@ -369,6 +370,7 @@ tests/.tmp/
 !/docs/superpowers/specs/2026-12-01-bug101-opencode-render-test-misses-a-bare-design.md
 !/docs/superpowers/specs/2026-12-01-bug102-run-file-fail-closed-design.md
 !/docs/superpowers/specs/2026-12-01-bug103-opencode-renders-of-edit-only-design.md
+!/docs/superpowers/specs/2026-12-01-bug104-opencode-guard-task-tool-forwards-design.md
 !/docs/superpowers/specs/2026-12-01-feat076-ci-test-runtime-design.md
 # --- END tracked-surface block (BUG-042) ---
 
