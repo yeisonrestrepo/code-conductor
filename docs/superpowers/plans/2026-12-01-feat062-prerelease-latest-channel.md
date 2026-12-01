@@ -30,23 +30,23 @@
 - Modify: `scripts/release.mjs` (`latestRisk`, `checkPrerelease`)
 - Test: `tests/scripts/release.test.js` (`INVALID`, `RISKY`, `SAFE` tables)
 
-- [ ] [T-001] Tests, then the driver
+- [X] [T-001] Tests, then the driver
   - [X] [T-001-A] Add to `INVALID`: channel `latest` with the channel reason. Add to `RISKY`: `--tag {channel} --tag latest`, `--tag=next --tag=latest` and `--tag next --tag=next`, with the exactly-one reason. Add to `SAFE`: channels `latest2` and `Latest`, as an `it.each` over the channel.
   - [X] [T-001-B] Run `npx vitest run tests/scripts/release.test.js`. Expected red: the four new refusals only.
   - [X] [T-001-C] Implement per the spec in `scripts/release.mjs`.
   - [X] [T-001-D] Run the affected suites. Expected: all green.
   - [X] [T-001-E] `git add -u scripts/release.mjs tests/scripts/release.test.js` and this plan.
-  - [ ] [T-001-F] `git commit -m "fix: refuse a prerelease channel of latest and a repeated npm --tag [FEAT-062]"`
+  - [X] [T-001-F] `git commit -m "fix: refuse a prerelease channel of latest and a repeated npm --tag [FEAT-062]"`
 
 ### Task 2: closeout
 
-- [ ] [T-002] Verify and open the PR
-  - [ ] [T-002-A] Before and after screenshots of the demo and the test runs, in the scratchpad; never committed.
-  - [ ] [T-002-B] Tick the plan, commit, push, and open the PR with `Closes #346`.
+- [X] [T-002] Verify and open the PR
+  - [X] [T-002-A] Before and after screenshots of the demo and the test runs, in the scratchpad; never committed.
+  - [X] [T-002-B] Tick the plan, commit, push, and open the PR with `Closes #346`.
 
 ## Test list
 
-- [ ] [T-001] `tests/scripts/release.test.js` `[E1]` and `[E4]` rows: channel `latest` refused, a repeated `--tag` refused, near-miss channels accepted.
+- [X] [T-001] `tests/scripts/release.test.js` `[E1]` and `[E4]` rows: channel `latest` refused, a repeated `--tag` refused, near-miss channels accepted.
 
 ## Identified risks
 
