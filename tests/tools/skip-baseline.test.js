@@ -25,8 +25,7 @@ function report(files, { root = ROOT, success = true } = {}) {
 const ids = (rep, root = ROOT) => skippedIdentities(rep, root).identities;
 const run = (env, rep, baseline) => evaluate({
   env,
-  reportPath: 'vitest-report.json',
-  reportText: rep === null ? null : JSON.stringify(rep),
+  reports: [{ path: 'vitest-report.json', text: rep === null ? null : JSON.stringify(rep) }],
   baselineText: baseline === null ? null : JSON.stringify(baseline),
   root: ROOT,
 });
@@ -116,7 +115,7 @@ describe('parseArgs', () => {
   it('rejects an unknown argument and a flag with no value', () => {
     expect(parseArgs(['--report', 'r.json', '--baseline', 'b.json']).error).toBe('unknown argument "--baseline"');
     expect(parseArgs(['--report', 'r.json', '--env']).error).toBe('--env needs a value');
-    expect(parseArgs(['--env', 'ci-node20', '--report', 'r.json'])).toEqual({ env: 'ci-node20', report: 'r.json' });
+    expect(parseArgs(['--env', 'ci-node20', '--report', 'r.json'])).toEqual({ env: 'ci-node20', reports: ['r.json'] });
   });
 
   // Found at the pre-push review: an empty --env read as no --env, so an assert run
@@ -195,9 +194,56 @@ describe('evaluate, report-only mode', () => {
   });
 
   it('still fails closed on an unreadable report', () => {
-    const r = evaluate({ env: null, reportPath: 'r.json', reportText: '{not json', baselineText: null, root: ROOT });
+    const r = evaluate({ env: null, reports: [{ path: 'r.json', text: '{not json' }], baselineText: null, root: ROOT });
     expect(r.code).toBe(1);
     expect(r.lines[0]).toMatch(/^SKIP_BASELINE_ABORT: unreadable report \(/);
+  });
+});
+
+// FEAT-076: the Windows leg runs as two vitest shards, and one job asserts both reports.
+describe('evaluate, sharded reports', () => {
+  const shard = (path, rep) => ({ path, text: rep === null ? null : JSON.stringify(rep) });
+  const shards = (one, two, baseline) => evaluate({
+    env: 'ci-windows-node24',
+    reports: [shard('s1.json', one), shard('s2.json', two)],
+    baselineText: JSON.stringify(baseline),
+    root: ROOT,
+  });
+  const one = report({ 'tests/a.test.js': [['skipped', 'x'], ['passed', 'y']] });
+  const two = report({ 'tests/b.test.js': [['skipped', 'z']] });
+
+  it('parses --report given more than once, in order', () => {
+    expect(parseArgs(['--env', 'e', '--report', 's1.json', '--report', 's2.json']))
+      .toEqual({ env: 'e', reports: ['s1.json', 's2.json'] });
+  });
+
+  it('asserts the union of both shards against the one baseline key', () => {
+    const r = shards(one, two, { 'ci-windows-node24': ['tests/b.test.js > z', 'tests/a.test.js > x'] });
+    expect(r).toEqual({ code: 0, lines: [
+      `SKIP_BASELINE_OK ci-windows-node24: 2 skipped identities match ${BASELINE_FILE} (report: s1.json, s2.json)`,
+    ] });
+  });
+
+  it('fails a baseline identity that only a lost shard would have shown', () => {
+    const r = shards(one, two, { 'ci-windows-node24': ['tests/a.test.js > x'] });
+    expect(r.code).toBe(1);
+    expect(r.lines[1]).toBe('  + "tests/b.test.js > z"');
+  });
+
+  it('aborts when one shard report is missing, rather than asserting a smaller set', () => {
+    expect(shards(one, null, { 'ci-windows-node24': [] }))
+      .toEqual({ code: 1, lines: ['SKIP_BASELINE_ABORT: report not found at s2.json'] });
+  });
+
+  it('aborts when a test file appears in both shards', () => {
+    const again = report({ 'tests/a.test.js': [['passed', 'y']] });
+    expect(shards(one, again, { 'ci-windows-node24': [] }).lines)
+      .toEqual(['SKIP_BASELINE_ABORT: test file "tests/a.test.js" appears in more than one report']);
+  });
+
+  it('aborts when one shard did not succeed', () => {
+    const red = report({ 'tests/b.test.js': [['skipped', 'z']] }, { success: false });
+    expect(shards(one, red, { 'ci-windows-node24': [] }).lines[0]).toMatch(/run did not succeed/);
   });
 });
 

@@ -73,3 +73,21 @@ The test count per leg is unchanged, and no test body changes except the two `re
 ## Open questions
 
 None.
+
+## Follow-up: shard the Windows leg
+
+The split's PR (#408) failed criterion 3 on Windows only. Measured on its run 46672032846: Windows 14.3 min, Ubuntu
+4.5 and 4.1 min. Windows had 41 min of tests summed, with its largest files at 250-345 s, so its own workers bound it.
+This follow-up runs step 2 of the issue for that leg alone:
+
+1. **The Windows leg becomes two matrix jobs**, each running `vitest --shard=<part>/2`. The Ubuntu legs are unchanged.
+2. **`tools/skip-baseline.mjs` accepts `--report` more than once.** It reads each report and checks each one as it
+   does today, then aborts if a test file or a skipped identity appears in more than one report. It compares the
+   union with the env's baseline. A missing report is still an abort, so a lost shard cannot pass as a smaller set.
+3. **Each shard uploads its report**, and a `skip-baseline` job on `windows-latest` asserts the `ci-windows-node24` key
+   on both. It runs on the same OS, so the absolute paths in the reports relativize against the same checkout path.
+   The job is the required Windows check, `test (windows-latest, 24, ci-windows-node24)`. It runs with `if: ${{ !cancelled() }}` even when a test leg fails. It fails when `needs.test.result` is not `success`, because a skipped required check would count as passing.
+4. **New actions:** `actions/upload-artifact` and `actions/download-artifact`, pinned by commit SHA like the others.
+   The baseline file is unchanged.
+
+Criterion 3 applies again: each Windows shard's wall-clock is under 10 minutes, and the PR reports it.

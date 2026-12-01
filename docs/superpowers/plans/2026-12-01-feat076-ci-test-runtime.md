@@ -55,9 +55,22 @@ dependency and no change to vitest config.
   - [ ] [T-002-B] Push, open the PR, and read each leg's wall-clock from its CI run. Any leg at or above 10 minutes is reported in the PR, and the PR then says `Part of #391` instead of `Closes #391`.
   - [ ] [T-002-C] Before and after screenshots: the CI leg times on `main` and on the PR, and the equivalence check.
 
+### Task 3: shard the Windows leg (spec follow-up)
+
+**Files:**
+- Modify: `tools/skip-baseline.mjs`, `tests/tools/skip-baseline.test.js`, `tools/README.md`, `.github/workflows/test.yml`
+
+- [ ] [T-003] Combine shard reports and shard the Windows leg
+  - [X] [T-003-A] Write the failing tests: repeated `--report` parses to a list; two reports union their identities; a file or identity in two reports aborts; a missing second report aborts.
+  - [X] [T-003-B] Implement them in `tools/skip-baseline.mjs`; run `npx vitest run tests/tools/skip-baseline.test.js tests/tools/records-guard.test.js`. Expected: green.
+  - [X] [T-003-C] Split the Windows matrix entry into parts 1 and 2 with `--shard`, upload each report, and add the `skip-baseline` job that downloads both and asserts `ci-windows-node24`.
+  - [ ] [T-003-D] Stage each path with `git add -u <path>` and commit `ci: shard the Windows test leg in two jobs [FEAT-076]`.
+  - [ ] [T-003-E] Push, open the PR, read each leg's wall-clock, and attach before and after screenshots.
+
 ## Test list
 
 - [X] [T-001] Equivalence of the split: the same test names, count and statuses as `orchestrate.test.js` on `main`.
+- [X] [T-003] Shard reports combine: union, cross-report duplicates abort, a missing report aborts.
 
 ## Identified risks
 
