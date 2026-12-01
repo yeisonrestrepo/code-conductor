@@ -30,10 +30,10 @@ the rest → `allow`). The committed renders are regenerated with `--write`.
 
 ---
 
-- [ ] [T-000] Task 0: commit the spec and the plan
+- [X] [T-000] Task 0: commit the spec and the plan
   - [X] [T-000-A] Add the two leaves to the `.gitignore` tracked-surface block, each after the last `2026-11-30` leaf of its folder.
   - [X] [T-000-B] `git add -f` the spec and the plan, then `git add -u .gitignore`.
-  - [ ] [T-000-C] `git commit -m "docs: add the BUG-105 OpenCode agent ask spec and plan [BUG-105]"`
+  - [X] [T-000-C] `git commit -m "docs: add the BUG-105 OpenCode agent ask spec and plan [BUG-105]"`
 
 ### Task 1: ask in the renderer
 
@@ -44,11 +44,11 @@ the rest → `allow`). The committed renders are regenerated with `--write`.
 - Test: `tests/installer/harness-commands.test.js` (band agent render cases, 135-160)
 
 - [ ] [T-001] Tests, then the renderer
-  - [ ] [T-001-A] Modify `tests/installer/harness-commands.test.js`: the full-mask case at line 148 expects `['  "*": deny', '  read: allow', '  grep: allow', '  glob: allow', '  edit: ask', '  bash: ask']`, and its name ends `, asking before edit and bash (BUG-105)`; add `no committed OpenCode agent allows bash or edit without asking (BUG-105)`: every `.opencode/agent/*.md` render in `rendered` matches neither `/^\s+bash: allow$/m` nor `/^\s+edit: allow$/m`.
-  - [ ] [T-001-B] Run `npx vitest run tests/installer/harness-commands.test.js`. Expected red: FAIL the full-mask case and the new case; PASS every other test, the read-only case at line 143 and the drift cases included. Any other result halts the task.
-  - [ ] [T-001-C] Modify `lib/installer/harness-commands.mjs` per decision 1, run `node lib/installer/harness-commands.mjs --write`, then edit the README row per decision 2.
-  - [ ] [T-001-D] `git status --short` lists only the render module, the test file, the README, the plan and the nine agents above. Run the affected suites from the global constraints. Expected: all green.
-  - [ ] [T-001-E] `git add -u lib/installer/harness-commands.mjs tests/installer/harness-commands.test.js README.md project-template/.opencode/agent docs/superpowers/plans/2026-12-01-bug105-opencode-band-agents-render-allow.md`
+  - [X] [T-001-A] Modify `tests/installer/harness-commands.test.js`: the full-mask case at line 148 expects `['  "*": deny', '  read: allow', '  grep: allow', '  glob: allow', '  edit: ask', '  bash: ask']`, and its name ends `, asking before edit and bash (BUG-105)`; add `no committed OpenCode agent allows bash or edit without asking (BUG-105)`: every `.opencode/agent/*.md` render in `rendered` matches neither `/^\s+bash: allow$/m` nor `/^\s+edit: allow$/m`.
+  - [X] [T-001-B] Run `npx vitest run tests/installer/harness-commands.test.js`. Expected red: FAIL the full-mask case and the new case; PASS every other test, the read-only case at line 143 and the drift cases included. Any other result halts the task.
+  - [X] [T-001-C] Modify `lib/installer/harness-commands.mjs` per decision 1, run `node lib/installer/harness-commands.mjs --write`, then edit the README row per decision 2.
+  - [X] [T-001-D] `git status --short` lists only the render module, the test file, the README, the plan and the nine agents above. Run the affected suites from the global constraints. Expected: all green.
+  - [X] [T-001-E] `git add -u lib/installer/harness-commands.mjs tests/installer/harness-commands.test.js README.md project-template/.opencode/agent docs/superpowers/plans/2026-12-01-bug105-opencode-band-agents-render-allow.md`
   - [ ] [T-001-F] `git commit -m "fix: render ask for bash and edit in the OpenCode band agents [BUG-105]"`
 
 ### Task 2: closeout

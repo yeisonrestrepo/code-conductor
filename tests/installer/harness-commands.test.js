@@ -143,9 +143,18 @@ describe('renderAgent', () => {
       '---\ndescription: "Review it."\nmode: subagent\npermission:\n  "*": deny\n  read: allow\n  grep: allow\n  glob: allow',
     );
   });
-  it('allows edit for Write or Edit and bash for Bash', () => {
+  it('grants edit for Write or Edit and bash for Bash, asking before edit and bash (BUG-105)', () => {
     const fm = agentFrontmatter(renderAgent('code', AGENT('Read, Grep, Glob, Write, Edit, Bash')));
-    expect(fm.split('\n').slice(4)).toEqual(['  "*": deny', '  read: allow', '  grep: allow', '  glob: allow', '  edit: allow', '  bash: allow']);
+    expect(fm.split('\n').slice(4)).toEqual(['  "*": deny', '  read: allow', '  grep: allow', '  glob: allow', '  edit: ask', '  bash: ask']);
+  });
+  // allow would skip OpenCode's approval prompt, which a Claude Code tool list never does.
+  it('no committed OpenCode agent allows bash or edit without asking (BUG-105)', () => {
+    const agents = readdirSync(join(ROOT, 'project-template', '.opencode', 'agent')).filter((f) => f.endsWith('.md'));
+    expect(agents.length).toBeGreaterThan(0);
+    for (const f of agents) {
+      const text = readFileSync(join(ROOT, 'project-template', '.opencode', 'agent', f), 'utf8');
+      expect(text, f).not.toMatch(/^\s+(bash|edit): allow$/m);
+    }
   });
   it('drops the Claude Code-only keys and keeps the body after the preamble', () => {
     const text = renderAgent('audit', AGENT('Read'));
