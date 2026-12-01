@@ -208,12 +208,16 @@ describe('OpenCode plugin: task is sent to the guard as Agent (AC3)', () => {
 });
 
 describe('OpenCode plugin: task arguments the guard cannot attribute or see (AC4)', () => {
+  const TASK = { description: 'd', prompt: 'p', subagent_type: 'conductor-audit' };
   const cases = [
     ['task_id, which resumes a session under another agent', { description: 'd', prompt: 'p', subagent_type: 'conductor-code', task_id: 'ses_root' }, /task_id/],
     ['an @path in the prompt, which OpenCode attaches without a tool call', { description: 'd', prompt: 'read @node_modules/x/index.js', subagent_type: 'general' }, /@ reference/],
     ['a dot-led @path', { description: 'd', prompt: 'see @.env', subagent_type: 'general' }, /@ reference/],
     ['no subagent_type', { description: 'd', prompt: 'p' }, /subagent_type/],
     ['an empty prompt', { description: 'd', prompt: '', subagent_type: 'general' }, /prompt/],
+    ...[['model', 'x/y'], ['files', ['a']], ['session_id', 's'], ['agent', 'build']].map(([k, v]) => [
+      `an unknown "${k}" argument (BUG-104)`, { ...TASK, [k]: v }, new RegExp(`argument "${k}" is not supported`)]),
+    ['a command that is not a string (BUG-104)', { ...TASK, command: 1 }, /argument "command" is missing or not a string/],
   ];
   it.each(cases)('blocks %s without spawning the guard', async (_label, args, why) => {
     const dir = stubProject();
@@ -221,6 +225,17 @@ describe('OpenCode plugin: task arguments the guard cannot attribute or see (AC4
     expect(reason).toMatch(/code-conductor guard blocked "task"/);
     expect(reason).toMatch(why);
     expect(payloads(dir)).toEqual([]);
+  });
+  it('names every unknown argument in sorted order (BUG-104)', async () => {
+    const dir = stubProject();
+    expect(await call(dir, 'task', { ...TASK, zeta: 1, alpha: 2 })).toMatch(/arguments "alpha", "zeta" are not supported/);
+    expect(payloads(dir)).toEqual([]);
+  });
+  it('forwards a subtask\'s command (BUG-104)', async () => {
+    const dir = stubProject();
+    expect(await call(dir, 'task', { ...TASK, command: 'cc-review' })).toBe('');
+    expect(payloads(dir)).toHaveLength(1);
+    expect(payloads(dir)[0]).toMatchObject({ tool_name: 'Agent', tool_input: { subagent_type: 'audit' } });
   });
   it('lets an e-mail-like or code-span @ through', async () => {
     const dir = stubProject();
