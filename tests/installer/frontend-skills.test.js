@@ -343,6 +343,48 @@ describe('what is already there', () => {
     expect(record(cwd).skills[0].files).toEqual(files);
   });
 
+  // The recorded digests are the only evidence of what was installed (BUG-106).
+  const CHANGED = 'frontend design skill impeccable: present at a different revision (files changed since install); not changed';
+  const INSTALLED_FILES = { 'SKILL.md': sha('# impeccable\n') };
+  const noAsk = () => { throw new Error('must not ask'); };
+  function recordedInstall(cwd) {
+    for (const skill of FRONTEND_SKILLS) writeSkill(cwd, skill.name);
+    writeLock(cwd, 'emil-design-eng');
+    writeLock(cwd, 'design-taste-frontend');
+    const prior = { choice: 'accepted', reason: null, cli: 'skills@1.9.0', skills: [{ name: 'impeccable', pin: IMPECCABLE_PACKAGE, status: 'installed', files: INSTALLED_FILES }] };
+    writeAt(cwd, '.claude/frontend-skills.json', JSON.stringify(prior));
+  }
+
+  it('F17b reports changed files when SKILL.md differs from the record (BUG-106)', () => {
+    const cwd = tempDir();
+    recordedInstall(cwd);
+    writeAt(cwd, '.claude/skills/impeccable/SKILL.md', '# impeccable\nedited\n');
+    const { spawn, calls } = fakeSpawn();
+    const result = offer(cwd, { isInteractive: true, ask: noAsk, spawn });
+    expect(calls).toEqual([]);
+    expect(result.stderr).toEqual([CHANGED]);
+    expect(record(cwd).skills[0]).toMatchObject({ status: 'present at a different revision', files: INSTALLED_FILES });
+  });
+
+  it('F17c reports changed files when a file was added (BUG-106)', () => {
+    const cwd = tempDir();
+    recordedInstall(cwd);
+    writeAt(cwd, '.claude/skills/impeccable/extra.md', 'extra');
+    const result = offer(cwd, { isInteractive: true, ask: noAsk });
+    expect(result.stderr).toEqual([CHANGED]);
+  });
+
+  it('F17d reports already installed again once the files are restored (BUG-106)', () => {
+    const cwd = tempDir();
+    recordedInstall(cwd);
+    writeAt(cwd, '.claude/skills/impeccable/SKILL.md', '# impeccable\nedited\n');
+    expect(offer(cwd, { isInteractive: true, ask: noAsk }).stderr).toEqual([CHANGED]);
+    writeSkill(cwd, 'impeccable');
+    const result = offer(cwd, { isInteractive: true, ask: noAsk });
+    expect(result.stdout).toContain('frontend design skill impeccable: already installed');
+    expect(record(cwd).skills[0]).toMatchObject({ status: 'already installed', files: INSTALLED_FILES });
+  });
+
   it('F18a leaves a skill locked at another commit and installs the rest', () => {
     const cwd = tempDir();
     writeSkill(cwd, 'emil-design-eng');
