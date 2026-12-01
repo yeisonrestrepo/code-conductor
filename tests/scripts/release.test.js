@@ -1241,6 +1241,7 @@ describe('release.mjs version schemes in the profile [FEAT-062]', () => {
     ['an unknown prerelease key', () => withScheme('semver', { ...pre(null), extra: 1 }), 'prerelease.extra', 'unknown key'],
     ['a non-boolean countsAsLastRelease', () => withScheme('semver', { publish: null, countsAsLastRelease: 'no' }), 'prerelease.countsAsLastRelease', 'must be true or false'],
     ['a channel with a space', () => withScheme('semver', pre({ ...NPM_NEXT, channel: 'a b' })), 'prerelease.publish.channel', 'must match [A-Za-z0-9._-]+'],
+    ['the channel latest (#346)', () => withScheme('semver', pre({ ...NPM_NEXT, channel: 'latest' })), 'prerelease.publish.channel', 'must not be latest, which would make a prerelease the latest release'],
     ['a target with a placeholder', () => withScheme('semver', pre({ ...NPM_NEXT, target: 'the {tag} registry' })), 'prerelease.publish.target', 'must be a non-empty single-line string with no placeholder'],
     ['an empty argv', () => withScheme('semver', pre({ ...NPM_NEXT, argv: [] })), 'prerelease.publish.argv', 'must be a non-empty array'],
     ['{channel} in the stable publish argv', () => { const p = clone(PROFILE); p.publish.argv[1] = '{channel}'; return p }, 'publish.argv[1]', 'placeholder {channel} is not allowed here'],
@@ -1255,9 +1256,13 @@ describe('release.mjs version schemes in the profile [FEAT-062]', () => {
   })
 
   const NPM_WHY = 'npm publish needs --tag {channel} or --tag <channel>'
+  const ONE_TAG = 'npm publish must carry exactly one --tag'
   const RISKY = [
     ['npm publish alone', ['npm', 'publish'], NPM_WHY],
     ['npm publish --tag with another name', ['npm', 'publish', '--tag', 'latest2'], NPM_WHY],
+    ['npm publish --tag {channel} --tag latest (#346)', ['npm', 'publish', '--tag', '{channel}', '--tag', 'latest'], ONE_TAG],
+    ['npm publish --tag=next --tag=latest (#346)', ['npm', 'publish', '--tag=next', '--tag=latest'], ONE_TAG],
+    ['npm publish --tag next --tag=next (#346)', ['npm', 'publish', '--tag', 'next', '--tag=next'], ONE_TAG],
     ['gh release create without --prerelease', GH_ARGV, 'gh release create needs --prerelease'],
     ['gh release create with --latest', [...GH_ARGV, '--prerelease', '--latest'], 'gh release create must not carry --latest'],
     ['gh release create with --latest=true', [...GH_ARGV, '--prerelease', '--latest=true'], 'gh release create must not carry --latest'],
@@ -1278,6 +1283,12 @@ describe('release.mjs version schemes in the profile [FEAT-062]', () => {
     ['gh release create with --prerelease and --latest=false', [...GH_PRE.argv, '--latest=false']],
     ['another program', SCRIPT_NEXT.argv],
   ]
+
+  // npm dist-tags are case-sensitive, so only the exact name latest is refused (#346).
+  it.each(['latest2', 'Latest'])('[E4] accepts the near-miss channel %s', (channel) => {
+    const profile = withScheme('semver', pre({ ...NPM_NEXT, channel }))
+    expect(validateProfile(clone(profile))).toEqual(profile)
+  })
 
   it.each(SAFE)('[E4] accepts a prerelease step: %s', (_name, argv) => {
     const profile = withScheme('semver', pre({ ...NPM_NEXT, argv }))

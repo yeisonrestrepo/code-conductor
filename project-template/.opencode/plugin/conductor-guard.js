@@ -94,23 +94,35 @@ function patchTool(a, directory, tool) {
 const BASH_ARGS = new Set(['command', 'description', 'timeout']);
 const BASH_ARG_REASON = 'not supported; the guard checks a command as if it runs in the project directory, so drop the argument and put any cd in the command, where the guard sees it';
 
+const unknownArgs = (a, allowed) => Object.keys(a).filter((k) => a[k] !== undefined && !allowed.has(k)).sort();
+const argsPhrase = (names) => {
+  const list = names.map((k) => `"${k}"`).join(', ');
+  return names.length === 1 ? `argument ${list} is` : `arguments ${list} are`;
+};
+
 function bashTool(a, _d, tool) {
   if (typeof a.command !== 'string') return badArg(tool, 'command', 'a string');
-  const unknown = Object.keys(a).filter((k) => a[k] !== undefined && !BASH_ARGS.has(k)).sort();
+  const unknown = unknownArgs(a, BASH_ARGS);
   if (unknown.length === 0) return one('Bash', { command: a.command });
-  const names = unknown.map((k) => `"${k}"`).join(', ');
-  const which = unknown.length === 1 ? `argument ${names} is` : `arguments ${names} are`;
-  return blocked(tool, `${which} ${BASH_ARG_REASON}`);
+  return blocked(tool, `${argsPhrase(unknown)} ${BASH_ARG_REASON}`);
 }
 
-// The installer names the band agents conductor-<role>; the guard knows them by role.
+// The installer names the band agents conductor-<role>; the guard knows them by role. Any
+// other name is namespaced, so a host agent named after a role is never taken for it, as the
+// Antigravity adapter does with agy: (BUG-108).
 const AGENT_PREFIX = 'conductor-';
-const roleOf = (agent) => (agent.startsWith(AGENT_PREFIX) ? agent.slice(AGENT_PREFIX.length) : agent);
+const roleOf = (agent) => (agent.startsWith(AGENT_PREFIX) ? agent.slice(AGENT_PREFIX.length) : `opencode:${agent}`);
 
 // OpenCode 1.19.6 FILE_REGEX (config/markdown.ts): a task prompt's @path is attached to the
 // subagent without a tool call, so the file would bypass Guards 1 and 4.
 const OC_FILE = /(?<![\w`])@(\.?[^\s`,.]*(?:\.[^\s`,.]+)*)/g;
 const attaches = (text) => [...text.matchAll(OC_FILE)].some((m) => m[1]);
+
+// task starts a new session, so an argument this guard does not know could change which
+// session, model or files it runs with; the set is closed as bash's is (BUG-071, BUG-104).
+// command only names the slash command that started a subtask.
+const TASK_ARGS = new Set(['subagent_type', 'prompt', 'description', 'command']);
+const TASK_ARG_REASON = 'not supported; the guard cannot check what it would change in the subagent session OpenCode starts, so drop the argument';
 
 // Sent as Claude Code's Agent call, so Guard 6 sees a subagent dispatching (R7). task_id
 // resumes a session whose recorded agent need not be the one it runs, so it is refused.
@@ -118,6 +130,9 @@ function taskTool(a, _d, tool) {
   if (!isText(a.subagent_type)) return badArg(tool, 'subagent_type', 'a non-empty string');
   if (!isText(a.prompt)) return badArg(tool, 'prompt', 'a non-empty string');
   if (a.task_id !== undefined) return blocked(tool, 'argument "task_id" resumes a session the guard cannot attribute to the agent it runs; start a new task instead');
+  const unknown = unknownArgs(a, TASK_ARGS);
+  if (unknown.length) return blocked(tool, `${argsPhrase(unknown)} ${TASK_ARG_REASON}`);
+  if (a.command !== undefined && typeof a.command !== 'string') return badArg(tool, 'command', 'a string');
   if (attaches(a.prompt)) return blocked(tool, 'the prompt has an @ reference, which OpenCode attaches without a tool call the guard could see; name the path without the @');
   return one('Agent', { subagent_type: roleOf(a.subagent_type), description: a.description, prompt: a.prompt });
 }
