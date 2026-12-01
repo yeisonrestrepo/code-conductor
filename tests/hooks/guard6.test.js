@@ -122,6 +122,23 @@ describe('Guard 6: the orchestrator holds no repository write access [FEAT-011]'
       expect(r.warning).toContain('Clear it with: node scripts/orchestrate.mjs end');
     });
 
+  // BUG-102: roles fail closed on an unreadable run file; the main session keeps the warning, so
+  // a crashed run never locks it out and orchestrate.mjs end stays reachable.
+  it.each([
+    ['bad JSON', '{not json'],
+    ['a missing session_id', JSON.stringify({ v: 1, item: 'FEAT-011' })],
+    ['a file over the read cap', JSON.stringify({ v: 1, session_id: 'sess-1', item: 'FEAT-011', pad: 'x'.repeat(10485760) })],
+  ])('[R3b] on %s, denies a role\'s dispatch and only warns the main session', (_, text) => {
+    runFile(text);
+    expect(dispatch('Agent', { agentId: 'a3', agentType: 'code' }).decision).toEqual({
+      hookEventName: 'PreToolUse', permissionDecision: 'deny',
+      permissionDecisionReason: 'Guard 6: ORCH_NESTED_DISPATCH: Agent from agent code is denied while .claude/memory/orchestrator-run.json is unreadable or not a valid run file; clear it with: node scripts/orchestrate.mjs end',
+    });
+    const r = asMain(tracked());
+    expect(r.decision).toBeNull();
+    expect(r.warning).toContain('Guard 6: ORCH_RUN_INVALID');
+  });
+
   it.each([['another session', 'sess-2'], ['no session_id at all', null]])(
     '[R4] fails open with ORCH_RUN_STALE when the payload carries %s (AC5)', (_, sid) => {
       liveRun();
