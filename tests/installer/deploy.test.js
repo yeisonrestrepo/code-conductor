@@ -939,7 +939,8 @@ describe('deployProject: Codex hook (FEAT-048, BUG-094)', () => {
   const CONTEXT_INSTALLED = 'code-conductor: installed the Codex context hooks (verbosity, context guard) in .codex/hooks.json';
   const INSTALLED = 'code-conductor: installed the Codex guard hook in .codex/hooks.json; trust it once in Codex with /hooks';
   const REPLACED = 'code-conductor: replaced the old Codex guard hook in .codex/hooks.json; Codex asks for trust again after this edit, so the guards are not enforced until you re-trust the hooks in Codex with /hooks';
-  const host = { matcher: 'Bash', hooks: [{ type: 'command', command: 'node mine.mjs' }] };
+  const UPDATED = 'code-conductor: updated the Codex hooks in .codex/hooks.json; Codex asks for trust again after this edit, so the guards are not enforced until you re-trust the hooks in Codex with /hooks';
+  const host ={ matcher: 'Bash', hooks: [{ type: 'command', command: 'node mine.mjs' }] };
   const host2 = { matcher: 'Read', hooks: [{ type: 'command', command: 'node mine2.mjs' }] };
   const SIMILAR = { matcher: 'Bash', hooks: [{ type: 'command', command: 'node tools/my-pre-tool-use.mjs' }] };
   const writeHostHooks = (entries) => {
@@ -989,6 +990,7 @@ describe('deployProject: Codex hook (FEAT-048, BUG-094)', () => {
     expect(readFileSync(join(home, HOOKS_REL), 'utf8')).toBe(SHIPPED_HOOKS);
     expect(out.said).toContain(INSTALLED);
     expect(out.said).not.toContain(REPLACED);
+    expect(out.said).not.toContain(UPDATED);
   });
   it('keeps host hooks, adds ours once and leaves a re-run unchanged', () => {
     writeHostHooks([host]);
@@ -999,10 +1001,32 @@ describe('deployProject: Codex hook (FEAT-048, BUG-094)', () => {
     const second = capture();
     deployProject(asset, home, { ...second.opts, codex: true });
     expect(readFileSync(join(home, HOOKS_REL), 'utf8')).toBe(written);
-    for (const out of [first, second]) {
-      expect(out.said).toContain(INSTALLED);
-      expect(out.said).not.toContain(REPLACED);
-    }
+    expect(first.said).toContain(UPDATED);
+    expect(first.said).not.toContain(INSTALLED);
+    expect(second.said).toContain(INSTALLED);
+    expect(second.said).not.toContain(UPDATED);
+    for (const out of [first, second]) expect(out.said).not.toContain(REPLACED);
+  });
+  it('warns that the guards are off after an upgrade from 1.59.6 (BUG-100)', () => {
+    writeHostHooks([OURS]);
+    const out = capture();
+    deployProject(asset, home, { ...out.opts, codex: true });
+    expect(JSON.parse(readFileSync(join(home, HOOKS_REL), 'utf8')).hooks.UserPromptSubmit).toEqual([OURS_CONTEXT]);
+    expect(out.said).toContain(UPDATED);
+    expect(out.said).not.toContain(INSTALLED);
+    expect(out.said).not.toContain(REPLACED);
+    expect(UPDATED).toContain('.codex/hooks.json');
+    expect(UPDATED).toContain('not enforced until');
+    expect(UPDATED).toContain('/hooks');
+  });
+  it('warns that the guards are off after replacing a malformed hooks.json (BUG-100)', () => {
+    mkdirSync(join(home, '.codex'), { recursive: true });
+    writeFileSync(join(home, HOOKS_REL), '{not json');
+    const out = capture();
+    deployProject(asset, home, { ...out.opts, codex: true });
+    expect(out.warned.some((m) => m.includes('was not valid JSON'))).toBe(true);
+    expect(out.said).toContain(UPDATED);
+    expect(out.said).not.toContain(INSTALLED);
   });
   it('replaces the FEAT-048 entry in place and says Codex needs a re-trust (BUG-094)', () => {
     writeHostHooks([host, LEGACY, host2]);
@@ -1014,19 +1038,22 @@ describe('deployProject: Codex hook (FEAT-048, BUG-094)', () => {
     expect(REPLACED).toContain('not enforced until');
     expect(REPLACED).toContain('/hooks');
     expect(first.said).not.toContain(INSTALLED);
+    expect(first.said).not.toContain(UPDATED);
     const written = readFileSync(join(home, HOOKS_REL), 'utf8');
     const second = capture();
     deployProject(asset, home, { ...second.opts, codex: true });
     expect(readFileSync(join(home, HOOKS_REL), 'utf8')).toBe(written);
     expect(second.said).toContain(INSTALLED);
     expect(second.said).not.toContain(REPLACED);
+    expect(second.said).not.toContain(UPDATED);
   });
   it('keeps a host entry whose command only contains pre-tool-use.mjs (BUG-096)', () => {
     writeHostHooks([SIMILAR]);
     const out = capture();
     deployProject(asset, home, { ...out.opts, codex: true });
     expect(JSON.parse(readFileSync(join(home, HOOKS_REL), 'utf8')).hooks.PreToolUse).toEqual([SIMILAR, OURS]);
-    expect(out.said).toContain(INSTALLED);
+    expect(out.said).toContain(UPDATED);
+    expect(out.said).not.toContain(INSTALLED);
     expect(out.said).not.toContain(REPLACED);
   });
   it.skipIf(!CAN_SYMLINK)('replaces a symlinked adapter path and leaves the link target untouched', () => {
