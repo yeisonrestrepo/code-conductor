@@ -232,6 +232,7 @@ tests/.tmp/
 !/docs/superpowers/plans/2026-12-01-bug101-opencode-render-test-misses-a-bare.md
 !/docs/superpowers/plans/2026-12-01-bug102-run-file-fail-closed.md
 !/docs/superpowers/plans/2026-12-01-bug104-opencode-guard-task-tool-forwards.md
+!/docs/superpowers/plans/2026-12-01-bug105-opencode-band-agents-render-allow.md
 !/docs/superpowers/plans/2026-12-01-bug107-frontend-skills-install-resolves-npx.md
 !/docs/superpowers/plans/2026-12-01-bug108-opencode-guard-maps-unprefixed-subagents.md
 !/docs/superpowers/plans/2026-12-01-feat062-prerelease-latest-channel.md
@@ -372,6 +373,7 @@ tests/.tmp/
 !/docs/superpowers/specs/2026-12-01-bug101-opencode-render-test-misses-a-bare-design.md
 !/docs/superpowers/specs/2026-12-01-bug102-run-file-fail-closed-design.md
 !/docs/superpowers/specs/2026-12-01-bug104-opencode-guard-task-tool-forwards-design.md
+!/docs/superpowers/specs/2026-12-01-bug105-opencode-band-agents-render-allow-design.md
 !/docs/superpowers/specs/2026-12-01-bug107-frontend-skills-install-resolves-npx-design.md
 !/docs/superpowers/specs/2026-12-01-bug108-opencode-guard-maps-unprefixed-subagents-design.md
 !/docs/superpowers/specs/2026-12-01-feat062-prerelease-latest-channel-design.md

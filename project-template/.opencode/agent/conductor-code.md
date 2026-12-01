@@ -6,8 +6,8 @@ permission:
   read: allow
   grep: allow
   glob: allow
-  edit: allow
-  bash: allow
+  edit: ask
+  bash: ask
 ---
 
 > code-conductor: this agent was written for Claude Code. Where it names a Claude Code tool (Read, Grep, Glob, Edit, Write, Bash), use your closest equivalent.
