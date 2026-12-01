@@ -78,8 +78,13 @@ jobs:
 
   # Same OS as the shards: the reports hold absolute file names, which the tool relativizes
   # against its own checkout path. A missing shard report is an abort, never a smaller set.
+  # Named after the pre-shard Windows leg because branch protection requires that check;
+  # it only passes once both shards and the union assertion have passed.
   skip-baseline:
+    name: test (windows-latest, 24, ci-windows-node24)
     needs: test
+    # A skipped required check counts as passing, so this job must run and fail when a shard fails.
+    if: ${{ !cancelled() }}
     runs-on: windows-latest
     timeout-minutes: 10
     defaults:
@@ -87,6 +92,10 @@ jobs:
         shell: bash
 
     steps:
+      - name: Fail when any test leg failed
+        if: ${{ needs.test.result != 'success' }}
+        run: exit 1
+
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
