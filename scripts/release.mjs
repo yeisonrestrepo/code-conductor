@@ -309,9 +309,12 @@ function checkPublish(publish) {
 const startsWith = (argv, ...head) => head.every((word, i) => argv[i] === word);
 const knownPublish = (argv) => startsWith(argv, 'npm', 'publish') || startsWith(argv, 'gh', 'release', 'create');
 
-// FEAT-062 S6: the reason a known publish step would move "latest", or null.
+// FEAT-062 S6: the reason a known publish step would move "latest", or null. npm honours the
+// last --tag, so a second one could name latest whatever the first says (#346).
+const isTagArg = (a) => a === '--tag' || a.startsWith('--tag=');
 function latestRisk(argv, channel) {
   if (startsWith(argv, 'npm', 'publish')) {
+    if (argv.filter(isTagArg).length > 1) return 'npm publish must carry exactly one --tag';
     const names = ['{channel}', channel];
     const tagged = argv.some((a, i) => (a === '--tag' && names.includes(argv[i + 1])) || names.some((n) => a === `--tag=${n}`));
     return tagged ? null : 'npm publish needs --tag {channel} or --tag <channel>';
@@ -328,6 +331,7 @@ function checkPrerelease(pre) {
   checkKeys('prerelease.publish', pre.publish, ['channel', 'target', 'argv']);
   const { channel, target, argv } = pre.publish;
   if (typeof channel !== 'string' || !/^[A-Za-z0-9._-]+$/.test(channel)) invalid('prerelease.publish.channel', 'must match [A-Za-z0-9._-]+');
+  if (channel === 'latest') invalid('prerelease.publish.channel', 'must not be latest, which would make a prerelease the latest release');
   checkTarget('prerelease.publish.target', target);
   checkPublishArgv('prerelease.publish.argv', argv, [...PUBLISH_NAMES, 'channel']);
   const risk = latestRisk(argv, channel);

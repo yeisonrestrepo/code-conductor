@@ -19,10 +19,10 @@
 
 ---
 
-- [ ] [T-000] Task 0: commit the spec and the plan
+- [X] [T-000] Task 0: commit the spec and the plan
   - [X] [T-000-A] Add the two leaves to the `.gitignore` tracked-surface block in sorted position.
   - [X] [T-000-B] `git add -f` the spec and the plan, then `git add -u .gitignore`.
-  - [ ] [T-000-C] `git commit -m "docs: add the FEAT-062 prerelease latest channel spec and plan [FEAT-062]"`
+  - [X] [T-000-C] `git commit -m "docs: add the FEAT-062 prerelease latest channel spec and plan [FEAT-062]"`
 
 ### Task 1: the two checks
 
@@ -31,11 +31,11 @@
 - Test: `tests/scripts/release.test.js` (`INVALID`, `RISKY`, `SAFE` tables)
 
 - [ ] [T-001] Tests, then the driver
-  - [ ] [T-001-A] Add to `INVALID`: channel `latest` with the channel reason. Add to `RISKY`: `--tag {channel} --tag latest`, `--tag=next --tag=latest` and `--tag next --tag=next`, with the exactly-one reason. Add to `SAFE`: channels `latest2` and `Latest`, as an `it.each` over the channel.
-  - [ ] [T-001-B] Run `npx vitest run tests/scripts/release.test.js`. Expected red: the four new refusals only.
-  - [ ] [T-001-C] Implement per the spec in `scripts/release.mjs`.
-  - [ ] [T-001-D] Run the affected suites. Expected: all green.
-  - [ ] [T-001-E] `git add -u scripts/release.mjs tests/scripts/release.test.js` and this plan.
+  - [X] [T-001-A] Add to `INVALID`: channel `latest` with the channel reason. Add to `RISKY`: `--tag {channel} --tag latest`, `--tag=next --tag=latest` and `--tag next --tag=next`, with the exactly-one reason. Add to `SAFE`: channels `latest2` and `Latest`, as an `it.each` over the channel.
+  - [X] [T-001-B] Run `npx vitest run tests/scripts/release.test.js`. Expected red: the four new refusals only.
+  - [X] [T-001-C] Implement per the spec in `scripts/release.mjs`.
+  - [X] [T-001-D] Run the affected suites. Expected: all green.
+  - [X] [T-001-E] `git add -u scripts/release.mjs tests/scripts/release.test.js` and this plan.
   - [ ] [T-001-F] `git commit -m "fix: refuse a prerelease channel of latest and a repeated npm --tag [FEAT-062]"`
 
 ### Task 2: closeout
