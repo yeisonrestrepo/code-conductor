@@ -36,6 +36,9 @@ const SESSIONS = {
   ses_deep: { id: 'ses_deep', agent: 'conductor-qa', parentID: 'ses_general' },
   ses_noagent: { id: 'ses_noagent', parentID: 'ses_root' },
   ses_primary_code: { id: 'ses_primary_code', agent: 'conductor-code' },
+  ses_docs: { id: 'ses_docs', agent: 'conductor-docs', parentID: 'ses_root' },
+  ses_release: { id: 'ses_release', agent: 'conductor-release', parentID: 'ses_root' },
+  ses_bare: { id: 'ses_bare', agent: 'conductor-ghost', parentID: 'ses_root' },
 };
 function fakeClient(lookups = []) {
   return {
@@ -257,6 +260,48 @@ describe('OpenCode plugin: calls are attributed to their session\'s agent', () =
     const [first, second] = payloads(dir);
     expect(first).not.toHaveProperty('agent_type');
     expect(second).toMatchObject({ agent_type: 'code' });
+  });
+});
+
+// OpenCode's edit permission also grants write, so the plugin holds a role to its Claude Code
+// tool list: docs and release list Edit but not Write (BUG-103).
+describe('OpenCode plugin: Edit-only roles cannot create files (BUG-103)', () => {
+  const withProfiles = (dir) => {
+    mkdirSync(join(dir, '.claude', 'agents'), { recursive: true });
+    for (const role of ['docs', 'release', 'code']) copyFileSync(join(TEMPLATE, '.claude', 'agents', `${role}.md`), join(dir, '.claude', 'agents', `${role}.md`));
+    return dir;
+  };
+  const NO_CREATE = /the docs role may edit files but not create or overwrite them/;
+  it('blocks a write from conductor-docs, naming its tools', async () => {
+    const dir = withProfiles(stubProject());
+    const reason = await call(dir, 'write', { filePath: join(dir, 'NEW.md'), content: 'x' }, { sessionID: 'ses_docs' });
+    expect(reason).toMatch(NO_CREATE);
+    expect(reason).toMatch(/Read, Grep, Glob, Edit/);
+    expect(payloads(dir)).toEqual([]);
+  });
+  it('blocks a patch that adds a file from conductor-release', async () => {
+    const dir = withProfiles(stubProject());
+    const reason = await call(dir, 'apply_patch', { patchText: patch('*** Add File: NEW.md', '+x') }, { sessionID: 'ses_release' });
+    expect(reason).toMatch(/the release role may edit files but not create or overwrite them/);
+  });
+  it('forwards an edit from conductor-docs', async () => {
+    const dir = withProfiles(stubProject());
+    expect(await call(dir, 'edit', { filePath: join(dir, 'README.md'), oldString: 'a', newString: 'b' }, { sessionID: 'ses_docs' })).toBe('');
+    expect(payloads(dir)).toHaveLength(1);
+    expect(payloads(dir)[0]).toMatchObject({ tool_name: 'Edit', agent_type: 'docs' });
+  });
+  it('forwards a write from conductor-code, whose profile lists Write', async () => {
+    const dir = withProfiles(stubProject());
+    expect(await call(dir, 'write', { filePath: join(dir, 'NEW.md'), content: 'x' }, { sessionID: 'ses_code' })).toBe('');
+  });
+  it('blocks a write when the role profile has no tools line', async () => {
+    const dir = withProfiles(stubProject());
+    writeFileSync(join(dir, '.claude', 'agents', 'docs.md'), '---\nname: docs\n---\n\nYou are docs.\n');
+    expect(await call(dir, 'write', { filePath: join(dir, 'NEW.md'), content: 'x' }, { sessionID: 'ses_docs' })).toMatch(NO_CREATE);
+  });
+  it('adds nothing for a role with no installed profile', async () => {
+    const dir = withProfiles(stubProject());
+    expect(await call(dir, 'write', { filePath: join(dir, 'NEW.md'), content: 'x' }, { sessionID: 'ses_bare' })).toBe('');
   });
 });
 

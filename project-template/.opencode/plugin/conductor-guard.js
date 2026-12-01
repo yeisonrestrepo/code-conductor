@@ -10,6 +10,7 @@
 // this hook, and each call carries the agent of its session, so Guards 5, 6 and 7 apply.
 // Zero dependencies by design; node: builtins only.
 import { spawnSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import { join, resolve, sep } from 'node:path';
 
 const GUARD_REL = join('.claude', 'hooks', 'pre-tool-use.mjs');
@@ -207,6 +208,27 @@ async function identify(getSession, sessionID) {
   return isText(agent) ? { session_id: rootId, agent_type: roleOf(agent) } : null;
 }
 
+// OpenCode's edit permission also grants write, so a role whose Claude Code tools list Edit but
+// not Write could create files here; its installed profile decides (BUG-103). null: no profile,
+// so not a code-conductor role; []: a profile the plugin cannot read, which fails closed.
+const PROFILE_ROLE = /^[a-z][a-z-]*$/;
+function profileTools(directory, role) {
+  if (!PROFILE_ROLE.test(role)) return null;
+  let text;
+  try { text = readFileSync(join(directory, '.claude', 'agents', `${role}.md`), 'utf8'); } catch (e) { return e.code === 'ENOENT' ? null : []; }
+  const frontmatter = text.match(/^---\r?\n([\s\S]*?)\r?\n---/)?.[1] ?? '';
+  const line = frontmatter.match(/^tools:(.*)$/m)?.[1];
+  return line === undefined ? [] : line.split(',').map((t) => t.trim()).filter(Boolean);
+}
+
+function writeDenial(directory, who, payloads, tool) {
+  if (!isText(who.agent_type) || !payloads.some((p) => p.tool_name === 'Write')) return null;
+  const tools = profileTools(directory, who.agent_type);
+  if (tools === null || tools.includes('Write')) return null;
+  const list = tools.length ? tools.join(', ') : 'unreadable';
+  return `code-conductor guard blocked "${tool}": the ${who.agent_type} role may edit files but not create or overwrite them; its Claude Code tools are ${list}, so use edit`;
+}
+
 export const ConductorGuard = async ({ directory, client }) => {
   const guardPath = join(directory, GUARD_REL);
   const getSession = sessionLookup(client);
@@ -219,6 +241,8 @@ export const ConductorGuard = async ({ directory, client }) => {
       if (mapped.block) throw new Error(mapped.block);
       const who = await identify(getSession, input && input.sessionID);
       if (!who) throw new Error(IDENTIFY_REASON);
+      const denial = writeDenial(directory, who, mapped.payloads, tool);
+      if (denial) throw new Error(denial);
       // One guard run per payload; the first deny or ask blocks the whole call.
       for (const p of mapped.payloads) {
         const payload = { ...who, cwd: directory, hook_event_name: 'PreToolUse', ...p };
