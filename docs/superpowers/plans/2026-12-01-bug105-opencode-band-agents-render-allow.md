@@ -43,24 +43,24 @@ the rest → `allow`). The committed renders are regenerated with `--write`.
 - Modify: `README.md` (the OpenCode "Band agents" row)
 - Test: `tests/installer/harness-commands.test.js` (band agent render cases, 135-160)
 
-- [ ] [T-001] Tests, then the renderer
+- [X] [T-001] Tests, then the renderer
   - [X] [T-001-A] Modify `tests/installer/harness-commands.test.js`: the full-mask case at line 148 expects `['  "*": deny', '  read: allow', '  grep: allow', '  glob: allow', '  edit: ask', '  bash: ask']`, and its name ends `, asking before edit and bash (BUG-105)`; add `no committed OpenCode agent allows bash or edit without asking (BUG-105)`: every `.opencode/agent/*.md` render in `rendered` matches neither `/^\s+bash: allow$/m` nor `/^\s+edit: allow$/m`.
   - [X] [T-001-B] Run `npx vitest run tests/installer/harness-commands.test.js`. Expected red: FAIL the full-mask case and the new case; PASS every other test, the read-only case at line 143 and the drift cases included. Any other result halts the task.
   - [X] [T-001-C] Modify `lib/installer/harness-commands.mjs` per decision 1, run `node lib/installer/harness-commands.mjs --write`, then edit the README row per decision 2.
   - [X] [T-001-D] `git status --short` lists only the render module, the test file, the README, the plan and the nine agents above. Run the affected suites from the global constraints. Expected: all green.
   - [X] [T-001-E] `git add -u lib/installer/harness-commands.mjs tests/installer/harness-commands.test.js README.md project-template/.opencode/agent docs/superpowers/plans/2026-12-01-bug105-opencode-band-agents-render-allow.md`
-  - [ ] [T-001-F] `git commit -m "fix: render ask for bash and edit in the OpenCode band agents [BUG-105]"`
+  - [X] [T-001-F] `git commit -m "fix: render ask for bash and edit in the OpenCode band agents [BUG-105]"`
 
 ### Task 2: closeout
 
-- [ ] [T-002] Verify and open the PR
-  - [ ] [T-002-A] Run `npx vitest run tests/unit/gitignore-block-parity.test.js`. Expected: green.
-  - [ ] [T-002-B] Capture the before and after screenshots (the permission demo on `main` and on the branch, and the test runs) as PNGs in the scratchpad; never committed.
-  - [ ] [T-002-C] `git add -u` the plan, `git commit -m "docs: tick the BUG-105 plan [BUG-105]"`, push, and open the PR with `Closes #378` and the screenshots attached.
+- [X] [T-002] Verify and open the PR
+  - [X] [T-002-A] Run `npx vitest run tests/unit/gitignore-block-parity.test.js`. Expected: green.
+  - [X] [T-002-B] Capture the before and after screenshots (the permission demo on `main` and on the branch, and the test runs) as PNGs in the scratchpad; never committed.
+  - [X] [T-002-C] `git add -u` the plan, `git commit -m "docs: tick the BUG-105 plan [BUG-105]"`, push, and open the PR with `Closes #378` and the screenshots attached.
 
 ## Test list
 
-- [ ] [T-001] `tests/installer/harness-commands.test.js` (Task 1): full mask renders `edit: ask` and `bash: ask`; no committed agent allows bash or edit.
+- [X] [T-001] `tests/installer/harness-commands.test.js` (Task 1): full mask renders `edit: ask` and `bash: ask`; no committed agent allows bash or edit.
 
 ## Commit order
 
