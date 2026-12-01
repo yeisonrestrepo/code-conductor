@@ -61,7 +61,12 @@ describe('renderCommand: OpenCode command', () => {
   it('adds the OpenCode preamble once and keeps a plain body unchanged', () => {
     const { opencode } = renderCommand('cc-hi', SOURCE);
     expect(opencode.split(OPENCODE_PREAMBLE)).toHaveLength(2);
-    expect(opencode.endsWith('\nSay hi to $ARGUMENTS.\n')).toBe(true);
+    expect(opencode.endsWith('\nSay hi to $ARGUMENTS .\n')).toBe(true);
+  });
+  it('spaces $ARGUMENTS from a following quote or period so a bare @ cannot join it (BUG-101)', () => {
+    const { opencode } = renderCommand('cc-x', '---\ndescription: d\n---\n"$ARGUMENTS" and \'$ARGUMENTS\' and $ARGUMENTS. and $ARGUMENTS, and $ARGUMENTS\n');
+    expect(opencode.endsWith('\n"$ARGUMENTS " and \'$ARGUMENTS \' and $ARGUMENTS . and $ARGUMENTS, and $ARGUMENTS\n')).toBe(true);
+    expect(opencodeActs(opencode.replaceAll('$ARGUMENTS', 'fix the form @'))).toEqual([]);
   });
   it('spaces out a shell trigger so OpenCode does not run it', () => {
     const { opencode } = renderCommand('cc-x', '---\ndescription: d\n---\nstate (`X` or `!`): then `run`\n');
@@ -114,8 +119,9 @@ describe('rendered files stay in sync with the sources (drift)', () => {
     expect(opencodeActs(readFileSync(join(ROOT, 'project-template', rel), 'utf8'))).toEqual([]);
   });
   // OpenCode substitutes $ARGUMENTS before its shell pass, so a backtick next to it plus an
-  // ordinary argument ending in `!` would form a trigger the user never typed.
-  it.each(commands.flatMap((k) => [[k, 'add login!'], [k, 'mail me@']]))('%s gives OpenCode nothing to run or attach after substituting %j', (rel, args) => {
+  // ordinary argument ending in `!` would form a trigger the user never typed. A bare ` @` at
+  // the end would join the character after $ARGUMENTS into an @path (BUG-101).
+  it.each(commands.flatMap((k) => [[k, 'add login!'], [k, 'mail me@'], [k, 'fix the form @']]))('%s gives OpenCode nothing to run or attach after substituting %j', (rel, args) => {
     const text = readFileSync(join(ROOT, 'project-template', rel), 'utf8').replaceAll('$ARGUMENTS', args);
     expect(opencodeActs(text)).toEqual([]);
   });
