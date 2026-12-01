@@ -1924,7 +1924,8 @@ After `[BUG-044]` and `[BUG-042]`, unless a third specimen forces the queue. Two
 - Intake of issue #363; reported by the automated security review of
   the 1.60.0 release candidate (#361).
 
-### [ ] `[BUG-101]` OpenCode render test misses a bare @ before a quote after $ARGUMENTS substitution
+### [X] `[BUG-101]` OpenCode render test misses a bare @ before a quote after $ARGUMENTS substitution
+* **DONE, shipped as `1.62.1` on 2026-12-01.** A render change, the option the issue left to the spec: `neutralizeForOpencode` in `lib/installer/harness-commands.mjs` inserts one space after `$ARGUMENTS` whenever the next character is anything but whitespace or a comma, so every attach-forming character is spaced, a quote and a period (`@.` attaches the working directory) included, not only the backtick, whose render is unchanged. The seven OpenCode commands with a quote after `$ARGUMENTS` (`cc-debug`, `cc-metrics`, `cc-plan`, `cc-refactor`, `cc-review`, `cc-spec`, `cc-test`) are re-rendered; workflows and skills are byte-identical. Pinned by the `fix the form @` substitution sample for every OpenCode command and `spaces $ARGUMENTS from a following quote or period so a bare @ cannot join it (BUG-101)` in `tests/installer/harness-commands.test.js`. Landed from PR #397 (Ludocius), intake of issue #358; the id was filed at intake and is owner-minted at landing. Spec: `docs/superpowers/specs/2026-12-01-bug101-opencode-render-test-misses-a-bare-design.md`. Plan: `docs/superpowers/plans/2026-12-01-bug101-opencode-render-test-misses-a-bare.md`.
 
 - Symptom: `tests/installer/harness-commands.test.js`, per the issue,
   checks every `.opencode/command/cc-*.md` after substituting
@@ -1948,7 +1949,8 @@ After `[BUG-044]` and `[BUG-042]`, unless a third specimen forces the queue. Two
 - Intake of issue #358; from the approving review of #357, non-blocking
   note 1.
 
-### [ ] `[BUG-102]` Guard 5 and Guard 6 stop restricting when the run file exists but is unreadable
+### [X] `[BUG-102]` Guard 5 and Guard 6 stop restricting when the run file exists but is unreadable
+* **DONE, shipped as `1.62.1` on 2026-12-01.** The suggested fix shape for the roles: the new `unreadableRunRoot` in both `pre-tool-use.mjs` copies (byte-identical) finds a run file that is present but unreadable, and Guard 5's `testSurfaceDenial` then denies `code` and `test-writer` writes with `BAND_TEST_SURFACE`, while Guard 6's `guard6NestedDispatch` denies a role's `Agent` / `SendMessage` with `ORCH_NESTED_DISPATCH`, both naming the file and `orchestrate.mjs end`. The open decision for the main session: it keeps the `ORCH_RUN_INVALID` warning and is not denied, because a crash mid-write leaves the same bytes as deliberate damage and a crashed run must never lock a later session out; `end` stays reachable. No new reason code; one line on the wiki Guards-Reference page. Pinned by `[S13]` in `tests/hooks/guard5.test.js` and `[R3b]` in `tests/hooks/guard6.test.js` (each over invalid JSON, a missing `session_id` and an oversized file; `[S13]` on both hook copies, `[R3b]` also pinning the main session's warning). Landed from PR #405 (Ludocius), intake of issue #356; the id was filed at intake and is owner-minted at landing. Spec: `docs/superpowers/specs/2026-12-01-bug102-run-file-fail-closed-design.md`. Plan: `docs/superpowers/plans/2026-12-01-bug102-run-file-fail-closed.md`.
 
 - Symptom: `readRunFile` (`.claude/hooks/pre-tool-use.mjs:242`, and its
   `project-template/` mirror), per the issue, returns `null` when
