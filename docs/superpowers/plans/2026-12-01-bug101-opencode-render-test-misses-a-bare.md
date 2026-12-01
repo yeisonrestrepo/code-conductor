@@ -43,24 +43,24 @@ before anything but whitespace or a comma". The committed renders are regenerate
 - Modify: `project-template/.opencode/command/cc-{debug,metrics,plan,refactor,review,spec,test}.md` (regenerated)
 - Test: `tests/installer/harness-commands.test.js` (describe `renderCommand: OpenCode command`, 57-; substitution test, 116-121)
 
-- [ ] [T-001] Tests, then the render
+- [X] [T-001] Tests, then the render
   - [X] [T-001-A] Modify `tests/installer/harness-commands.test.js`: in `adds the OpenCode preamble once and keeps a plain body unchanged`, expect the body to end with `\nSay hi to $ARGUMENTS .\n`; add the case `spaces $ARGUMENTS from a following quote or period so a bare @ cannot join it (BUG-101)`: render `"$ARGUMENTS" and '$ARGUMENTS' and $ARGUMENTS. and $ARGUMENTS, and $ARGUMENTS` and expect the body to end with `"$ARGUMENTS " and '$ARGUMENTS ' and $ARGUMENTS . and $ARGUMENTS, and $ARGUMENTS\n`, and `opencodeActs` of it with `$ARGUMENTS` replaced by `fix the form @` to be `[]`; add `'fix the form @'` as a third sample in the substitution `it.each`, and extend its comment: a bare ` @` would join the character after `$ARGUMENTS` into an `@path`.
   - [X] [T-001-B] Run `npx vitest run tests/installer/harness-commands.test.js`. Expected red: FAIL the changed preamble case, the new case, and the new `fix the form @` rows for `cc-debug`, `cc-metrics`, `cc-plan`, `cc-refactor`, `cc-review`, `cc-spec` and `cc-test` (7 rows); PASS every other test of the file, including the `fix the form @` rows of the other commands. Any other result halts the task.
   - [X] [T-001-C] Modify `lib/installer/harness-commands.mjs` per decisions 1 and 2, then run `node lib/installer/harness-commands.mjs --write`.
   - [X] [T-001-D] `git status --short` lists only the render module, the test file, the plan and the seven OpenCode commands above. Run `npx vitest run tests/installer/harness-commands.test.js tests/installer/commands-parity.test.js tests/installer/templates.test.js`. Expected: all green.
   - [X] [T-001-E] `git add -u lib/installer/harness-commands.mjs tests/installer/harness-commands.test.js project-template/.opencode/command docs/superpowers/plans/2026-12-01-bug101-opencode-render-test-misses-a-bare.md`
-  - [ ] [T-001-F] `git commit -m "fix: space \$ARGUMENTS from any attach-forming character in the OpenCode render [BUG-101]"`
+  - [X] [T-001-F] `git commit -m "fix: space \$ARGUMENTS from any attach-forming character in the OpenCode render [BUG-101]"`
 
 ### Task 2: closeout
 
-- [ ] [T-002] Verify and open the PR
-  - [ ] [T-002-A] Run `npx vitest run tests/unit/gitignore-block-parity.test.js`. Expected: green.
-  - [ ] [T-002-B] Capture the before and after screenshots (the substitution demo on `main` and on the branch, and the test runs) as PNGs in the scratchpad; never committed.
-  - [ ] [T-002-C] `git add -u docs/superpowers/plans/2026-12-01-bug101-opencode-render-test-misses-a-bare.md`, `git commit -m "docs: tick the BUG-101 plan [BUG-101]"`, push, and open the PR with `Closes #358` and the screenshots attached.
+- [X] [T-002] Verify and open the PR
+  - [X] [T-002-A] Run `npx vitest run tests/unit/gitignore-block-parity.test.js`. Expected: green.
+  - [X] [T-002-B] Capture the before and after screenshots (the substitution demo on `main` and on the branch, and the test runs) as PNGs in the scratchpad; never committed.
+  - [X] [T-002-C] `git add -u docs/superpowers/plans/2026-12-01-bug101-opencode-render-test-misses-a-bare.md`, `git commit -m "docs: tick the BUG-101 plan [BUG-101]"`, push, and open the PR with `Closes #358` and the screenshots attached.
 
 ## Test list
 
-- [ ] [T-001] `tests/installer/harness-commands.test.js` (Task 1): `fix the form @` against every OpenCode command; unit case for `"`, `'`, `.`, `,` and end of text after `$ARGUMENTS`.
+- [X] [T-001] `tests/installer/harness-commands.test.js` (Task 1): `fix the form @` against every OpenCode command; unit case for `"`, `'`, `.`, `,` and end of text after `$ARGUMENTS`.
 
 ## Commit order
 
