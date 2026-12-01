@@ -33,6 +33,7 @@ const SESSIONS = {
   ses_audit: { id: 'ses_audit', agent: 'conductor-audit', parentID: 'ses_root' },
   ses_code: { id: 'ses_code', agent: 'conductor-code', parentID: 'ses_root' },
   ses_general: { id: 'ses_general', agent: 'general', parentID: 'ses_root' },
+  ses_host: { id: 'ses_host', agent: 'code', parentID: 'ses_root' },
   ses_deep: { id: 'ses_deep', agent: 'conductor-qa', parentID: 'ses_general' },
   ses_noagent: { id: 'ses_noagent', parentID: 'ses_root' },
   ses_primary_code: { id: 'ses_primary_code', agent: 'conductor-code' },
@@ -193,10 +194,10 @@ describe('OpenCode plugin: task is sent to the guard as Agent (AC3)', () => {
     expect(p).not.toHaveProperty('agent_type');
     expect(payloads(dir)).toHaveLength(1);
   });
-  it('keeps the name of an agent that is not code-conductor\'s', async () => {
+  it('namespaces an agent that is not code-conductor\'s as opencode:<name> (BUG-108)', async () => {
     const dir = stubProject();
     await call(dir, 'task', { description: 'd', prompt: 'p', subagent_type: 'general' });
-    expect(payloads(dir)[0].tool_input.subagent_type).toBe('general');
+    expect(payloads(dir)[0].tool_input.subagent_type).toBe('opencode:general');
   });
   it('carries the calling subagent as agent_type and the root session as session_id', async () => {
     const dir = stubProject();
@@ -251,6 +252,11 @@ describe('OpenCode plugin: calls are attributed to their session\'s agent', () =
     const dir = stubProject();
     await call(dir, 'write', { filePath: join(dir, 'a.txt'), content: 'x' }, { sessionID: 'ses_audit' });
     expect(payloads(dir)[0]).toMatchObject({ tool_name: 'Write', agent_type: 'audit', session_id: 'ses_root' });
+  });
+  it('sends an unprefixed subagent named after a band role as opencode:<name> (BUG-108)', async () => {
+    const dir = stubProject();
+    await call(dir, 'write', { filePath: join(dir, 'a.txt'), content: 'x' }, { sessionID: 'ses_host' });
+    expect(payloads(dir)[0]).toMatchObject({ tool_name: 'Write', agent_type: 'opencode:code', session_id: 'ses_root' });
   });
   it('treats a primary session running a conductor agent as that role', async () => {
     const dir = stubProject();
@@ -329,6 +335,9 @@ describe('OpenCode plugin: Edit-only roles cannot create files (BUG-103)', () =>
 describe('OpenCode plugin: band role shells through the real guard (AC5)', () => {
   it('denies audit any shell (Guard 7)', async () => {
     expect(await call(project, 'bash', { command: 'git status' }, { sessionID: 'ses_audit' })).toMatch(/Guard 7: ROLE_SHELL_DENIED/);
+  });
+  it('does not take a host subagent named code for the band role code (BUG-108)', async () => {
+    expect(await call(project, 'bash', { command: 'git status' }, { sessionID: 'ses_host' })).not.toMatch(/Guard 7/);
   });
   it('denies code a shell when no run records its test command (Guard 7)', async () => {
     expect(await call(project, 'bash', { command: 'git status' }, { sessionID: 'ses_code' })).toMatch(/Guard 7: ROLE_SHELL_UNRESOLVED/);

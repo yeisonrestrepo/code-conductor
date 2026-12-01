@@ -108,9 +108,11 @@ function bashTool(a, _d, tool) {
   return blocked(tool, `${argsPhrase(unknown)} ${BASH_ARG_REASON}`);
 }
 
-// The installer names the band agents conductor-<role>; the guard knows them by role.
+// The installer names the band agents conductor-<role>; the guard knows them by role. Any
+// other name is namespaced, so a host agent named after a role is never taken for it, as the
+// Antigravity adapter does with agy: (BUG-108).
 const AGENT_PREFIX = 'conductor-';
-const roleOf = (agent) => (agent.startsWith(AGENT_PREFIX) ? agent.slice(AGENT_PREFIX.length) : agent);
+const roleOf = (agent) => (agent.startsWith(AGENT_PREFIX) ? agent.slice(AGENT_PREFIX.length) : `opencode:${agent}`);
 
 // OpenCode 1.19.6 FILE_REGEX (config/markdown.ts): a task prompt's @path is attached to the
 // subagent without a tool call, so the file would bypass Guards 1 and 4.
