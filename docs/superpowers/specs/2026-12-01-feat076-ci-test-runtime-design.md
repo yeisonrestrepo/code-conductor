@@ -86,7 +86,7 @@ This follow-up runs step 2 of the issue for that leg alone:
    union with the env's baseline. A missing report is still an abort, so a lost shard cannot pass as a smaller set.
 3. **Each shard uploads its report**, and a `skip-baseline` job on `windows-latest` asserts the `ci-windows-node24` key
    on both. It runs on the same OS, so the absolute paths in the reports relativize against the same checkout path.
-   The job `needs` the test jobs, so a red shard never reaches it and the run is red anyway.
+   The job is the required Windows check, `test (windows-latest, 24, ci-windows-node24)`. It runs with `if: ${{ !cancelled() }}` even when a test leg fails. It fails when `needs.test.result` is not `success`, because a skipped required check would count as passing.
 4. **New actions:** `actions/upload-artifact` and `actions/download-artifact`, pinned by commit SHA like the others.
    The baseline file is unchanged.
 
