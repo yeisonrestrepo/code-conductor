@@ -284,6 +284,12 @@ describe('OpenCode plugin: Edit-only roles cannot create files (BUG-103)', () =>
     const reason = await call(dir, 'apply_patch', { patchText: patch('*** Add File: NEW.md', '+x') }, { sessionID: 'ses_release' });
     expect(reason).toMatch(/the release role may edit files but not create or overwrite them/);
   });
+  // A move writes its target, so the plugin maps "Move to" to a Write payload.
+  it('blocks a patch that moves a file from conductor-docs', async () => {
+    const dir = withProfiles(stubProject());
+    const text = patch('*** Update File: a.md', '*** Move to: b.md', '@@', '-a', '+b');
+    expect(await call(dir, 'apply_patch', { patchText: text }, { sessionID: 'ses_docs' })).toMatch(NO_CREATE);
+  });
   it('forwards an edit from conductor-docs', async () => {
     const dir = withProfiles(stubProject());
     expect(await call(dir, 'edit', { filePath: join(dir, 'README.md'), oldString: 'a', newString: 'b' }, { sessionID: 'ses_docs' })).toBe('');
