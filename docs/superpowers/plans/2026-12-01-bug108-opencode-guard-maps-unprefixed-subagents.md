@@ -39,24 +39,24 @@
 - Modify: `project-template/.opencode/plugin/conductor-guard.js` (`roleOf`, 106-108)
 - Test: `tests/hooks/opencode-guard.test.js` (`SESSIONS`, 30-39; describes at 184-208 and 231-261)
 
-- [ ] [T-001] Tests, then roleOf
+- [X] [T-001] Tests, then roleOf
   - [X] [T-001-A] Modify `tests/hooks/opencode-guard.test.js`: add `ses_host` (decision 1); rename and change the case in decision 2; add to `calls are attributed to their session's agent` the case `sends an unprefixed subagent named after a band role as opencode:<name> (BUG-108)`: a `write` from `ses_host` sends `agent_type: 'opencode:code'`, `session_id: 'ses_root'`; add `a subagent named code is not the band role code under Guard 7 (BUG-108)` to the AC5 describe: `bash` `git status` from `ses_host` against `project` is not denied with `Guard 7`.
   - [X] [T-001-B] Run `npx vitest run tests/hooks/opencode-guard.test.js`. Expected red: FAIL the renamed case, the new attribution case and the new Guard 7 case (today `code` is a band role, so Guard 7 denies it); PASS every other test. Any other result halts the task.
   - [X] [T-001-C] Modify `roleOf` per the spec; extend its comment: any other name is namespaced so a host agent named after a role is never taken for it (BUG-108), as the Antigravity adapter does with `agy:`.
   - [X] [T-001-D] Run `npx vitest run tests/hooks/opencode-guard.test.js tests/installer/harness-commands.test.js`. Expected: all green.
   - [X] [T-001-E] `git add -u project-template/.opencode/plugin/conductor-guard.js tests/hooks/opencode-guard.test.js docs/superpowers/plans/2026-12-01-bug108-opencode-guard-maps-unprefixed-subagents.md`
-  - [ ] [T-001-F] `git commit -m "fix: send unprefixed OpenCode agents to the guard as opencode:<name> [BUG-108]"`
+  - [X] [T-001-F] `git commit -m "fix: send unprefixed OpenCode agents to the guard as opencode:<name> [BUG-108]"`
 
 ### Task 2: closeout
 
-- [ ] [T-002] Verify and open the PR
-  - [ ] [T-002-A] Run `npx vitest run tests/unit/gitignore-block-parity.test.js`. Expected: green.
-  - [ ] [T-002-B] Capture the before and after screenshots (the host-subagent demo on `main` and on the branch, and the test runs) as PNGs in the scratchpad; never committed.
-  - [ ] [T-002-C] `git add -u` the plan, `git commit -m "docs: tick the BUG-108 plan [BUG-108]"`, push, and open the PR with `Closes #370` and the screenshots attached.
+- [X] [T-002] Verify and open the PR
+  - [X] [T-002-A] Run `npx vitest run tests/unit/gitignore-block-parity.test.js`. Expected: green.
+  - [X] [T-002-B] Capture the before and after screenshots (the host-subagent demo on `main` and on the branch, and the test runs) as PNGs in the scratchpad; never committed.
+  - [X] [T-002-C] `git add -u` the plan, `git commit -m "docs: tick the BUG-108 plan [BUG-108]"`, push, and open the PR with `Closes #370` and the screenshots attached.
 
 ## Test list
 
-- [ ] [T-001] `tests/hooks/opencode-guard.test.js` (Task 1): unprefixed `code` subagent as `opencode:code`; task target `general` as `opencode:general`; Guard 7 does not treat `opencode:code` as a band role.
+- [X] [T-001] `tests/hooks/opencode-guard.test.js` (Task 1): unprefixed `code` subagent as `opencode:code`; task target `general` as `opencode:general`; Guard 7 does not treat `opencode:code` as a band role.
 
 ## Commit order
 
