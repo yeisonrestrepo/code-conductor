@@ -31,7 +31,7 @@ Branch on the first stdout line:
 Before doing anything else, invoke the `subagent-driven-development` Superpowers skill:
 
 ```
-Skill({ skill: "subagent-driven-development", args: "$ARGUMENTS" })
+Skill({ skill: "subagent-driven-development", args: "$ARGUMENTS " })
 ```
 
 Delegate coverage analysis to an `Explore` sub-agent. Delegate each test file to a separate sub-agent. The main context receives summaries and final file paths only.
