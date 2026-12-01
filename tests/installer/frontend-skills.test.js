@@ -1,12 +1,12 @@
 import { describe, it, expect, afterEach } from 'vitest';
 import { createHash } from 'node:crypto';
-import { mkdtempSync, mkdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, dirname } from 'node:path';
+import { join, dirname, isAbsolute } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   IMPECCABLE_PACKAGE, SKILLS_CLI, FRONTEND_SKILLS, FRONTEND_TIMEOUT_MS, DISCLOSURE, CONSENT_PROMPT,
-  installArgs, commandLine, acceptsAnswer, readAnswerLine, classifyWithDetector, offerFrontendSkills,
+  installArgs, spawnArgs, commandLine, acceptsAnswer, readAnswerLine, classifyWithDetector, offerFrontendSkills,
 } from '../../lib/installer/frontend-skills.mjs';
 
 const RM = { recursive: true, force: true, maxRetries: 10, retryDelay: 200 };
@@ -40,18 +40,30 @@ const CLEAN = {
   'emil-design-eng': (cwd) => { writeSkill(cwd, 'emil-design-eng'); writeLock(cwd, 'emil-design-eng'); },
   'design-taste-frontend': (cwd) => { writeSkill(cwd, 'design-taste-frontend'); writeLock(cwd, 'design-taste-frontend'); },
 };
-const skillOf = (args) => (args.includes(IMPECCABLE_PACKAGE) ? 'impeccable' : args[args.indexOf('--skill') + 1]);
+// On win32 the spawn gets one command line and the options in the args slot.
+const argvOf = (command, args) => (Array.isArray(args) ? args : command.split(' ').slice(1));
+const skillOf = (command, args) => {
+  const argv = argvOf(command, args);
+  return argv.includes(IMPECCABLE_PACKAGE) ? 'impeccable' : argv[argv.indexOf('--skill') + 1];
+};
+// The prefix is gone once the offer returns, so its state is read at call time (BUG-107).
+const prefixOf = (command, args) => {
+  const path = Array.isArray(args) ? args[args.indexOf('--prefix') + 1] : command.match(/--prefix "([^"]+)"/)?.[1];
+  const existed = typeof path === 'string' && existsSync(path);
+  return { path, existed, entries: existed ? readdirSync(path) : null };
+};
 
 // An injected spawn in the fakeSpawn shape of plugins.test.js: it records every call and
 // writes into the project what the CLI would have written, or returns a canned result.
 function fakeSpawn(behaviors = {}) {
   const calls = [];
   const spawn = (command, args, options) => {
-    calls.push({ command, args, options });
-    const name = skillOf(args);
+    const opts = Array.isArray(args) ? options : args;
+    calls.push({ command, args, options: opts, prefix: prefixOf(command, args) });
+    const name = skillOf(command, args);
     const behavior = behaviors[name] ?? CLEAN[name];
     if (typeof behavior !== 'function') return behavior;
-    behavior(options.cwd);
+    behavior(opts.cwd);
     return { status: 0, signal: null };
   };
   return { spawn, calls };
@@ -87,6 +99,46 @@ describe('pins and argv', () => {
   });
 });
 
+// npm takes its local prefix, and with it the project's .npmrc and node_modules, from the
+// cwd unless --prefix is on the command line (BUG-107).
+describe('the npx prefix (BUG-107)', () => {
+  it('spawns with an empty prefix outside the project, first in the argv', () => {
+    const cwd = tempDir();
+    const { spawn, calls } = fakeSpawn();
+    offer(cwd, { withFrontendSkills: true, spawn });
+    expect(calls).toHaveLength(3);
+    FRONTEND_SKILLS.forEach((skill, i) => {
+      const { path, existed, entries } = calls[i].prefix;
+      expect(calls[i].args.slice(0, 2)).toEqual(['--prefix', path]);
+      expect(calls[i].args.slice(2)).toEqual(installArgs(skill));
+      expect(isAbsolute(path)).toBe(true);
+      expect(path.startsWith(cwd)).toBe(false);
+      expect(existed).toBe(true);
+      expect(entries).toEqual([]);
+      expect(calls[i].options.cwd).toBe(cwd);
+    });
+  });
+
+  it('quotes the prefix in the Windows command line', () => {
+    const cwd = tempDir();
+    const { spawn, calls } = fakeSpawn();
+    offer(cwd, { withFrontendSkills: true, spawn, platform: 'win32' });
+    expect(calls).toHaveLength(3);
+    FRONTEND_SKILLS.forEach((skill, i) => {
+      expect(calls[i].prefix.existed).toBe(true);
+      expect(calls[i].command).toBe(`npx --prefix "${calls[i].prefix.path}" ${installArgs(skill).join(' ')}`);
+      expect(calls[i].options.shell).toBe(true);
+    });
+  });
+
+  it('removes the prefix after the offer', () => {
+    const { spawn, calls } = fakeSpawn();
+    offer(tempDir(), { withFrontendSkills: true, spawn });
+    expect(calls.map((c) => c.prefix.existed)).toEqual([true, true, true]);
+    expect(calls.map((c) => existsSync(c.prefix.path))).toEqual([false, false, false]);
+  });
+});
+
 describe('the disclosure and the answer', () => {
   it('F3 discloses the hook, the engine download, the remote fetch and the unpinned bundle, and names the pins', () => {
     for (const phrase of ['hook', "even when you deny the model's own commands", "download Impeccable's engine binary (checksum-verified) on first use",
@@ -119,7 +171,7 @@ describe('consent', () => {
     expect(calls).toHaveLength(3);
     FRONTEND_SKILLS.forEach((skill, i) => {
       expect(calls[i].command).toBe('npx');
-      expect(calls[i].args).toEqual(installArgs(skill));
+      expect(calls[i].args).toEqual(spawnArgs(skill, calls[i].prefix.path));
       expect(calls[i].options.cwd).toBe(cwd);
       expect(calls[i].options.timeout).toBe(FRONTEND_TIMEOUT_MS);
       expect(calls[i].options.timeout).toBe(120000);
@@ -269,7 +321,7 @@ describe('failures never throw', () => {
     const cwd = tempDir();
     const { spawn, calls } = fakeSpawn();
     const result = offer(cwd, { withFrontendSkills: true, nodeVersion: '22.19.0', spawn });
-    expect(calls.map((c) => skillOf(c.args))).toEqual(['impeccable']);
+    expect(calls.map((c) => skillOf(c.command, c.args))).toEqual(['impeccable']);
     expect(result.stderr).toEqual([EMIL, TASTE].map((s) => `frontend design skill ${s.name}: not installed (needs Node >= 22.20, found 22.19.0); to install it yourself: ${commandLine(s)}`));
   });
 });
@@ -339,7 +391,7 @@ describe('what is already there', () => {
     writeLock(cwd, 'emil-design-eng', 'a'.repeat(40));
     const { spawn, calls } = fakeSpawn();
     const result = offer(cwd, { withFrontendSkills: true, spawn });
-    expect(calls.map((c) => skillOf(c.args))).toEqual(['impeccable', 'design-taste-frontend']);
+    expect(calls.map((c) => skillOf(c.command, c.args))).toEqual(['impeccable', 'design-taste-frontend']);
     expect(result.stderr).toEqual([`frontend design skill emil-design-eng: present at a different revision (${'a'.repeat(40)}); not changed`]);
     expect(result.stdout).toHaveLength(2);
   });
@@ -349,7 +401,7 @@ describe('what is already there', () => {
     writeSkill(cwd, 'impeccable');
     const { spawn, calls } = fakeSpawn();
     const result = offer(cwd, { withFrontendSkills: true, spawn });
-    expect(calls.map((c) => skillOf(c.args))).toEqual(['emil-design-eng', 'design-taste-frontend']);
+    expect(calls.map((c) => skillOf(c.command, c.args))).toEqual(['emil-design-eng', 'design-taste-frontend']);
     expect(result.stderr).toEqual(['frontend design skill impeccable: present at a different revision (unlocked); not changed']);
   });
 });
