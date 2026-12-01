@@ -1924,7 +1924,8 @@ After `[BUG-044]` and `[BUG-042]`, unless a third specimen forces the queue. Two
 - Intake of issue #363; reported by the automated security review of
   the 1.60.0 release candidate (#361).
 
-### [ ] `[BUG-101]` OpenCode render test misses a bare @ before a quote after $ARGUMENTS substitution
+### [X] `[BUG-101]` OpenCode render test misses a bare @ before a quote after $ARGUMENTS substitution
+* **DONE, shipped as `1.62.1` on 2026-12-01.** The render change the issue left to the spec: `neutralizeForOpencode` in `lib/installer/harness-commands.mjs` inserts one space after `$ARGUMENTS` whenever the next character is anything but whitespace or a comma, so a quote (`args: "$ARGUMENTS"`, `'$ARGUMENTS'` in `cc-metrics`) or a period no longer joins a trailing bare ` @` into an `@path`; the old backtick rule is a subset and its output is unchanged. Exactly the seven affected `project-template/.opencode/command/cc-*.md` renders changed; workflows and skills are byte-identical. Pinned by `spaces $ARGUMENTS from a following quote or period so a bare @ cannot join it (BUG-101)` and the `fix the form @` substitution sample over every OpenCode command in `tests/installer/harness-commands.test.js`. Landed from PR #397 (Ludocius), intake of issue #358; the id was reserved by the triage and is owner-minted at landing. Spec: `docs/superpowers/specs/2026-12-01-bug101-opencode-render-test-misses-a-bare-design.md`. Plan: `docs/superpowers/plans/2026-12-01-bug101-opencode-render-test-misses-a-bare.md`.
 
 - Symptom: `tests/installer/harness-commands.test.js`, per the issue,
   checks every `.opencode/command/cc-*.md` after substituting
@@ -1948,7 +1949,8 @@ After `[BUG-044]` and `[BUG-042]`, unless a third specimen forces the queue. Two
 - Intake of issue #358; from the approving review of #357, non-blocking
   note 1.
 
-### [ ] `[BUG-102]` Guard 5 and Guard 6 stop restricting when the run file exists but is unreadable
+### [X] `[BUG-102]` Guard 5 and Guard 6 stop restricting when the run file exists but is unreadable
+* **DONE, shipped as `1.62.1` on 2026-12-01.** Both `pre-tool-use.mjs` copies, still byte-identical, gain `unreadableRunRoot`, which finds a run file that is present but unreadable: Guard 5's `testSurfaceDenial` denies `code` and `test-writer` writes with `BAND_TEST_SURFACE`, and Guard 6's `guard6NestedDispatch` denies a subagent's `Agent` / `SendMessage` with `ORCH_NESTED_DISPATCH`, both naming the file and the `orchestrate.mjs end` recovery. The main-session decision the issue left open: the main session keeps its `ORCH_RUN_INVALID` warning and is not denied, because a crash mid-write leaves the same bytes as deliberate damage and a crashed run must never lock a later session out; `end` stays reachable. No new reason code; the wiki Guards-Reference page states the role denials. Pinned by `[S13]` in `tests/hooks/guard5.test.js` and `[R3b]` in `tests/hooks/guard6.test.js` (×3 each: invalid JSON, missing `session_id`, over the cap). Landed from PR #405 (Ludocius), intake of issue #356; the id was reserved by the triage and is owner-minted at landing. Spec: `docs/superpowers/specs/2026-12-01-bug102-run-file-fail-closed-design.md`. Plan: `docs/superpowers/plans/2026-12-01-bug102-run-file-fail-closed.md`.
 
 - Symptom: `readRunFile` (`.claude/hooks/pre-tool-use.mjs:242`, and its
   `project-template/` mirror), per the issue, returns `null` when
@@ -2000,7 +2002,8 @@ After `[BUG-044]` and `[BUG-042]`, unless a third specimen forces the queue. Two
 - Intake of issue #367; reported by the automated security review of
   #365.
 
-### [ ] `[BUG-104]` OpenCode guard task tool forwards arguments outside a closed set
+### [X] `[BUG-104]` OpenCode guard task tool forwards arguments outside a closed set
+* **DONE, shipped as `1.62.1` on 2026-12-01.** `taskTool` in `project-template/.opencode/plugin/conductor-guard.js` accepts only `TASK_ARGS` (`subagent_type`, `prompt`, `description`, `command`); `task_id` keeps its own reason, any other defined argument is blocked before the guard runs with a reason naming every such argument in sorted order, and `command`, when present, must be a string. The choice the issues left open: `command` is allowed, because OpenCode's subtask part carries it as the name of the slash command that started the subtask and it picks no session, model or file. One helper pair (`unknownArgs`, `argsPhrase`) serves `bash` and `task`; the `bash` reason is byte-identical. Pinned by the `(BUG-104)` rows of `tests/hooks/opencode-guard.test.js`. Landed from PR #401 (Ludocius), intake of issues #366, #371 and #372; the id was reserved by the triage and is owner-minted at landing. Spec: `docs/superpowers/specs/2026-12-01-bug104-opencode-guard-task-tool-forwards-design.md`. Plan: `docs/superpowers/plans/2026-12-01-bug104-opencode-guard-task-tool-forwards.md`.
 
 - Symptom: `taskTool`
   (`project-template/.opencode/plugin/conductor-guard.js:117`), per the
@@ -2081,7 +2084,8 @@ After `[BUG-044]` and `[BUG-042]`, unless a third specimen forces the queue. Two
 - Intake of issue #375; reported by the automated security review of
   #374.
 
-### [ ] `[BUG-108]` OpenCode guard maps unprefixed subagents to band roles
+### [X] `[BUG-108]` OpenCode guard maps unprefixed subagents to band roles
+* **DONE, shipped as `1.62.1` on 2026-12-01.** The issue's fix shape: `roleOf` in `project-template/.opencode/plugin/conductor-guard.js` treats only `conductor-<role>` as a band role and sends every other name as `opencode:<name>`, which cannot equal an entry of `BAND_ROLES` and mirrors the Antigravity adapter's `agy:`. One function serves both call sites (a session's `agent_type` and a task's `subagent_type`); the primary session is unchanged, and `pre-tool-use.mjs` is not touched, so Guard 6's nested-dispatch denial still applies to such a subagent. Pinned by the `(BUG-108)` rows of `tests/hooks/opencode-guard.test.js` (attribution as `opencode:code`, the real guard not treating it as the band role, a task target sent as `opencode:general`). Landed from PR #400 (Ludocius), intake of issue #370; the id was reserved by the triage and is owner-minted at landing. Spec: `docs/superpowers/specs/2026-12-01-bug108-opencode-guard-maps-unprefixed-subagents-design.md`. Plan: `docs/superpowers/plans/2026-12-01-bug108-opencode-guard-maps-unprefixed-subagents.md`.
 
 - Symptom: `roleOf`
   (`project-template/.opencode/plugin/conductor-guard.js:108` and
@@ -2101,6 +2105,10 @@ After `[BUG-044]` and `[BUG-042]`, unless a third specimen forces the queue. Two
   `code`.
 - Intake of issue #370; reported by the automated security review of
   #365.
+
+### [X] `[BUG-110]` Prerelease profile check lets a channel of latest or a repeated npm --tag move latest
+* **DONE, shipped as `1.62.1` on 2026-12-01.** `checkPrerelease` in `scripts/release.mjs` refuses `prerelease.publish.channel: "latest"` (`must not be latest, which would make a prerelease the latest release`), matched exactly because npm dist-tags are case-sensitive, so `Latest` and `latest2` are accepted; `latestRisk` refuses an `npm publish` prerelease step with more than one `--tag` / `--tag=` argument (`npm publish must carry exactly one --tag`), whatever the values. Both are `RELEASE_PROFILE_INVALID`; the stable `publish` step is untouched and `.claude/release-profile.json` is unchanged. Pinned by the new `[E1]` and `[E4]` rows of the `[FEAT-062]` profile block in `tests/scripts/release.test.js`. Landed from PR #406 (Ludocius), intake of issue #346; the PR carries `[FEAT-062]`, which is `[X]` naming `1.60.0`, so this follow-up gets its own id, which is owner-minted at landing. Spec: `docs/superpowers/specs/2026-12-01-feat062-prerelease-latest-channel-design.md`. Plan: `docs/superpowers/plans/2026-12-01-feat062-prerelease-latest-channel.md`.
+* **Description:** `[FEAT-062]` promises that a prerelease never becomes "latest". Its prerelease profile check let two profiles through that break the promise: an `npm publish` step with a second tag (`--tag {channel} --tag latest`, or the `--tag=` form), since npm honours the last `--tag` and `latestRisk` only looked for some matching tag; and `prerelease.publish.channel: "latest"`, which the channel pattern allowed. Follow-up of `[FEAT-062]`.
 
 ### DOSSIER (unfiled, no id yet): Session Denial Tally and Uncharacterized Shapes
 
