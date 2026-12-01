@@ -250,15 +250,25 @@ function readRunFile(path) {
 // The deployed copy first, then source (FEAT-011 D11).
 const orchEnd = (root) => `node ${existsSync(join(root, '.claude', 'scripts', 'orchestrate.mjs')) ? '.claude/scripts' : 'scripts'}/orchestrate.mjs end`;
 
+// BUG-102: the run root when its run file is present but unreadable, else null. Such a file may
+// hide a live run, so the role checks fail closed; the main session only warns, so a crashed
+// run never locks it out of orchestrate.mjs end.
+function unreadableRunRoot(payload) {
+  const root = findRootHolding(payloadCwd(payload), ORCH_RUN_REL);
+  return root && !readRunFile(join(root, ...ORCH_RUN_REL)) ? root : null;
+}
+
 // R7: on claude 2.1.287 a subagent can dispatch and message agents (FEAT-011 V1), so a role
 // could reach the envelope through a helper in two hops. During a live run only the main
 // session, which carries no agent_type, dispatches. Silent outside a live run: no warning.
+// An unreadable run file denies too (BUG-102).
 function guard6NestedDispatch(payload) {
   if (payload.agent_type == null) return null;
   const root = findRootHolding(payloadCwd(payload), ORCH_RUN_REL);
   if (!root) return null;
   const run = readRunFile(join(root, ...ORCH_RUN_REL));
-  if (!run || payload.session_id !== run.session_id) return null;
+  if (!run) return deny(`Guard 6: ORCH_NESTED_DISPATCH: ${payload.tool_name} from agent ${payload.agent_type} is denied while .claude/memory/orchestrator-run.json is unreadable or not a valid run file; clear it with: ${orchEnd(root)}`, 'ORCH_NESTED_DISPATCH');
+  if (payload.session_id !== run.session_id) return null;
   return deny(`Guard 6: ORCH_NESTED_DISPATCH: ${payload.tool_name} from agent ${payload.agent_type} is denied while run ${run.item} is live; only the orchestrator dispatches or messages agents during a run.`, 'ORCH_NESTED_DISPATCH');
 }
 
@@ -309,6 +319,8 @@ const inTestSurface = (rel, surface) => surface.some((g) => globToRegExp(g.toLow
 
 function testSurfaceDenial(role, rel, inside, target, payload) {
   if (role !== 'code' && role !== 'test-writer') return null;
+  const unreadable = unreadableRunRoot(payload);
+  if (unreadable) return deny(`Guard 5: BAND_TEST_SURFACE: the test surface cannot be read: .claude/memory/orchestrator-run.json is unreadable or not a valid run file. Clear it with: ${orchEnd(unreadable)}`, 'BAND_TEST_SURFACE');
   const surface = liveRunOf(payload)?.test_surface;
   if (surface === undefined) {
     return role === 'code' ? null : deny('Guard 5: BAND_TEST_SURFACE: test-writer has no recorded test surface', 'BAND_TEST_SURFACE');
