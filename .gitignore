@@ -233,6 +233,7 @@ tests/.tmp/
 !/docs/superpowers/plans/2026-12-01-bug102-run-file-fail-closed.md
 !/docs/superpowers/plans/2026-12-01-bug104-opencode-guard-task-tool-forwards.md
 !/docs/superpowers/plans/2026-12-01-bug108-opencode-guard-maps-unprefixed-subagents.md
+!/docs/superpowers/plans/2026-12-01-feat062-prerelease-latest-channel.md
 !/docs/superpowers/plans/2026-12-01-feat076-ci-test-runtime.md
 !/docs/superpowers/specs/2026-06-09-bug001-cc-compact-design.md
 !/docs/superpowers/specs/2026-06-09-bug002-spec-read-budget-design.md
@@ -371,6 +372,7 @@ tests/.tmp/
 !/docs/superpowers/specs/2026-12-01-bug102-run-file-fail-closed-design.md
 !/docs/superpowers/specs/2026-12-01-bug104-opencode-guard-task-tool-forwards-design.md
 !/docs/superpowers/specs/2026-12-01-bug108-opencode-guard-maps-unprefixed-subagents-design.md
+!/docs/superpowers/specs/2026-12-01-feat062-prerelease-latest-channel-design.md
 !/docs/superpowers/specs/2026-12-01-feat076-ci-test-runtime-design.md
 # --- END tracked-surface block (BUG-042) ---
 
