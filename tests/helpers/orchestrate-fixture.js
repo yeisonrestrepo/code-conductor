@@ -11,6 +11,7 @@ import { fakeGh, issue, pull } from './fake-gh.js';
 import { parseSnapshotHeader } from '../../scripts/ticket.mjs';
 import { CAN_SYMLINK } from './can-symlink.js';
 import { cleanGitEnv } from './git-env.js';
+import { orchInProcess } from './orch-inproc.js';
 import * as orchestrateModule from '../../scripts/orchestrate.mjs';
 import {
   ENVELOPE_FILE, HANDBACK_DIR, MAY_HAND_BACK, ROLE_ARTIFACTS, REVIEW_CAP, REVIEW_DIR, RUN_FILE, RUN_FILE_MAX_BYTES, SHELL_METACHARACTERS, WRITE_SURFACE,
@@ -51,6 +52,57 @@ export function orch(args, { input = '', sid = 'sess-1' } = {}) {
   const r = spawnSync(process.execPath, [script, ...args], { cwd: root, env, input, encoding: 'utf8', timeout: 30000 });
   if (r.error) throw new Error(`orchestrate spawn failed: ${r.error.message}`);
   return { status: r.status, out: r.stdout.trim(), err: r.stderr.trim() };
+}
+
+// A fixture step runs a verb only to reach the state a test asserts on [#419]. It calls the same cli()
+// in a long-lived worker instead of starting a process; the call a test asserts on stays orch().
+export function step(args, { input = '', sid = 'sess-1' } = {}) {
+  const env = { ...cleanGitEnv(), HOME: home, USERPROFILE: home };
+  delete env.CLAUDE_CODE_SESSION_ID;
+  if (sid !== null) env.CLAUDE_CODE_SESSION_ID = sid;
+  const r = orchInProcess(script, args, { cwd: root, env, input });
+  return { status: r.status, out: r.stdout.trim(), err: r.stderr.trim() };
+}
+
+// Each distinct fixture state is driven once per file, then its root and home are copied into later
+// tests' fresh directories instead of replaying the verbs [#419].
+const templates = new Map();
+afterAll(() => {
+  for (const t of templates.values()) { rmSync(t.root, { recursive: true, force: true }); rmSync(t.home, { recursive: true, force: true }); }
+  templates.clear();
+});
+function saveState() {
+  const t = { root: mkdtempSync(join(tmpdir(), 'cc-orch-tpl-')), home: mkdtempSync(join(tmpdir(), 'cc-orch-tplh-')), script: script === SCRIPT ? null : relative(root, script) };
+  cpSync(root, t.root, { recursive: true });
+  cpSync(home, t.home, { recursive: true });
+  return t;
+}
+function restoreState(t) {
+  cpSync(t.root, root, { recursive: true });
+  cpSync(t.home, home, { recursive: true });
+  script = t.script ? join(root, t.script) : SCRIPT;
+}
+// What a test wrote before driving (a lockfile, a CLAUDE.md) changes the driven state, so it is part of the key.
+function treeHash(dir) {
+  const h = createHash('sha256');
+  const walk = (d) => {
+    for (const e of readdirSync(d, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
+      const p = join(d, e.name);
+      h.update(relative(dir, p));
+      if (e.isDirectory()) walk(p); else if (e.isFile()) h.update(readFileSync(p));
+    }
+  };
+  walk(dir);
+  return h.digest('hex');
+}
+// key null means the state depends on something a key cannot name (a prep callback), so never cache it.
+export function memoState(key, build) {
+  if (key === null) return build();
+  key = `${key}|${treeHash(root)}|${treeHash(home)}`;
+  const hit = templates.get(key);
+  if (hit) return restoreState(hit);
+  build();
+  templates.set(key, saveState());
 }
 // The fixture-repository helper of the security tests: identity and signing pinned, GIT_* scrubbed (BUG-053).
 export function fixtureGit(...args) {
@@ -124,29 +176,37 @@ export function installedRepo() {
 }
 
 // Drives a fresh run to the point where `role` is next, recording each step on the way.
-export function driveTo(role, { start = [], planText = TWO_TASKS, seat = ['security', 'qa'].includes(role), prep = () => {} } = {}) {
+const NO_PREP = () => {};
+export function driveTo(role, { start = [], planText = TWO_TASKS, seat = ['security', 'qa'].includes(role), prep = NO_PREP } = {}) {
+  const key = prep === NO_PREP ? JSON.stringify(['driveTo', role, start, planText, seat]) : null;
+  memoState(key, () => driveFresh(role, { start, planText, seat, prep }));
+}
+function driveFresh(role, { start, planText, seat, prep }) {
   agents();
   plan(planText);
   if (seat) installedRepo();
   prep();
+  const skip = (kind) => step(['review', kind, '--close', 'skipped:fixture']);
   const steps = [
-    ['spec', () => { orch(['install', 'spec']); orch(['handback', 'spec'], { input: say('spec', 'boundary_routed') }); skipLoop('spec'); orch(approveArgs('spec')); }],
-    ['plan', () => { orch(['install', 'plan']); orch(['handback', 'plan'], { input: say('plan', 'boundary_routed') }); skipLoop('plan'); orch(approveArgs('plan')); }],
-    ['code', () => { for (let i = 0; i < 2; i++) { orch(['install', 'code']); orch(['handback', 'code'], { input: say('code', 'build_executed') }); } }],
-    ['audit', () => { orch(['install', 'audit']); orch(['handback', 'audit'], { input: say('audit', 'build_executed') }); }],
-    ['security', () => { orch(['install', 'security']); orch(['handback', 'security'], { input: securityReport() }); }],
+    ['spec', () => { step(['install', 'spec']); step(['handback', 'spec'], { input: say('spec', 'boundary_routed') }); skip('spec'); step(approveArgs('spec')); }],
+    ['plan', () => { step(['install', 'plan']); step(['handback', 'plan'], { input: say('plan', 'boundary_routed') }); skip('plan'); step(approveArgs('plan')); }],
+    ['code', () => { for (let i = 0; i < 2; i++) { step(['install', 'code']); step(['handback', 'code'], { input: say('code', 'build_executed') }); } }],
+    ['audit', () => { step(['install', 'audit']); step(['handback', 'audit'], { input: say('audit', 'build_executed') }); }],
+    ['security', () => { step(['install', 'security']); step(['handback', 'security'], { input: securityReport() }); }],
   ];
-  expect(orch(['start', 'FEAT-011', ...start]).status).toBe(0);
-  for (const [name, step] of steps) { if (name === role) return; step(); }
+  expect(step(['start', 'FEAT-011', ...start]).status).toBe(0);
+  for (const [name, run] of steps) { if (name === role) return; run(); }
 }
 
 export const blank = { gate: 'boundary_routed', approvals: { spec: null, plan: null }, tasks: { ids: [], done: 0 }, handbacks: [] };
 export const hb = (...roles) => roles.map((role) => ({ role }));
 
 export function awaiting(role) {
-  driveTo(role);
-  orch(['install', role]);
-  orch(['handback', role], { input: say(role, 'boundary_routed') });
+  memoState(JSON.stringify(['awaiting', role]), () => {
+    driveTo(role);
+    step(['install', role]);
+    step(['handback', role], { input: say(role, 'boundary_routed') });
+  });
 }
 export const loop = (role) => runFile().review?.[role];
 export const USAGE = 'orchestrate: usage: orchestrate.mjs review <spec|plan> --round <doc> | --record | --close skipped:<reason>';
