@@ -1,6 +1,6 @@
-import { describe, it, expect, afterEach, vi } from 'vitest'
+import { describe, it, expect, afterAll, afterEach, vi } from 'vitest'
 import { spawnSync } from 'node:child_process'
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, relative, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
@@ -84,7 +84,24 @@ const checkScript = (tag, code, flag) => `import { existsSync } from 'node:fs'\n
 const CHANGELOG = '# Changelog\n\n## [1.0.0] - 2026-01-01\n\n### Added\n\n- First.\n'
 const BACKLOG = '### [ ] `[FEAT-001]` Alpha\n\nBody one.\n\n### [ ] `[FEAT-002]` Beta\n\nBody two.\n\n### [X] `[FEAT-003]` Gamma\n'
 
+// Each profile's repository is built once per file and copied into later tests [#419].
+const templates = new Map()
+afterAll(() => { for (const t of templates.values()) rmSync(t, { recursive: true, force: true }) })
 function project(profile = PROFILE) {
+  const key = JSON.stringify(profile ?? null)
+  const hit = templates.get(key)
+  if (hit) {
+    fresh()
+    cpSync(hit, root, { recursive: true })
+    git('remote', 'set-url', 'origin', join(root, 'nonexistent.git'))
+    return
+  }
+  buildProject(profile)
+  const t = mkdtempSync(join(tmpdir(), 'cc-release-tpl-'))
+  cpSync(root, t, { recursive: true })
+  templates.set(key, t)
+}
+function buildProject(profile) {
   fresh()
   git('init', '-q', '-b', 'main')
   put('.gitignore', '.conductor/\nred-*\n')

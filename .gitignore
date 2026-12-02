@@ -384,6 +384,7 @@ tests/.tmp/
 !/docs/superpowers/specs/2026-12-01-bug108-opencode-guard-maps-unprefixed-subagents-design.md
 !/docs/superpowers/specs/2026-12-01-feat062-prerelease-latest-channel-design.md
 !/docs/superpowers/specs/2026-12-01-feat076-ci-test-runtime-design.md
+!/docs/superpowers/specs/2026-12-01-issue419-test-fixture-reuse-design.md
 # --- END tracked-surface block (BUG-042) ---
 
 # Kept for external writers. Both lines are redundant against the block above; each is

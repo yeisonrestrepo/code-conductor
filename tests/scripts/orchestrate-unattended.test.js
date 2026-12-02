@@ -19,7 +19,7 @@ import { CANDIDATE_PAIRS, DEFAULT_PAIR } from '../../scripts/doc-locations.mjs';
 import { docSurface } from '../../scripts/docs-sync.mjs';
 import { releaseSurface, validateProfile } from '../../scripts/release.mjs';
 import {
-  DEFAULT_MAP, DEFAULT_SEGMENT, FIXTURE_MODELS, OWNER_FILE, PKG, PLAN, REPO_ROOT, ROLES, ROW, RUN_OK, SCANS_NONE, SCRIPT, SEC_NONE, SPEC, START_USAGE, TWO_TASKS, USAGE, abandonedRecord, agents, approveArgs, auditReport, awaiting, blank, claudeMd, configured, docOf, driveTo, envelope, envelopeText, fixtureCommit, fixtureGit, handbackLine, hb, home, installedRepo, installedScope, lastLine, loop, norm, openFirst, orch, plan, putDoc, resetRoot, reviewPath, reviseTo, roleModels, root, runFile, runFileText, runText, say, script, securityPass, securityReport, sha, skipLoop, startConfigured, task, writeReview,
+  DEFAULT_MAP, DEFAULT_SEGMENT, FIXTURE_MODELS, OWNER_FILE, PKG, PLAN, REPO_ROOT, ROLES, ROW, RUN_OK, SCANS_NONE, SCRIPT, SEC_NONE, SPEC, START_USAGE, TWO_TASKS, USAGE, abandonedRecord, agents, approveArgs, auditReport, awaiting, blank, claudeMd, configured, docOf, driveTo, envelope, envelopeText, fixtureCommit, fixtureGit, handbackLine, hb, home, installedRepo, installedScope, lastLine, loop, norm, openFirst, orch, plan, putDoc, resetRoot, reviewPath, reviseTo, roleModels, root, runFile, runFileText, runText, say, script, securityPass, securityReport, sha, skipLoop, startConfigured, step, memoState, task, writeReview,
 } from '../helpers/orchestrate-fixture.js';
 
 describe('unattended mode [FEAT-054]', () => {
@@ -34,20 +34,25 @@ describe('unattended mode [FEAT-054]', () => {
   const delegateDoc = (kind, text) => { putReport(kind, text ?? report(kind, sha(docOf(kind)))); return orch(['delegate', kind, docOf(kind), sha(docOf(kind))]); };
   // An unattended run at the spec approval: spec handed back naming its document, the loop closed.
   function atSpec({ start = ['--unattended'], loop = true } = {}) {
-    agents();
-    plan(TWO_TASKS);
-    expect(orch(['start', 'FEAT-011', ...start]).status).toBe(0);
-    putSpec();
-    expect(orch(['install', 'spec']).status).toBe(0);
-    expect(orch(['handback', 'spec'], { input: docSay('spec', SPEC) }).status).toBe(0);
-    if (loop) expect(skipLoop('spec').status).toBe(0);
+    memoState(JSON.stringify(['atSpec', start, loop]), () => {
+      agents();
+      plan(TWO_TASKS);
+      expect(step(['start', 'FEAT-011', ...start]).status).toBe(0);
+      putSpec();
+      expect(step(['install', 'spec']).status).toBe(0);
+      expect(step(['handback', 'spec'], { input: docSay('spec', SPEC) }).status).toBe(0);
+      if (loop) expect(step(['review', 'spec', '--close', 'skipped:fixture']).status).toBe(0);
+    });
   }
-  function atPlan(opts) {
-    atSpec(opts);
-    expect(delegateDoc('spec').status).toBe(0);
-    expect(orch(['install', 'plan']).status).toBe(0);
-    expect(orch(['handback', 'plan'], { input: docSay('plan', PLAN) }).status).toBe(0);
-    expect(skipLoop('plan').status).toBe(0);
+  function atPlan(opts = {}) {
+    memoState(JSON.stringify(['atPlan', opts.start ?? null, opts.loop ?? null]), () => {
+      atSpec(opts);
+      putReport('spec', report('spec', sha(docOf('spec'))));
+      expect(step(['delegate', 'spec', docOf('spec'), sha(docOf('spec'))]).status).toBe(0);
+      expect(step(['install', 'plan']).status).toBe(0);
+      expect(step(['handback', 'plan'], { input: docSay('plan', PLAN) }).status).toBe(0);
+      expect(step(['review', 'plan', '--close', 'skipped:fixture']).status).toBe(0);
+    });
   }
   // Through an approving security seat with owner approvals: the delegated build review is next.
   function atBuild() {
