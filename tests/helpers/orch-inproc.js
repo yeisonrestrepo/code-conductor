@@ -31,7 +31,12 @@ export function orchInProcess(script, args, { cwd, env, input = '' }) {
   try {
     Atomics.store(session.flag, 0, 0);
     session.worker.postMessage({ script, args, cwd, env, input });
-    Atomics.wait(session.flag, 0, 0, 60000);
+    // A verb that outlives the wait would answer the next call, so the worker is dropped instead.
+    if (Atomics.wait(session.flag, 0, 0, 60000) === 'timed-out') {
+      session.worker.terminate();
+      session = undefined;
+      throw new Error(`orchInProcess: no answer within 60 s for ${args.join(' ')}`);
+    }
     const msg = receiveMessageOnPort(session.port);
     if (!msg) throw new Error(`orchInProcess: no answer for ${args.join(' ')}`);
     return msg.message;
