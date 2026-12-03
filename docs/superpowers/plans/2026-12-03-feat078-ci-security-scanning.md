@@ -38,7 +38,7 @@
 - [X] [T-000-A] Add `!/docs/superpowers/plans/2026-12-03-feat078-ci-security-scanning.md` to `.gitignore` in sorted position among the plan leaves. The spec leaf is already present.
 - [X] [T-000-B] Run `npx vitest run tests/unit/gitignore-block-parity.test.js`. Expected: PASS.
 - [X] [T-000-C] Stage: `git add -u .gitignore .claude/memory/project.md`, then `git add -f docs/superpowers/specs/2026-12-03-feat078-ci-security-scanning-design.md docs/superpowers/plans/2026-12-03-feat078-ci-security-scanning.md`.
-- [ ] [T-000-D] Commit: `docs: add the FEAT-078 CI security scanning spec and plan [FEAT-078]`.
+- [X] [T-000-D] Commit: `docs: add the FEAT-078 CI security scanning spec and plan [FEAT-078]`.
 
 ### Task 1: Pin test accepts the `owner/repo/path@sha` form
 
@@ -48,13 +48,13 @@
 **Interfaces:**
 - Produces: `PIN` captures `owner/repo` as group 1 even when a `/path` follows. That group is the key "one SHA per action" groups by, so `github/codeql-action/init` and `/analyze` share a key.
 
-- [ ] [T-001-A] Add the test `accepts an owner/repo/path action and groups it by owner/repo [FEAT-078]`. It checks three things:
+- [X] [T-001-A] Add the test `accepts an owner/repo/path action and groups it by owner/repo [FEAT-078]`. It checks three things:
   - `PIN` matches `- uses: github/codeql-action/init@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5`, and group 1 is `github/codeql-action`.
   - `PIN` does not match the same line pinned by `@v4`.
   - `PIN` does not match a line with no `# vX.Y.Z` comment.
-- [ ] [T-001-B] Run `npx vitest run tests/installer/workflow.test.js -t "BUG-070"`. Expected: the new test FAILS (the path form does not match), and the two existing `[BUG-070]` tests PASS.
-- [ ] [T-001-C] Change `PIN` to `/^(?:-\s+)?uses: ([A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+)(?:\/[A-Za-z0-9_.\/-]+)?@([0-9a-f]{40}) # (v\d+\.\d+\.\d+)$/`.
-- [ ] [T-001-D] Run the same command. Expected: all three `[BUG-070]` tests PASS.
+- [X] [T-001-B] Run `npx vitest run tests/installer/workflow.test.js -t "BUG-070"`. Expected: the new test FAILS (the path form does not match), and the two existing `[BUG-070]` tests PASS.
+- [X] [T-001-C] Change `PIN` to `/^(?:-\s+)?uses: ([A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+)(?:\/[A-Za-z0-9_.\/-]+)?@([0-9a-f]{40}) # (v\d+\.\d+\.\d+)$/`.
+- [X] [T-001-D] Run the same command. Expected: all three `[BUG-070]` tests PASS.
 - [ ] [T-001-E] Run `git add -u tests/installer/workflow.test.js docs/superpowers/plans/2026-12-03-feat078-ci-security-scanning.md`, then commit `test: accept owner/repo/path action pins grouped by repository [FEAT-078]`.
 
 ### Task 2: CodeQL workflow

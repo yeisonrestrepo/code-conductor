@@ -175,11 +175,20 @@ describe('[BUG-070] action pins across .github/workflows', () => {
     readFileSync(join(dir, f), 'utf8').replace(/\r\n/g, '\n').split('\n')
       .filter((l) => /^\s*(?:-\s+)?uses:/.test(l))
       .map((l) => ({ file: f, line: l.trim() })));
-  const PIN = /^(?:-\s+)?uses: ([A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+)@([0-9a-f]{40}) # (v\d+\.\d+\.\d+)$/;
+  // A path after owner/repo (github/codeql-action/init) is allowed but not captured, so
+  // sibling sub-actions of one repository must share one commit. [FEAT-078]
+  const PIN = /^(?:-\s+)?uses: ([A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+)(?:\/[A-Za-z0-9_./-]+)?@([0-9a-f]{40}) # (v\d+\.\d+\.\d+)$/;
 
   it('pins every action to a full commit SHA with its release as a comment', () => {
     expect(lines.length).toBeGreaterThan(0);
     expect(lines.filter((l) => !PIN.test(l.line)).map((l) => `${l.file}: ${l.line}`)).toEqual([]);
+  });
+
+  it('accepts an owner/repo/path action and groups it by owner/repo [FEAT-078]', () => {
+    const sha = '915412ff23e8b7659517e607487dbeae018f2934';
+    expect(`- uses: github/codeql-action/init@${sha} # v4.39.5`.match(PIN)?.[1]).toBe('github/codeql-action');
+    expect(PIN.test('- uses: github/codeql-action/init@v4 # v4.39.5')).toBe(false);
+    expect(PIN.test(`- uses: github/codeql-action/init@${sha}`)).toBe(false);
   });
 
   it('resolves each action to one SHA across all workflows', () => {
