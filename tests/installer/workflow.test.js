@@ -201,3 +201,45 @@ describe('[BUG-070] action pins across .github/workflows', () => {
     expect(Object.entries(pairs).filter(([, s]) => s.size > 1).map(([a, s]) => `${a}: ${[...s].join(', ')}`)).toEqual([]);
   });
 });
+
+// The security workflows are read the same way as publish.yml: text, comment lines
+// stripped, no YAML dependency. A missing file reads as '' so each case fails on its own
+// assertion instead of failing the whole file at collection. [FEAT-078]
+function readWorkflow(name) {
+  try {
+    const text = readFileSync(join(root, '.github', 'workflows', name), 'utf8').replace(/\r\n/g, '\n');
+    return text.split('\n').filter((l) => !/^\s*#/.test(l)).join('\n');
+  } catch { return ''; }
+}
+const headerOf = (text) => text.slice(0, Math.max(0, text.search(/^jobs:\s*$/m)));
+const CODEQL_SHA = '915412ff23e8b7659517e607487dbeae018f2934';
+
+describe('codeql workflow [FEAT-078]', () => {
+  const cq = readWorkflow('codeql.yml');
+  const head = headerOf(cq);
+
+  it('runs on push and pull_request to main and on a weekly schedule', () => {
+    expect(head).toMatch(/push:\s*\n\s*branches:\s*\[\s*main\s*\]/);
+    expect(head).toMatch(/pull_request:\s*\n\s*branches:\s*\[\s*main\s*\]/);
+    expect(head).toMatch(/schedule:\s*\n\s*- cron:\s*"\d+ \d+ \* \* [0-6]"/);
+  });
+  it('denies every permission at the workflow level', () => {
+    expect(head).toMatch(/^permissions:\s*\{\}\s*$/m);
+  });
+  it('gives the job exactly actions:read, contents:read and security-events:write', () => {
+    expect(permissions(cq)).toEqual({ actions: 'read', contents: 'read', 'security-events': 'write' });
+  });
+  it('analyses javascript-typescript with no build and the security-extended suite', () => {
+    expect(cq).toMatch(/languages:\s*javascript-typescript\s*$/m);
+    expect(cq).toMatch(/build-mode:\s*none\s*$/m);
+    expect(cq).toMatch(/queries:\s*security-extended\s*$/m);
+    expect(cq).toMatch(/category:\s*\/language:javascript-typescript\s*$/m);
+  });
+  it('does not persist the checkout credential', () => {
+    expect(cq).toMatch(/persist-credentials:\s*false/);
+  });
+  it('pins init and analyze to one codeql-action commit', () => {
+    expect(cq).toContain(`uses: github/codeql-action/init@${CODEQL_SHA} # v4.39.5`);
+    expect(cq).toContain(`uses: github/codeql-action/analyze@${CODEQL_SHA} # v4.39.5`);
+  });
+});

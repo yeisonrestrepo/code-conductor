@@ -55,7 +55,7 @@
 - [X] [T-001-B] Run `npx vitest run tests/installer/workflow.test.js -t "BUG-070"`. Expected: the new test FAILS (the path form does not match), and the two existing `[BUG-070]` tests PASS.
 - [X] [T-001-C] Change `PIN` to `/^(?:-\s+)?uses: ([A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+)(?:\/[A-Za-z0-9_.\/-]+)?@([0-9a-f]{40}) # (v\d+\.\d+\.\d+)$/`.
 - [X] [T-001-D] Run the same command. Expected: all three `[BUG-070]` tests PASS.
-- [ ] [T-001-E] Run `git add -u tests/installer/workflow.test.js docs/superpowers/plans/2026-12-03-feat078-ci-security-scanning.md`, then commit `test: accept owner/repo/path action pins grouped by repository [FEAT-078]`.
+- [X] [T-001-E] Run `git add -u tests/installer/workflow.test.js docs/superpowers/plans/2026-12-03-feat078-ci-security-scanning.md`, then commit `test: accept owner/repo/path action pins grouped by repository [FEAT-078]`.
 
 ### Task 2: CodeQL workflow
 
@@ -63,16 +63,16 @@
 - Create: `.github/workflows/codeql.yml`
 - Test: `tests/installer/workflow.test.js` (new `describe('codeql workflow [FEAT-078]')`)
 
-- [ ] [T-002-A] Write the tests. They read `codeql.yml` with comment lines stripped (`wf` style) and check AC1 and AC2:
+- [X] [T-002-A] Write the tests. They read `codeql.yml` with comment lines stripped (`wf` style) and check AC1 and AC2:
   - `push` and `pull_request` both have `branches: [main]`, and there is a `schedule` with one weekly cron (`* * N` day-of-week field).
   - The top-level `permissions: {}` is present.
   - The job permissions are exactly `actions: read`, `contents: read` and `security-events: write`.
   - `languages: javascript-typescript`, `build-mode: none`, `queries: security-extended` and `category: /language:javascript-typescript` are present.
   - `persist-credentials: false` is present.
   - Both the `init` and the `analyze` `uses:` pin `915412ff23e8b7659517e607487dbeae018f2934`.
-- [ ] [T-002-B] Run `npx vitest run tests/installer/workflow.test.js -t "codeql workflow"`. Expected: every case FAILS with ENOENT.
-- [ ] [T-002-C] Create `.github/workflows/codeql.yml` per spec §Main path "CodeQL". Use one job, `analyze`, on `ubuntu-latest` with `timeout-minutes: 30`. Its steps are checkout, then init, then analyze.
-- [ ] [T-002-D] Run `npx vitest run tests/installer/workflow.test.js`. Expected: the whole file PASSES, including `[BUG-070]` over the new file.
+- [X] [T-002-B] Run `npx vitest run tests/installer/workflow.test.js -t "codeql workflow"`. Expected: every case FAILS with ENOENT.
+- [X] [T-002-C] Create `.github/workflows/codeql.yml` per spec §Main path "CodeQL". Use one job, `analyze`, on `ubuntu-latest` with `timeout-minutes: 30`. Its steps are checkout, then init, then analyze.
+- [X] [T-002-D] Run `npx vitest run tests/installer/workflow.test.js`. Expected: the whole file PASSES, including `[BUG-070]` over the new file.
 - [ ] [T-002-E] Run `git add .github/workflows/codeql.yml`, then `git add -u tests/installer/workflow.test.js docs/superpowers/plans/2026-12-03-feat078-ci-security-scanning.md`. Commit `ci: add CodeQL javascript-typescript scanning on push, PR and weekly [FEAT-078]`.
 
 ### Task 3: creep nightly workflow
