@@ -175,20 +175,11 @@ describe('[BUG-070] action pins across .github/workflows', () => {
     readFileSync(join(dir, f), 'utf8').replace(/\r\n/g, '\n').split('\n')
       .filter((l) => /^\s*(?:-\s+)?uses:/.test(l))
       .map((l) => ({ file: f, line: l.trim() })));
-  // A path after owner/repo (github/codeql-action/init) is allowed but not captured, so
-  // sibling sub-actions of one repository must share one commit. [FEAT-078]
-  const PIN = /^(?:-\s+)?uses: ([A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+)(?:\/[A-Za-z0-9_./-]+)?@([0-9a-f]{40}) # (v\d+\.\d+\.\d+)$/;
+  const PIN = /^(?:-\s+)?uses: ([A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+)@([0-9a-f]{40}) # (v\d+\.\d+\.\d+)$/;
 
   it('pins every action to a full commit SHA with its release as a comment', () => {
     expect(lines.length).toBeGreaterThan(0);
     expect(lines.filter((l) => !PIN.test(l.line)).map((l) => `${l.file}: ${l.line}`)).toEqual([]);
-  });
-
-  it('accepts an owner/repo/path action and groups it by owner/repo [FEAT-078]', () => {
-    const sha = '915412ff23e8b7659517e607487dbeae018f2934';
-    expect(`- uses: github/codeql-action/init@${sha} # v4.39.5`.match(PIN)?.[1]).toBe('github/codeql-action');
-    expect(PIN.test('- uses: github/codeql-action/init@v4 # v4.39.5')).toBe(false);
-    expect(PIN.test(`- uses: github/codeql-action/init@${sha}`)).toBe(false);
   });
 
   it('resolves each action to one SHA across all workflows', () => {
@@ -202,7 +193,7 @@ describe('[BUG-070] action pins across .github/workflows', () => {
   });
 });
 
-// The security workflows are read the same way as publish.yml: text, comment lines
+// The creep nightly is read the same way as publish.yml: text, comment lines
 // stripped, no YAML dependency. A missing file reads as '' so each case fails on its own
 // assertion instead of failing the whole file at collection. [FEAT-078]
 function readWorkflow(name) {
@@ -212,38 +203,6 @@ function readWorkflow(name) {
   } catch { return ''; }
 }
 const headerOf = (text) => text.slice(0, Math.max(0, text.search(/^jobs:\s*$/m)));
-const CODEQL_SHA = '915412ff23e8b7659517e607487dbeae018f2934';
-
-describe('codeql workflow [FEAT-078]', () => {
-  const cq = readWorkflow('codeql.yml');
-  const head = headerOf(cq);
-
-  it('runs on push and pull_request to main and on a weekly schedule', () => {
-    expect(head).toMatch(/push:\s*\n\s*branches:\s*\[\s*main\s*\]/);
-    expect(head).toMatch(/pull_request:\s*\n\s*branches:\s*\[\s*main\s*\]/);
-    expect(head).toMatch(/schedule:\s*\n\s*- cron:\s*"\d+ \d+ \* \* [0-6]"/);
-  });
-  it('denies every permission at the workflow level', () => {
-    expect(head).toMatch(/^permissions:\s*\{\}\s*$/m);
-  });
-  it('gives the job exactly actions:read, contents:read and security-events:write', () => {
-    expect(permissions(cq)).toEqual({ actions: 'read', contents: 'read', 'security-events': 'write' });
-  });
-  it('analyses javascript-typescript with no build and the security-extended suite', () => {
-    expect(cq).toMatch(/languages:\s*javascript-typescript\s*$/m);
-    expect(cq).toMatch(/build-mode:\s*none\s*$/m);
-    expect(cq).toMatch(/queries:\s*security-extended\s*$/m);
-    expect(cq).toMatch(/category:\s*\/language:javascript-typescript\s*$/m);
-  });
-  it('does not persist the checkout credential', () => {
-    expect(cq).toMatch(/persist-credentials:\s*false/);
-  });
-  it('pins init and analyze to one codeql-action commit', () => {
-    expect(cq).toContain(`uses: github/codeql-action/init@${CODEQL_SHA} # v4.39.5`);
-    expect(cq).toContain(`uses: github/codeql-action/analyze@${CODEQL_SHA} # v4.39.5`);
-  });
-});
-
 const MODEL_DIGEST = 'dae161e27b0e90dd1856c8bb3209201fd6736d8eb66298e75ed87571486f4364';
 const OLLAMA_IMAGE = 'ollama/ollama@sha256:ccc42bcd3d5fcf7ab0d532b300382154e1a4da56fc666bdb313b78ebdd912754';
 const CREEP_SHA256 = '45c7e051dee075c88d619f4f1dcc2b05abf7517dec3f7c4ea9afc107fad21242';

@@ -10,6 +10,8 @@
 
 **Spec:** `docs/superpowers/specs/2026-12-03-feat078-ci-security-scanning-design.md`
 
+> **Amended 2026-12-03:** Tasks 1 and 2 were reverted after the first PR run (CodeQL Default setup is on, and it rejects an advanced workflow; see the spec's amendment). `codeql.yml` is deleted, and the `[BUG-070]` pin test is back to its `main` form. Task 3, the creep nightly, is what ships.
+
 ## Global Constraints
 
 - Every `uses:` is pinned as `owner/repo[/path]@<40-hex> # vX.Y.Z` (`[BUG-070]`), with one SHA per `owner/repo` across all workflows.

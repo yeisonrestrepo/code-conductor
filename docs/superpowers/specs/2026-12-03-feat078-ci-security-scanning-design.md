@@ -2,6 +2,8 @@
 
 Intake of issue #427. Backlog: `[FEAT-078]`. Pillar 5.
 
+> **Amended 2026-12-03 (PR #430): CodeQL is served by the repository's Default setup, not by `codeql.yml`.** The first PR run proved the repository already has CodeQL Default setup enabled (`Analyze (actions)`, `Analyze (javascript-typescript)`), and Code Scanning rejected the advanced workflow's upload: "CodeQL analyses from advanced configurations cannot be processed when the default setup is enabled". The contributor chose to drop `codeql.yml` and ship only the creep nightly. AC1, AC2 and AC10 are withdrawn (Default setup already runs on push and PR to `main` and reports to Code Scanning); the `[BUG-070]` pin test is left unchanged, since no workflow now uses an `owner/repo/path` action.
+
 ## Problem
 
 None of the four workflows (`test.yml`, `publish.yml`, `records-guard.yml`, `wiki-sync.yml`) runs a security scan. The repository's tracked `.js` and `.mjs` files, most of them hooks and scripts that handle tool input, are never checked for injection or path traversal. A maintainer reviewing a PR has no static signal for those classes, and no scheduled scan of `main` exists.
@@ -75,8 +77,8 @@ The pinned values were measured on 2026-12-03:
 
 ## Acceptance Criteria
 
-- [ ] **AC1:** `.github/workflows/codeql.yml` triggers on `push` and `pull_request` to `main` and on a weekly `schedule`. It sets `permissions: {}` at the top, and its job holds exactly `actions: read`, `contents: read` and `security-events: write`.
-- [ ] **AC2:** CodeQL is initialised with `languages: javascript-typescript` and `build-mode: none`, and analysed with `category: /language:javascript-typescript`. Both steps use `github/codeql-action/*@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5`.
+- [~] **AC1 (withdrawn, see amendment):** `.github/workflows/codeql.yml` triggers on `push` and `pull_request` to `main` and on a weekly `schedule`. It sets `permissions: {}` at the top, and its job holds exactly `actions: read`, `contents: read` and `security-events: write`.
+- [~] **AC2 (withdrawn, see amendment):** CodeQL is initialised with `languages: javascript-typescript` and `build-mode: none`, and analysed with `category: /language:javascript-typescript`. Both steps use `github/codeql-action/*@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5`.
 - [ ] **AC3:** `.github/workflows/creep-nightly.yml` triggers only on `schedule` and `workflow_dispatch`, and its job runs only for `refs/heads/main`.
 - [ ] **AC4:** the creep job sets `continue-on-error: true`. Its scan step cannot fail the job on a creep exit code: it records the code and exits 0.
 - [ ] **AC5:** the creep job declares the Ollama service by image digest. It refuses a model whose `/api/tags` digest differs from `dae161e27b0e90dd1856c8bb3209201fd6736d8eb66298e75ed87571486f4364`, and the created model name ends with that digest's first 12 characters.
@@ -84,7 +86,7 @@ The pinned values were measured on 2026-12-03:
 - [ ] **AC7:** creep is installed from `creep_0.7.0_linux_amd64.tar.gz`, checked against SHA-256 `45c7e051dee075c88d619f4f1dcc2b05abf7517dec3f7c4ea9afc107fad21242` and by `gh attestation verify --signer-workflow Ludocius/creep/.github/workflows/release.yml` before it runs.
 - [ ] **AC8:** the policy is written under `$RUNNER_TEMP`, never inside the checkout. Its only endpoint, egress entry and consent are `127.0.0.1:11434`.
 - [ ] **AC9:** the scan passes `--mode nightly` and `--allow-unfit-model`. `.creep/` is uploaded with `actions/upload-artifact` under `if: always()`, and the workflow neither uses `upload-sarif` nor holds `security-events: write`.
-- [ ] **AC10:** the `[BUG-070]` pin test accepts `owner/repo/path@<40-hex> # vX.Y.Z`, and it still requires one SHA per `owner/repo` across all workflows, so `codeql-action/init` and `codeql-action/analyze` must share one commit. The existing seven pins still pass unchanged.
+- [~] **AC10 (withdrawn, see amendment):** the `[BUG-070]` pin test accepts `owner/repo/path@<40-hex> # vX.Y.Z`, and it still requires one SHA per `owner/repo` across all workflows, so `codeql-action/init` and `codeql-action/analyze` must share one commit. The existing seven pins still pass unchanged.
 - [ ] **AC11:** new unit tests in `tests/installer/workflow.test.js` pin AC1 to AC9 by reading the two workflow files, following the publish-workflow tests' style: no YAML dependency, and comment lines stripped.
 - [ ] **AC12:** zero new npm dependencies, and `package.json` is unchanged.
 
