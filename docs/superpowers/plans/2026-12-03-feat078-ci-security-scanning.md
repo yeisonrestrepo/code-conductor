@@ -100,13 +100,13 @@
   - Upload `.creep/` with `retention-days: 14` and `if-no-files-found: warn`.
 - [X] [T-003-D] Run `bash -n` over each `run:` block extracted to a temp file. Expected: no syntax error.
 - [X] [T-003-E] Run `npx vitest run tests/installer/workflow.test.js`. Expected: the whole file PASSES.
-- [ ] [T-003-F] Run `git add .github/workflows/creep-nightly.yml`, then `git add -u tests/installer/workflow.test.js docs/superpowers/plans/2026-12-03-feat078-ci-security-scanning.md`. Commit `ci: add a non-blocking creep nightly on a digest-pinned local Ollama model [FEAT-078]`.
+- [X] [T-003-F] Run `git add .github/workflows/creep-nightly.yml`, then `git add -u tests/installer/workflow.test.js docs/superpowers/plans/2026-12-03-feat078-ci-security-scanning.md`. Commit `ci: add a non-blocking creep nightly on a digest-pinned local Ollama model [FEAT-078]`.
 
 ## Test List
 
-- [ ] [T-101] `tests/installer/workflow.test.js` (Task 1): the path-form pin accepted and grouped by `owner/repo`; `@v4` and a missing comment rejected.
-- [ ] [T-102] `tests/installer/workflow.test.js` (Task 2): CodeQL triggers, permissions, language, build mode, queries, category and pins.
-- [ ] [T-103] `tests/installer/workflow.test.js` (Task 3): creep triggers, main-only, non-blocking, digest pins, no secret, verified install, policy locality, flags, artifact-only.
+- [X] [T-101] `tests/installer/workflow.test.js` (Task 1): the path-form pin accepted and grouped by `owner/repo`; `@v4` and a missing comment rejected.
+- [X] [T-102] `tests/installer/workflow.test.js` (Task 2): CodeQL triggers, permissions, language, build mode, queries, category and pins.
+- [X] [T-103] `tests/installer/workflow.test.js` (Task 3): creep triggers, main-only, non-blocking, digest pins, no secret, verified install, policy locality, flags, artifact-only.
 
 ## Commit Order
 
