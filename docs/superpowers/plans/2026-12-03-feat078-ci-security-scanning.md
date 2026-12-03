@@ -73,7 +73,7 @@
 - [X] [T-002-B] Run `npx vitest run tests/installer/workflow.test.js -t "codeql workflow"`. Expected: every case FAILS with ENOENT.
 - [X] [T-002-C] Create `.github/workflows/codeql.yml` per spec §Main path "CodeQL". Use one job, `analyze`, on `ubuntu-latest` with `timeout-minutes: 30`. Its steps are checkout, then init, then analyze.
 - [X] [T-002-D] Run `npx vitest run tests/installer/workflow.test.js`. Expected: the whole file PASSES, including `[BUG-070]` over the new file.
-- [ ] [T-002-E] Run `git add .github/workflows/codeql.yml`, then `git add -u tests/installer/workflow.test.js docs/superpowers/plans/2026-12-03-feat078-ci-security-scanning.md`. Commit `ci: add CodeQL javascript-typescript scanning on push, PR and weekly [FEAT-078]`.
+- [X] [T-002-E] Run `git add .github/workflows/codeql.yml`, then `git add -u tests/installer/workflow.test.js docs/superpowers/plans/2026-12-03-feat078-ci-security-scanning.md`. Commit `ci: add CodeQL javascript-typescript scanning on push, PR and weekly [FEAT-078]`.
 
 ### Task 3: creep nightly workflow
 
@@ -81,7 +81,7 @@
 - Create: `.github/workflows/creep-nightly.yml`
 - Test: `tests/installer/workflow.test.js` (new `describe('creep nightly workflow [FEAT-078]')`)
 
-- [ ] [T-003-A] Write the tests (AC3 to AC9), reading `creep-nightly.yml` with comment lines stripped:
+- [X] [T-003-A] Write the tests (AC3 to AC9), reading `creep-nightly.yml` with comment lines stripped:
   - The `on:` keys are exactly `schedule` and `workflow_dispatch`. There is no `pull_request` and no `push`.
   - The job carries `if: github.ref == 'refs/heads/main'` and `continue-on-error: true`, and the top-level `permissions: {}` is present.
   - The service image is the pinned Ollama digest. Both the model digest and `creep-qwen2.5-coder-7b-dae161e27b0e` are present, and the step compares the `/api/tags` digest and exits non-zero on a mismatch (it contains `::error::` and `exit 1`).
@@ -90,16 +90,16 @@
   - The policy is written under `$RUNNER_TEMP`, its only host is `127.0.0.1:11434`, and `CREEP_POLICY` points at `runner.temp`.
   - The scan passes `--mode nightly` and `--allow-unfit-model`, and the scan step ends in `exit 0`.
   - `actions/upload-artifact` runs under `if: always()` with the path `.creep/`. `upload-sarif` and `security-events` appear nowhere.
-- [ ] [T-003-B] Run `npx vitest run tests/installer/workflow.test.js -t "creep nightly"`. Expected: every case FAILS with ENOENT.
-- [ ] [T-003-C] Create `.github/workflows/creep-nightly.yml` per spec §Main path "creep nightly":
+- [X] [T-003-B] Run `npx vitest run tests/installer/workflow.test.js -t "creep nightly"`. Expected: every case FAILS with ENOENT.
+- [X] [T-003-C] Create `.github/workflows/creep-nightly.yml` per spec §Main path "creep nightly":
   - Cron `37 3 * * *`, `concurrency: { group: creep-nightly, cancel-in-progress: false }`, `timeout-minutes: 180`.
   - Job permissions are `contents: read` and `attestations: read`.
   - `GH_TOKEN: ${{ github.token }}` is set only on the install step.
   - The policy sets `budget.max_seconds: 7200`.
   - The scan step records `creep doctor` and `creep scan` exit codes in `$GITHUB_STEP_SUMMARY` and then runs `exit 0`.
   - Upload `.creep/` with `retention-days: 14` and `if-no-files-found: warn`.
-- [ ] [T-003-D] Run `bash -n` over each `run:` block extracted to a temp file. Expected: no syntax error.
-- [ ] [T-003-E] Run `npx vitest run tests/installer/workflow.test.js`. Expected: the whole file PASSES.
+- [X] [T-003-D] Run `bash -n` over each `run:` block extracted to a temp file. Expected: no syntax error.
+- [X] [T-003-E] Run `npx vitest run tests/installer/workflow.test.js`. Expected: the whole file PASSES.
 - [ ] [T-003-F] Run `git add .github/workflows/creep-nightly.yml`, then `git add -u tests/installer/workflow.test.js docs/superpowers/plans/2026-12-03-feat078-ci-security-scanning.md`. Commit `ci: add a non-blocking creep nightly on a digest-pinned local Ollama model [FEAT-078]`.
 
 ## Test List

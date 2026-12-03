@@ -243,3 +243,58 @@ describe('codeql workflow [FEAT-078]', () => {
     expect(cq).toContain(`uses: github/codeql-action/analyze@${CODEQL_SHA} # v4.39.5`);
   });
 });
+
+const MODEL_DIGEST = 'dae161e27b0e90dd1856c8bb3209201fd6736d8eb66298e75ed87571486f4364';
+const OLLAMA_IMAGE = 'ollama/ollama@sha256:ccc42bcd3d5fcf7ab0d532b300382154e1a4da56fc666bdb313b78ebdd912754';
+const CREEP_SHA256 = '45c7e051dee075c88d619f4f1dcc2b05abf7517dec3f7c4ea9afc107fad21242';
+
+describe('creep nightly workflow [FEAT-078]', () => {
+  const cn = readWorkflow('creep-nightly.yml');
+  const head = headerOf(cn);
+  const onBlock = head.match(/^on:\s*\n((?: {2}.*\n|\s*\n)*)/m)?.[1] ?? '';
+  const triggers = [...onBlock.matchAll(/^ {2}([a-z_]+):/gm)].map((m) => m[1]);
+
+  it('runs only on schedule and workflow_dispatch', () => {
+    expect(triggers.sort()).toEqual(['schedule', 'workflow_dispatch']);
+    expect(head).toMatch(/^permissions:\s*\{\}\s*$/m);
+  });
+  it('scans main only and never fails the run', () => {
+    expect(cn).toMatch(/^ {4}if: github\.ref == 'refs\/heads\/main'\s*$/m);
+    expect(cn).toMatch(/^ {4}continue-on-error: true\s*$/m);
+  });
+  it('runs the pinned Ollama image and refuses a model whose digest is not the pin', () => {
+    expect(cn).toContain(`image: ${OLLAMA_IMAGE}`);
+    expect(cn).toContain(MODEL_DIGEST);
+    expect(cn).toContain(`creep-qwen2.5-coder-7b-${MODEL_DIGEST.slice(0, 12)}`);
+    expect(cn).toMatch(/\/api\/tags/);
+    expect(cn).toMatch(/::error::[^\n]*digest/);
+  });
+  it('uses no secret and no model API key', () => {
+    expect(cn).not.toMatch(/secrets\./);
+    expect(cn).not.toMatch(/CREEP_API_KEY/);
+  });
+  it('installs creep only after checking its SHA-256 and build attestation', () => {
+    expect(cn).toContain('creep_0.7.0_linux_amd64.tar.gz');
+    expect(cn).toContain(CREEP_SHA256);
+    expect(cn).toMatch(/sha256sum --check/);
+    expect(cn).toMatch(/gh attestation verify[^\n]*--signer-workflow Ludocius\/creep\/\.github\/workflows\/release\.yml/);
+    expect(permissions(cn)).toEqual({ contents: 'read', attestations: 'read' });
+  });
+  it('writes the policy outside the checkout, allowing only the local Ollama endpoint', () => {
+    expect(cn).toMatch(/CREEP_POLICY: \$\{\{ runner\.temp \}\}\/creep\/policy\.yaml/);
+    expect(cn).toMatch(/"\$RUNNER_TEMP\/creep\/policy\.yaml"/);
+    const hosts = [...cn.matchAll(/https?:\/\/([^/"\s]+)/g)].map((m) => m[1]).filter((h) => h !== 'github.com');
+    expect(new Set(hosts)).toEqual(new Set(['127.0.0.1:11434']));
+  });
+  it('scans in nightly mode with the unfit model allowed and exits 0 whatever creep returns', () => {
+    expect(cn).toMatch(/creep" scan --mode nightly --allow-unfit-model/);
+    expect(cn).toMatch(/exit 0\s*\n\s*- /);
+  });
+  it('uploads .creep/ as an artifact and never as SARIF', () => {
+    const upload = step(cn.slice(cn.search(/^jobs:/m)), 'actions/upload-artifact');
+    expect(upload).toMatch(/if: always\(\)/);
+    expect(upload).toMatch(/path: \.creep\//);
+    expect(cn).not.toMatch(/upload-sarif/);
+    expect(cn).not.toMatch(/security-events/);
+  });
+});

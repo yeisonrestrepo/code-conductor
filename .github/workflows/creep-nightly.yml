@@ -1,0 +1,125 @@
+name: creep nightly
+
+# Model-based security scan of main with creep (FEAT-078, issue #427). It is
+# informational and never fails the run: the local model it uses,
+# qwen2.5-coder:7b, is one creep's calibration reports as unfit, so every
+# finding is labeled unreliable_model and the run usually ends in exit 4. The
+# reports are kept as an artifact and never go to Code Scanning. No secret:
+# the model runs in an Ollama service container on the runner, pinned by
+# image and manifest digest, and creep is a release verified by checksum and
+# build attestation. Follow-up: the Anthropic HTTP contract with a key.
+on:
+  schedule:
+    - cron: "37 3 * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: creep-nightly
+  cancel-in-progress: false
+
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    if: github.ref == 'refs/heads/main'
+    continue-on-error: true
+    timeout-minutes: 180
+    permissions:
+      contents: read
+      attestations: read
+    services:
+      ollama:
+        image: ollama/ollama@sha256:ccc42bcd3d5fcf7ab0d532b300382154e1a4da56fc666bdb313b78ebdd912754 # 0.40.17
+        ports:
+          - 127.0.0.1:11434:11434
+    env:
+      OLLAMA_URL: http://127.0.0.1:11434
+      BASE_MODEL: qwen2.5-coder:7b
+      # Manifest digest in registry.ollama.ai, the value creep's own bench pins.
+      BASE_MODEL_DIGEST: dae161e27b0e90dd1856c8bb3209201fd6736d8eb66298e75ed87571486f4364
+      SCAN_MODEL: creep-qwen2.5-coder-7b-dae161e27b0e
+      CREEP_VERSION: 0.7.0
+      CREEP_ARCHIVE: creep_0.7.0_linux_amd64.tar.gz
+      CREEP_ARCHIVE_SHA256: 45c7e051dee075c88d619f4f1dcc2b05abf7517dec3f7c4ea9afc107fad21242
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # The tag is mutable and the manifest digest is not; Ollama checks every
+      # layer against the manifest, so equal digests mean the reviewed model.
+      - name: Pinned local model
+        run: |
+          set -euo pipefail
+          for _ in $(seq 60); do
+            curl -fsS "$OLLAMA_URL/api/version" >/dev/null 2>&1 && break
+            sleep 2
+          done
+          curl -fsS "$OLLAMA_URL/api/version"
+          jq -n --arg m "$BASE_MODEL" '{model: $m, stream: false}' |
+            curl -fsS --max-time 1800 "$OLLAMA_URL/api/pull" -d @- >/dev/null
+          got="$(curl -fsS "$OLLAMA_URL/api/tags" | jq -r --arg m "$BASE_MODEL" '.models[] | select(.name == $m) | .digest')"
+          if [ "$got" != "$BASE_MODEL_DIGEST" ]; then
+            echo "::error::$BASE_MODEL has digest '$got', want '$BASE_MODEL_DIGEST'; update the pin only after reviewing the new model"
+            exit 1
+          fi
+          jq -n --arg m "$SCAN_MODEL" --arg from "$BASE_MODEL" \
+            '{model: $m, from: $from, parameters: {temperature: 0, seed: 7, num_ctx: 16384}, stream: false}' |
+            curl -fsS --max-time 300 "$OLLAMA_URL/api/create" -d @- >/dev/null
+          echo "scan model $SCAN_MODEL from $BASE_MODEL ($got)"
+
+      - name: Install creep (checksum and build attestation verified)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          dir="$RUNNER_TEMP/creep-dl"
+          mkdir -p "$dir"
+          curl -fsSL --max-time 300 -o "$dir/$CREEP_ARCHIVE" \
+            "https://github.com/Ludocius/creep/releases/download/v$CREEP_VERSION/$CREEP_ARCHIVE"
+          echo "$CREEP_ARCHIVE_SHA256  $dir/$CREEP_ARCHIVE" | sha256sum --check
+          gh attestation verify "$dir/$CREEP_ARCHIVE" --repo Ludocius/creep --signer-workflow Ludocius/creep/.github/workflows/release.yml
+          mkdir -p "$RUNNER_TEMP/creep-bin"
+          tar -xzf "$dir/$CREEP_ARCHIVE" -C "$RUNNER_TEMP/creep-bin" creep
+          "$RUNNER_TEMP/creep-bin/creep" version
+
+      # Written by the workflow, outside the checkout: the scanned repository
+      # cannot choose the endpoint, the egress list or the consent.
+      - name: Policy, outside the repository
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/creep"
+          umask 077
+          cat > "$RUNNER_TEMP/creep/policy.yaml" <<POLICY
+          defaults:
+            model: { contract: openai, endpoint: "http://127.0.0.1:11434/v1", name: "$SCAN_MODEL" }
+            egress: { allow: ["127.0.0.1:11434"] }
+            budget: { max_seconds: 7200 }
+          consent: ["http://127.0.0.1:11434"]
+          POLICY
+
+      # Exit codes are recorded, never propagated: 3 and 4 are expected with
+      # this model, and the run stays informational.
+      - name: Doctor and nightly scan
+        env:
+          CREEP_POLICY: ${{ runner.temp }}/creep/policy.yaml
+        run: |
+          creep="$RUNNER_TEMP/creep-bin/creep"
+          "$creep" doctor; doctor_rc=$?
+          "$creep" scan --mode nightly --allow-unfit-model; scan_rc=$?
+          {
+            echo "### creep nightly"
+            echo "- model: \`$SCAN_MODEL\` (unfit per creep calibration; findings are \`unreliable_model\`)"
+            echo "- \`creep doctor\` exit: $doctor_rc"
+            echo "- \`creep scan\` exit: $scan_rc (0 ok, 1 gate, 2 config, 3 model, 4 incomplete)"
+          } >> "$GITHUB_STEP_SUMMARY"
+          exit 0
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: creep-nightly
+          path: .creep/
+          retention-days: 14
+          if-no-files-found: warn
