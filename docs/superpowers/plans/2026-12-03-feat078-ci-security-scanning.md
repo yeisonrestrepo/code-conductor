@@ -50,14 +50,14 @@
 **Interfaces:**
 - Produces: `PIN` captures `owner/repo` as group 1 even when a `/path` follows. That group is the key "one SHA per action" groups by, so `github/codeql-action/init` and `/analyze` share a key.
 
-- [X] [T-001-A] Add the test `accepts an owner/repo/path action and groups it by owner/repo [FEAT-078]`. It checks three things:
+- [~] [T-001-A] (withdrawn, reverted in 6d9529b) Add the test `accepts an owner/repo/path action and groups it by owner/repo [FEAT-078]`. It checks three things:
   - `PIN` matches `- uses: github/codeql-action/init@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5`, and group 1 is `github/codeql-action`.
   - `PIN` does not match the same line pinned by `@v4`.
   - `PIN` does not match a line with no `# vX.Y.Z` comment.
-- [X] [T-001-B] Run `npx vitest run tests/installer/workflow.test.js -t "BUG-070"`. Expected: the new test FAILS (the path form does not match), and the two existing `[BUG-070]` tests PASS.
-- [X] [T-001-C] Change `PIN` to `/^(?:-\s+)?uses: ([A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+)(?:\/[A-Za-z0-9_.\/-]+)?@([0-9a-f]{40}) # (v\d+\.\d+\.\d+)$/`.
-- [X] [T-001-D] Run the same command. Expected: all three `[BUG-070]` tests PASS.
-- [X] [T-001-E] Run `git add -u tests/installer/workflow.test.js docs/superpowers/plans/2026-12-03-feat078-ci-security-scanning.md`, then commit `test: accept owner/repo/path action pins grouped by repository [FEAT-078]`.
+- [~] [T-001-B] (withdrawn, reverted in 6d9529b) Run `npx vitest run tests/installer/workflow.test.js -t "BUG-070"`. Expected: the new test FAILS (the path form does not match), and the two existing `[BUG-070]` tests PASS.
+- [~] [T-001-C] (withdrawn, reverted in 6d9529b) Change `PIN` to `/^(?:-\s+)?uses: ([A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+)(?:\/[A-Za-z0-9_.\/-]+)?@([0-9a-f]{40}) # (v\d+\.\d+\.\d+)$/`.
+- [~] [T-001-D] (withdrawn, reverted in 6d9529b) Run the same command. Expected: all three `[BUG-070]` tests PASS.
+- [~] [T-001-E] (withdrawn, reverted in 6d9529b) Run `git add -u tests/installer/workflow.test.js docs/superpowers/plans/2026-12-03-feat078-ci-security-scanning.md`, then commit `test: accept owner/repo/path action pins grouped by repository [FEAT-078]`.
 
 ### Task 2: CodeQL workflow
 
@@ -65,17 +65,17 @@
 - Create: `.github/workflows/codeql.yml`
 - Test: `tests/installer/workflow.test.js` (new `describe('codeql workflow [FEAT-078]')`)
 
-- [X] [T-002-A] Write the tests. They read `codeql.yml` with comment lines stripped (`wf` style) and check AC1 and AC2:
+- [~] [T-002-A] (withdrawn, reverted in 6d9529b) Write the tests. They read `codeql.yml` with comment lines stripped (`wf` style) and check AC1 and AC2:
   - `push` and `pull_request` both have `branches: [main]`, and there is a `schedule` with one weekly cron (`* * N` day-of-week field).
   - The top-level `permissions: {}` is present.
   - The job permissions are exactly `actions: read`, `contents: read` and `security-events: write`.
   - `languages: javascript-typescript`, `build-mode: none`, `queries: security-extended` and `category: /language:javascript-typescript` are present.
   - `persist-credentials: false` is present.
   - Both the `init` and the `analyze` `uses:` pin `915412ff23e8b7659517e607487dbeae018f2934`.
-- [X] [T-002-B] Run `npx vitest run tests/installer/workflow.test.js -t "codeql workflow"`. Expected: every case FAILS with ENOENT.
-- [X] [T-002-C] Create `.github/workflows/codeql.yml` per spec §Main path "CodeQL". Use one job, `analyze`, on `ubuntu-latest` with `timeout-minutes: 30`. Its steps are checkout, then init, then analyze.
-- [X] [T-002-D] Run `npx vitest run tests/installer/workflow.test.js`. Expected: the whole file PASSES, including `[BUG-070]` over the new file.
-- [X] [T-002-E] Run `git add .github/workflows/codeql.yml`, then `git add -u tests/installer/workflow.test.js docs/superpowers/plans/2026-12-03-feat078-ci-security-scanning.md`. Commit `ci: add CodeQL javascript-typescript scanning on push, PR and weekly [FEAT-078]`.
+- [~] [T-002-B] (withdrawn, reverted in 6d9529b) Run `npx vitest run tests/installer/workflow.test.js -t "codeql workflow"`. Expected: every case FAILS with ENOENT.
+- [~] [T-002-C] (withdrawn, reverted in 6d9529b) Create `.github/workflows/codeql.yml` per spec §Main path "CodeQL". Use one job, `analyze`, on `ubuntu-latest` with `timeout-minutes: 30`. Its steps are checkout, then init, then analyze.
+- [~] [T-002-D] (withdrawn, reverted in 6d9529b) Run `npx vitest run tests/installer/workflow.test.js`. Expected: the whole file PASSES, including `[BUG-070]` over the new file.
+- [~] [T-002-E] (withdrawn, reverted in 6d9529b) Run `git add .github/workflows/codeql.yml`, then `git add -u tests/installer/workflow.test.js docs/superpowers/plans/2026-12-03-feat078-ci-security-scanning.md`. Commit `ci: add CodeQL javascript-typescript scanning on push, PR and weekly [FEAT-078]`.
 
 ### Task 3: creep nightly workflow
 
@@ -106,8 +106,8 @@
 
 ## Test List
 
-- [X] [T-101] `tests/installer/workflow.test.js` (Task 1): the path-form pin accepted and grouped by `owner/repo`; `@v4` and a missing comment rejected.
-- [X] [T-102] `tests/installer/workflow.test.js` (Task 2): CodeQL triggers, permissions, language, build mode, queries, category and pins.
+- [~] [T-101] (withdrawn, reverted in 6d9529b) `tests/installer/workflow.test.js` (Task 1): the path-form pin accepted and grouped by `owner/repo`; `@v4` and a missing comment rejected.
+- [~] [T-102] (withdrawn, reverted in 6d9529b) `tests/installer/workflow.test.js` (Task 2): CodeQL triggers, permissions, language, build mode, queries, category and pins.
 - [X] [T-103] `tests/installer/workflow.test.js` (Task 3): creep triggers, main-only, non-blocking, digest pins, no secret, verified install, policy locality, flags, artifact-only.
 
 ## Commit Order

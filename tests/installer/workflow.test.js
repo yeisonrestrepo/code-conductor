@@ -249,6 +249,11 @@ describe('creep nightly workflow [FEAT-078]', () => {
     expect(cn).toMatch(/creep" scan --mode nightly --allow-unfit-model/);
     expect(cn).toMatch(/exit 0\s*\n\s*- /);
   });
+  it('captures both creep exit codes with || so bash -e cannot end the step first', () => {
+    expect(cn).toContain('doctor_rc=0; "$creep" doctor || doctor_rc=$?');
+    expect(cn).toContain('scan_rc=0; "$creep" scan --mode nightly --allow-unfit-model || scan_rc=$?');
+    expect(cn).not.toMatch(/; (?:doctor|scan)_rc=\$\?/);
+  });
   it('uploads .creep/ as an artifact and never as SARIF', () => {
     const upload = step(cn.slice(cn.search(/^jobs:/m)), 'actions/upload-artifact');
     expect(upload).toMatch(/if: always\(\)/);

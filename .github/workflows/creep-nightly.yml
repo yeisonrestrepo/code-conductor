@@ -106,8 +106,10 @@ jobs:
           CREEP_POLICY: ${{ runner.temp }}/creep/policy.yaml
         run: |
           creep="$RUNNER_TEMP/creep-bin/creep"
-          "$creep" doctor; doctor_rc=$?
-          "$creep" scan --mode nightly --allow-unfit-model; scan_rc=$?
+          # The default shell is bash -e: a bare non-zero exit would end the step
+          # before the code is recorded, so each code is captured with ||.
+          doctor_rc=0; "$creep" doctor || doctor_rc=$?
+          scan_rc=0; "$creep" scan --mode nightly --allow-unfit-model || scan_rc=$?
           {
             echo "### creep nightly"
             echo "- model: \`$SCAN_MODEL\` (unfit per creep calibration; findings are \`unreliable_model\`)"
