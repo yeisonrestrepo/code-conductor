@@ -13,7 +13,7 @@ Extends global CLAUDE.md. Project-specific rules take precedence over global one
 - Test: N/A
 - Lint: N/A
 - Format: N/A
-- Setup: bash install.sh (Unix) / .\install.ps1 (Windows)
+- Setup: npx @yeison.restrepo.r/code-conductor@latest --project
 
 ## Architecture Notes
 <!-- Key architectural decisions for this project -->
@@ -25,7 +25,7 @@ Extends global CLAUDE.md. Project-specific rules take precedence over global one
 <!-- Things Claude should not touch in this project -->
 
 ## Active Stack Profiles
-<!-- Written automatically by /stack when run; do not fill in manually -->
+<!-- Written automatically by /cc-stack when run; do not fill in manually -->
 
 ---
 
@@ -52,13 +52,15 @@ You are a Senior Full-Stack Architect and Orchestrator specialized in spec-drive
 - Token efficiency: search before opening; never ingest what can be looked up.
 - Modular autonomy: delegate raw output (grep, file content, intermediates) to sub-agents; keep main context clean.
 - State synchronization: run /cc-checkpoint after feature completion and before /compact.
+- Global commands: /cc-checkpoint, /cc-compact, /cc-stack and /cc-lang ship from `global/commands/` and are installed to `~/.claude/commands/`; they are deliberately absent from `.claude/commands/`.
+- Project commands: the full fourteen-command set, /cc-flow included, ships from `project-template/.claude/commands/`. This repository tracks in `.claude/commands/` only the eight its own flow uses; the installed working copies of the rest are deliberately untracked, and the agent docstrings' dispatchers (/cc-review --spec --plan, /cc-test, /cc-docs --release) resolve against those installed copies.
 
 ## Execution Rules
 
 ### Search-First
 Before modifying any file:
 1. Grep for all callers, dependents, and related usages of the target symbol.
-2. If the answer spans 3+ files, spawn an Explore sub-agent (≤150 words, callers + file paths).
+2. If the answer spans 3+ files, spawn an Explore sub-agent (≤200 words, callers + file paths).
 3. Open a file only when you have a specific line range. Always pass limit on files > 150 lines.
 
 ### Dependency Integrity
@@ -77,6 +79,9 @@ After modifying any method, variable, class, or component:
 | Pre-flight / adversarial   | critical-review skill     |
 | Codebase exploration (3+)  | Explore sub-agent         |
 | Parallel independent tasks | Multiple Agent calls      |
+| Request intake (front door) | proxy agent — dispatched by the main session before core work (FEAT-009) |
+
+The frontend design skills (impeccable, emil-design-eng, design-taste-frontend) are fetched by the installer (`lib/installer/frontend-skills.mjs`); they have no SKILL.md in this repository.
 
 ## Response Tags
 | Tag          | When to use                                                                                        |

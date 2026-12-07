@@ -1,6 +1,6 @@
 ---
 name: cc-spec
-description: "(Conductor) Define the problem and generate an approved spec Use when the user asks for /cc-spec or cc-spec."
+description: "(Conductor) Define the problem and generate an approved spec. Use when the user asks for /cc-spec or cc-spec."
 ---
 
 > code-conductor: this command was written for Claude Code. Where it names a Claude Code tool (Read, Grep, Glob, Edit, Write, Bash, Skill, Agent), use your closest equivalent. `$ARGUMENTS` and an `ARGUMENTS:` line mean the text the user gave with the command.

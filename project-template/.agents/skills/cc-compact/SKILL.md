@@ -1,6 +1,6 @@
 ---
 name: cc-compact
-description: "(Conductor) Serialize phase state and prompt for context compaction Use when the user asks for /cc-compact or cc-compact."
+description: "(Conductor) Serialize phase state and prompt for context compaction. Use when the user asks for /cc-compact or cc-compact."
 ---
 
 > code-conductor: this command was written for Claude Code. Where it names a Claude Code tool (Read, Grep, Glob, Edit, Write, Bash, Skill, Agent), use your closest equivalent. `$ARGUMENTS` and an `ARGUMENTS:` line mean the text the user gave with the command.

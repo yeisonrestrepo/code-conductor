@@ -1,6 +1,6 @@
 ---
 name: cc-init
-description: "(Conductor) Initialize or re-sync the project environment Use when the user asks for /cc-init or cc-init."
+description: "(Conductor) Initialize or re-sync the project environment. Use when the user asks for /cc-init or cc-init."
 ---
 
 > code-conductor: this command was written for Claude Code. Where it names a Claude Code tool (Read, Grep, Glob, Edit, Write, Bash, Skill, Agent), use your closest equivalent. `$ARGUMENTS` and an `ARGUMENTS:` line mean the text the user gave with the command.

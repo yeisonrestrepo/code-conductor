@@ -1,6 +1,6 @@
 ---
 name: cc-metrics
-description: "(Conductor) Report token and time spend from local session logs, with recommendations Use when the user asks for /cc-metrics or cc-metrics."
+description: "(Conductor) Report token and time spend from local session logs, with recommendations. Use when the user asks for /cc-metrics or cc-metrics."
 ---
 
 > code-conductor: this command was written for Claude Code. Where it names a Claude Code tool (Read, Grep, Glob, Edit, Write, Bash, Skill, Agent), use your closest equivalent. `$ARGUMENTS` and an `ARGUMENTS:` line mean the text the user gave with the command.

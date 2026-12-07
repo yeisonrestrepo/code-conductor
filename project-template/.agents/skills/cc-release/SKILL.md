@@ -1,6 +1,6 @@
 ---
 name: cc-release
-description: "(Conductor) Cut a release from the project's release profile: configure, prepare, hand off Use when the user asks for /cc-release or cc-release."
+description: "(Conductor) Cut a release from the project's release profile: configure, prepare, hand off. Use when the user asks for /cc-release or cc-release."
 ---
 
 > code-conductor: this command was written for Claude Code. Where it names a Claude Code tool (Read, Grep, Glob, Edit, Write, Bash, Skill, Agent), use your closest equivalent. `$ARGUMENTS` and an `ARGUMENTS:` line mean the text the user gave with the command.

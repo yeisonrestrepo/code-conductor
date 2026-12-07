@@ -1,6 +1,6 @@
 ---
 name: cc-orchestrate
-description: "(Conductor) Route one backlog item through Define, Build and Verify by validated SNAP handoffs Use when the user asks for /cc-orchestrate or cc-orchestrate."
+description: "(Conductor) Route one backlog item through Define, Build and Verify by validated SNAP handoffs. Use when the user asks for /cc-orchestrate or cc-orchestrate."
 ---
 
 > code-conductor: this command was written for Claude Code. Where it names a Claude Code tool (Read, Grep, Glob, Edit, Write, Bash, Skill, Agent), use your closest equivalent. `$ARGUMENTS` and an `ARGUMENTS:` line mean the text the user gave with the command.

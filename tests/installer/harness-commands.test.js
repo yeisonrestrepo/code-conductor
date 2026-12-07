@@ -14,9 +14,13 @@ describe('renderCommand', () => {
     const { workflow } = renderCommand('cc-hi', SOURCE);
     expect(frontmatter(workflow)).toBe('---\ndescription: "(Conductor) Say hi"');
   });
-  it('writes a skill named after the command that says when to use it', () => {
+  it('writes a skill named after the command that says when to use it, with a period between the sentences (BUG-112)', () => {
     const { skill } = renderCommand('cc-hi', SOURCE);
-    expect(frontmatter(skill)).toBe('---\nname: cc-hi\ndescription: "(Conductor) Say hi Use when the user asks for /cc-hi or cc-hi."');
+    expect(frontmatter(skill)).toBe('---\nname: cc-hi\ndescription: "(Conductor) Say hi. Use when the user asks for /cc-hi or cc-hi."');
+  });
+  it('does not double a period the source description already has (BUG-112)', () => {
+    const { skill } = renderCommand('cc-hi', '---\ndescription: "(Conductor) Say hi."\n---\n\nbody\n');
+    expect(frontmatter(skill)).toBe('---\nname: cc-hi\ndescription: "(Conductor) Say hi. Use when the user asks for /cc-hi or cc-hi."');
   });
   it('adds the preamble once and keeps the source body unchanged', () => {
     const { workflow, skill } = renderCommand('cc-hi', SOURCE);
