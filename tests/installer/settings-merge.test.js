@@ -149,6 +149,22 @@ describe('mergeSettingsFile: owned entries', () => {
     expect(commands.filter(c => c.includes('pre-tool-use.mjs'))).toEqual([`node --input-type=commonjs -e "import(require('url').pathToFileURL(require('path').resolve(process.env.CLAUDE_PROJECT_DIR||'.','.claude/hooks/pre-tool-use.mjs')).href)"`]);
     expect(read(sp).hooks.PreToolUse[0]).toEqual(HOST_ENTRY);
   });
+  // A host installed before BUG-113 holds the bash and PowerShell entries side by side. The
+  // post-compact.sh and verbosity-remind.sh fingerprints must replace both entries with the
+  // launcher ones, keeping the host's own entry in its place.
+  it('[BUG-113] AC6 replaces the bash and PowerShell hook entries with the launcher ones', () => {
+    const shipped = fileURLToPath(new URL('../../project-template/.claude/settings.json', import.meta.url));
+    const earlierPostCompact = { hooks: [{"type": "command", "command": "bash -c 'h=\".claude/hooks/post-compact.sh\"; [ -f \"$h\" ] && bash \"$h\" || exit 0'"}, {"type": "command", "command": "powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -File \".claude/hooks/post-compact.ps1\""}] };
+    const earlierPrompt = { matcher: '', hooks: [{"type": "command", "command": "bash -c 'set +e; _dir=\"${PWD:-}\"; _prev=\"\"; _iters=0; while [ \"$_dir\" != \"$_prev\" ] && [ \"$_iters\" -lt 40 ]; do _h=\"$_dir/.claude/hooks/verbosity-remind.sh\"; [ -f \"$_h\" ] && [ -r \"$_h\" ] && { bash \"$_h\"; exit $?; }; _prev=\"$_dir\"; _dir=\"${_dir%/*}\"; [ -z \"$_dir\" ] && _dir=/; _iters=$((_iters+1)); done; exit 0'"}, {"type": "command", "command": "bash -c 'set +e; _dir=\"${PWD:-}\"; _prev=\"\"; _i=0; while [ \"$_dir\" != \"$_prev\" ] && [ \"$_i\" -lt 40 ]; do _h=\"$_dir/.claude/hooks/context-guard.sh\"; [ -f \"$_h\" ] && [ -r \"$_h\" ] && { CC_PROJECT_ROOT=\"$_dir\" bash \"$_h\"; exit $?; }; _prev=\"$_dir\"; _dir=\"${_dir%/*}\"; [ -z \"$_dir\" ] && _dir=/; _i=$((_i+1)); done; exit 0'"}, {"type": "command", "command": "powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -File \".claude/hooks/context-guard.ps1\""}] };
+    write(sp, { hooks: { PostCompact: [earlierPostCompact], UserPromptSubmit: [HOST_ENTRY, earlierPrompt] } });
+    mergeSettingsFile(shipped, sp, PROJECT_SETTINGS_FINGERPRINTS);
+    const after = read(sp).hooks;
+    const template = read(shipped).hooks;
+    expect(after.PostCompact).toEqual(template.PostCompact);
+    expect(after.UserPromptSubmit).toEqual([HOST_ENTRY, ...template.UserPromptSubmit]);
+    const commands = Object.values(after).flatMap(entries => entries.flatMap(e => e.hooks.map(h => h.command)));
+    expect(commands.filter(c => c.includes('powershell'))).toEqual([]);
+  });
   it('is byte-identical on a second run of an unchanged release', () => {
     write(sp, { hooks: { PreToolUse: [HOST_ENTRY] }, permissions: { allow: ['Bash(ls:*)'] } });
     mergeSettingsFile(tpl, sp, FPS);

@@ -3784,3 +3784,19 @@ Known limits: the BUG-112 line is removed; no open filed defect remains, so Know
 Not verified at landing: #422's CI timings (run 46778129998) and POC suite times are the author's. #434 reports one local failure, `tests/installer/plugins.test.js` "claude is not on PATH", identical on a clean `origin/main` worktree. #434 and #435 ran only the affected suites locally, leaving the full suite to CI. CI on the release PR is the authority.
 
 Upgrade note: reinstalling with `--project` updates the managed block of `CLAUDE.md` with the ≤200-word Explore budget and the Guard 3 pointer to the wiki Guards-Reference page; a harness install that ships the `.agents/skills/cc-*/SKILL.md` renders gets the corrected descriptions. README deep dives now live on the wiki.
+
+## Release: 1.62.3 batch landing 2026-12-07
+
+One PR merged since `v1.62.2`, one change. One existing id closed, no new id proposed:
+
+- BUG-113 (#444 by cc-lane-bot, PowerShell hook entries failing on every prompt where `powershell` is not installed). `project-template/.claude/settings.json` replaces the side-by-side bash and PowerShell entries with one `node` bootstrap per hook that imports the new `project-template/.claude/hooks/shell-hook.mjs` (resolved at `CLAUDE_PROJECT_DIR || '.'`) with the `.sh` name: `UserPromptSubmit` launches `verbosity-remind.sh` then `context-guard.sh`, `PostCompact` launches `post-compact.sh`. Candidates: bash + `.sh` off Windows; `powershell`, `pwsh` (+ `.ps1`), then bash + `.sh` on Windows. Absent script skipped, only `ENOENT` falls through, a started script's exit code is final; quiet exit 0 when launcher, script or every interpreter is missing; `CC_PROJECT_ROOT=<root>` and inherited stdio for the child. Scripts and `PROJECT_SETTINGS_FINGERPRINTS` unchanged, so the `--project` merge replaces the old entries in place. Tests: new `tests/hooks/shell-hook.test.js` (candidate walk (a)–(m) and the template-command regression describe) and the `[BUG-113] AC6` upgrade case in `tests/installer/settings-merge.test.js`. Intake of issue #442.
+
+#444 also adds its spec and plan leaves to the `.gitignore` tracked-surface block.
+
+Minted (proposed, owner-blessed at approval): none. BUG-113 was reserved by triage (#442).
+
+Known limits: the BUG-113 line is removed; no open filed defect remains, so Known limits lists none. Every other line is unchanged.
+
+Not verified at landing: #444 reports `npm test` locally at 5513 passed, 16 skipped and 2 failed, the two failures in `tests/unit/staging-convention.test.js` (AC8, `git add -u` on an untracked path exiting 0 instead of 128), attributed by the author to the installed git version and unrelated to this change. The launcher's Windows behavior is covered by unit tests with stubbed spawns and the Windows CI leg; no interactive Windows session is recorded. CI on the release PR is the authority.
+
+Upgrade note: reinstalling with `--project` copies `.claude/hooks/shell-hook.mjs` and replaces the `UserPromptSubmit` and `PostCompact` entries of `.claude/settings.json` in place, dropping their `powershell` commands; a host's own extra hook entries match no fingerprint and are untouched. On Windows with Git Bash and PowerShell, the context guard and post-compact hook now run once, through PowerShell, and the verbosity turn counter advances once per prompt instead of twice.
