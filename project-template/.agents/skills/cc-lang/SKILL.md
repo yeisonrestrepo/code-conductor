@@ -1,6 +1,6 @@
 ---
 name: cc-lang
-description: "(Conductor) Switch response language for this session Use when the user asks for /cc-lang or cc-lang."
+description: "(Conductor) Switch response language for this session. Use when the user asks for /cc-lang or cc-lang."
 ---
 
 > code-conductor: this command was written for Claude Code. Where it names a Claude Code tool (Read, Grep, Glob, Edit, Write, Bash, Skill, Agent), use your closest equivalent. `$ARGUMENTS` and an `ARGUMENTS:` line mean the text the user gave with the command.

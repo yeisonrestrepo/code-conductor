@@ -1,6 +1,6 @@
 ---
 name: cc-debug
-description: "(Conductor) Systematically diagnose and fix a bug Use when the user asks for /cc-debug or cc-debug."
+description: "(Conductor) Systematically diagnose and fix a bug. Use when the user asks for /cc-debug or cc-debug."
 ---
 
 > code-conductor: this command was written for Claude Code. Where it names a Claude Code tool (Read, Grep, Glob, Edit, Write, Bash, Skill, Agent), use your closest equivalent. `$ARGUMENTS` and an `ARGUMENTS:` line mean the text the user gave with the command.

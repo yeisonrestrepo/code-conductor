@@ -1,6 +1,6 @@
 ---
 name: cc-resume
-description: "(Conductor) Restore full session context in a fresh Claude Code session Use when the user asks for /cc-resume or cc-resume."
+description: "(Conductor) Restore full session context in a fresh Claude Code session. Use when the user asks for /cc-resume or cc-resume."
 ---
 
 > code-conductor: this command was written for Claude Code. Where it names a Claude Code tool (Read, Grep, Glob, Edit, Write, Bash, Skill, Agent), use your closest equivalent. `$ARGUMENTS` and an `ARGUMENTS:` line mean the text the user gave with the command.

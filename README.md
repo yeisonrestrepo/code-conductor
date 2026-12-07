@@ -109,7 +109,7 @@ The key idea: **nothing gets built until a human approved what will be built.** 
 Two things make this cheaper than it sounds:
 
 - **Every phase opens with a resume read.** `/cc-spec`, `/cc-plan` and `/cc-implement` restore any context stored for the current git commit, so work survives branch switches, rollbacks, and multi-day gaps (see [Local state cache and session persistence](#local-state-cache-and-session-persistence)).
-- **Memory does the remembering.** Decisions land in `.claude/memory/project.md` (committed, shared with the team) and preferences in `~/.claude/memory/personal.md` (local). The next session reads them instead of asking you.
+- **Memory does the remembering.** Decisions land in `.claude/memory/project.md` (committed, shared with the team) and preferences in `personal.md` (local only: `~/.claude/memory/` holds the cross-project copy, `.claude/memory/` the project's, which wins on any clash). The next session reads them instead of asking you.
 
 ### The proxy front door
 
@@ -257,7 +257,7 @@ All commands are tagged `(Conductor)` in the Claude Code command palette, so the
 
 | Command | What it does |
 |---|---|
-| `/cc-checkpoint` | Read the current session, extract decisions, conventions, and debt, and write them to `project.md` and `personal.md` with a timestamp. Run before `/compact`, after completing a feature, and after key architectural decisions. |
+| `/cc-checkpoint` | Read the current session, extract decisions, conventions, and debt, and write them to `.claude/memory/project.md` and `.claude/memory/personal.md` with a timestamp. Run before `/compact`, after completing a feature, and after key architectural decisions. |
 | `/cc-stack` | Run the dynamic detector and write the detected commands and a generated ruleset into your project `CLAUDE.md` (the `- Stack:` line and the `## Active Stack Profiles` block). On later sessions it asks whether anything changed before re-detecting. |
 | `/cc-lang [code]` | Switch response language for this session (`en` `es` `pt` `fr` `de` `it` `zh` `ja` `ko`). Code identifiers, file names, and commit messages stay English. |
 | `/cc-compact` | Phase-boundary command. Serializes the current phase's essential state (decisions, pending steps, files touched, constraints) into a single-line SNAP JSON snapshot at `.claude/memory/session-snapshot.json` and, on Node `>= 22.5`, a git-hash-keyed row in the local `.conductor/cache.db`, then prompts you to run `/compact`. Run it at the end of every phase. |
@@ -299,7 +299,7 @@ Skills extend agent behavior for cross-cutting concerns that apply regardless of
   | `INFO` | Bullet list of what changed and why, at most 5 bullets. `[CHANGES]` + `[REASON]`. |
   | `VERBOSE` | Full explanation, prose allowed. All response tags. |
 
-- **memory-first (always active).** Before reading any file, Claude walks a lookup chain and stops at the first step that answers: (1) memory, both `.claude/memory/project.md` and `~/.claude/memory/personal.md`; (2) Grep/Glob; (3) a targeted read, last resort, always with `offset` + `limit`, at most 150 lines.
+- **memory-first (always active).** Before reading any file, Claude walks a lookup chain and stops at the first step that answers: (1) memory: `.claude/memory/project.md` and both `personal.md` copies (`~/.claude/memory/` and `.claude/memory/`); (2) Grep/Glob; (3) a targeted read, last resort, always with `offset` + `limit`, at most 150 lines.
 - **agent-delegation (always active).** Keeps the main context clean. Sub-agents handle exploration and parallel work and return a summary of at most 200 words; raw file contents and intermediate data never enter the main context.
 - **Frontend design skills (offered on frontend projects).** `code-conductor --project` offers three third-party skills when the project classifies as `frontend` or `fullstack`: Impeccable (`impeccable@4.11.1`, the lead design skill, with its design hook), `emil-design-eng` (`emilkowalski/skill`) and `design-taste-frontend` (`Leonxlnx/taste-skill`), the last two through `skills@1.9.0` and pinned to a commit in `skills-lock.json`. They are third-party code and run with the agent's permissions. Impeccable's hook runs on the agent's edits even when you deny the model's own commands and can download Impeccable's engine binary (checksum-verified) on first use; the Impeccable skill fetches visual directions from `impeccable.style` when a new design starts, and its skill content is signed by the vendor and not pinned to a commit, so the installer records the sha256 of each installed file in `.claude/frontend-skills.json`. The installer turns the CLIs' telemetry off (`DISABLE_TELEMETRY`, `DO_NOT_TRACK`). A `ui-ux-pro-max` copy left by the retired shell installers is removed only when it matches the `uipro-cli` 2.2.3 output byte for byte; any other copy stays and is named in the report.
 
@@ -357,15 +357,19 @@ After each decision is written, the pre-tool-use hook appends one JSON line to `
 
 ```
 ~/.claude/memory/
-  personal.md      local only, never committed: your preferences and shortcuts
+  personal.md      local only, never committed: your cross-project preferences
+                   and shortcuts, read at session start alongside project memory
   verbosity.md     agent-managed, set by the installer: active MIN/INFO/VERBOSE level
 
 <project>/.claude/memory/
   project.md       in git, shared with the team: decisions, conventions,
                    debt, workarounds
+  personal.md      local only, never committed: this project's copy, written by
+                   /cc-checkpoint and read by /cc-resume; wins on any clash with
+                   the global copy, because the most specific layer wins
 ```
 
-`/cc-checkpoint` writes to both. Run it before `/compact`, after completing a feature, and after any key architectural decision. The payoff compounds: every decision captured once is a conversation (and a few thousand tokens) the team never has again.
+`/cc-checkpoint` writes `project.md` and the project's `personal.md`. Run it before `/compact`, after completing a feature, and after any key architectural decision. The payoff compounds: every decision captured once is a conversation (and a few thousand tokens) the team never has again.
 
 ### Local state cache and session persistence
 
@@ -435,7 +439,7 @@ This is part of `[FEAT-048]` (issue #97), and it covers enforcement, the command
 | `glob`, `grep`, `list`, `webfetch`, `websearch`, `codesearch` and other read-only tools | Allowed, as on Claude Code |
 | `cc-*` commands | Installed in `.opencode/command/` and run as `/cc-spec`, `/cc-plan` and so on. They are rendered from the Claude Code commands by `lib/installer/harness-commands.mjs`, with one change: OpenCode runs every `` !`…` `` in a command in your shell, and attaches every `@path`, without a tool call the guard could see, so the render puts a space after each such `!` and `@`, and between `$ARGUMENTS` and an adjacent backtick, since OpenCode substitutes your arguments before its shell pass. A test fails if a rendered command still has a trigger, with or without sample arguments substituted. A complete `` !`…` `` you type in your own arguments still runs |
 | Band agents | Installed in `.opencode/agent/` as subagents named `conductor-<role>`, such as `conductor-audit`, with the `proxy` agent as `conductor-proxy` (read, grep and glob only). The prefix keeps them from overriding OpenCode's built-in `plan` agent or your own. Each one denies every tool its Claude Code tool list does not name. It asks before each shell command or file edit, as Claude Code's permission prompt does, since `allow` in OpenCode would skip that prompt. `/cc-review --spec --plan` and the `--delegate` forms can dispatch them. `/cc-orchestrate` cannot start a run, because it needs `CLAUDE_CODE_SESSION_ID`. A subagent's calls go to the guard under the root session's id, as on Claude Code. Only a `conductor-<role>` agent is a band role to the guard: a subagent of your own, even one named `code`, `docs` or `qa`, reaches it as `opencode:<name>` |
-| Verbosity and context hooks | Installed as a second plugin, `.opencode/plugin/conductor-context.js`. On each of your prompts it runs the project's unchanged `verbosity-remind.sh` and `context-guard.sh`, on Windows with Git for Windows' bash, and adds their output to the message as a part only the model sees. A subagent's prompt gets nothing, as on Claude Code. It fails open: a missing hook or bash adds nothing. OpenCode's compaction does not reset the turn counter; a new session does. OpenCode reads `CLAUDE.md` when there is no `AGENTS.md`, and loads `.claude/skills` |
+| Verbosity and context hooks | Installed as a second plugin, `.opencode/plugin/conductor-context.js`. On each of your prompts it runs the project's unchanged `verbosity-remind.sh` and `context-guard.sh`, on Windows with Git for Windows' bash, and adds their output to the message as a part only the model sees. A subagent's prompt gets nothing, as on Claude Code. It fails open: a missing hook or bash adds nothing. OpenCode's compaction does not reset the turn counter; a new session does. OpenCode reads `CLAUDE.md` when there is no `AGENTS.md`, and loads `.claude/skills` when a project ships one — this template ships none; the installer puts the conductor skills at `~/.claude/skills/` |
 
 The plugin needs `node` on `PATH`. If the guard cannot run, the call is blocked and the reason names the guard's path. Checked against OpenCode 1.18.33 during the proof of concept, and against 1.19.6 for the commands, the band agents and the context plugin. Two copies follow OpenCode 1.19.6 and are re-checked whenever the supported version moves: the `@path` regex in `conductor-guard.js` and the render test, and the part id shape in `conductor-context.js`.
 
@@ -468,7 +472,7 @@ The adapter needs `node` on `PATH`. If the guard cannot run, crashes or prints s
 | Guards 5, 6 and 7, guard warnings | Not available |
 | Context injection (verbosity line, context-guard turn warning) | Injected on every prompt after hook trust. A second entry, `UserPromptSubmit`, runs `.codex/hooks/conductor-context.mjs`, which runs the project's unchanged `.claude/hooks/verbosity-remind.sh` and `context-guard.sh` with bash (Git for Windows' bash on Windows) and hands their output to Codex as JSON, because Codex drops a plain reply that starts with `[`, the way the verbosity line does. It never blocks a prompt: with no bash, or a hook that fails, nothing is added |
 | `cc-*` commands | Installed as skills in `.agents/skills/cc-*/`; ask Codex to use `cc-spec`, `cc-plan` and so on (Codex has no project-level slash commands). Rendered from the Claude Code commands, as for Antigravity |
-| Band agents | Not installed for Codex |
+| Band agents | Not installed for Codex (out of scope per `[FEAT-048]`'s design), so a band dispatch inside a skill (`subagent_type: "analyst"` and the like) does not resolve there. No `AGENTS.md` ships either, so Codex does not load the `CLAUDE.md` rules block |
 
 Checked live against Codex CLI 0.171.0: after trust, `cat *.log` was refused with `Command blocked by PreToolUse hook: BASH SCAN BLOCKED`. Checked live against 0.172.0: the verbosity line reached the session as `hooks.additional_context`. Editing `.codex/hooks.json` later, including by re-running the installer when it adds an entry, makes Codex ask for trust again.
 
@@ -599,8 +603,9 @@ code-conductor/
 +-- README.md
 +-- VERSION
 +-- bin/code-conductor.mjs         npm CLI entry (npx @yeison.restrepo.r/code-conductor)
-+-- lib/installer/                 CLI modules (env, config, deploy, settings, merges, host-owned, heal, plugins,
-|                                  frontend-skills, stale-uipro, file-digests, harness-commands)
++-- lib/installer/                 CLI modules (env, config, deploy, settings, settings-merge, merge-md, file-merge,
+|                                  host-owned, heal, plugins, frontend-skills, stale-uipro, file-digests,
+|                                  harness-commands)
 +-- global/
 |   +-- CLAUDE.md                  Global agent behavior (all projects)
 |   +-- settings.json
