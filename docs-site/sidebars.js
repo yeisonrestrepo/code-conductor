@@ -20,7 +20,7 @@ module.exports = {
     {
       type: 'category',
       label: 'Using Conductor',
-      items: ['Commands-Reference', 'Orchestrator-Guide', 'Skills', 'Harness-Support'],
+      items: ['Commands-Reference', 'Orchestration-Eval', 'Orchestrator-Guide', 'Skills', 'Harness-Support'],
     },
     {
       type: 'category',
