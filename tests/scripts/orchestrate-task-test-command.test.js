@@ -11,7 +11,8 @@ import {
   PLAN, REPO_ROOT, agents, auditReport, awaiting, driveTo, orch, putDoc, root, runFile, runFileText, say, sha, step, task,
 } from '../helpers/orchestrate-fixture.js';
 
-const CMD = 'npx vitest run tests/a.test.js';
+// A scoped command may only narrow the run's own command (PR #451 review), 'npm test' in this fixture.
+const CMD = 'npm test -- tests/a.test.js';
 const scopedTask = (n, files, command) => `### Task ${n}: thing ${n}\n\n**Files:**\n${files.map((f) => `- ${f.startsWith('tests/') ? 'Test' : 'Modify'}: \`${f}\``).join('\n')}\n\n**Test command:** \`${command}\`\n\n- [ ] **Step 1: do it**\n`;
 const SCOPED_PLAN = `# Demo Plan\n\n${scopedTask(1, ['src/a.js'], CMD)}\n${task(2, ['src/b.js'])}\n## Test List\n`;
 const TESTED_SCOPED_PLAN = `# Demo Plan\n\n${scopedTask(1, ['src/a.js', 'tests/a.test.js'], CMD)}\n${task(2, ['src/b.js'])}\n## Test List\n`;
@@ -46,14 +47,18 @@ describe('approve plan records the scoped commands [FEAT-082]', () => {
     expect(runFile().tasks.test_commands).toBeUndefined();
   });
 
-  it('halts ORCH_TEST_COMMAND_UNSAFE on a chained command, approving nothing', () => {
+  it.each([
+    ['a chained command', 'npm test && rm -rf x', '"npm test && rm -rf x" contains "&", which Guard 7 denies; nothing was recorded'],
+    ['a command that does not narrow the run\'s command', 'npx vitest run tests/a.test.js', 'task Task 1: "npx vitest run tests/a.test.js" does not start with the run\'s test command "npm test"; nothing was approved'],
+    ['a look-alike that extends the runner word, not its arguments', 'npm tests', 'task Task 1: "npm tests" does not start with the run\'s test command "npm test"; nothing was approved'],
+  ])('halts ORCH_TEST_COMMAND_UNSAFE on %s, approving nothing', (_name, command, reason) => {
     awaiting('plan');
-    const unsafe = `# Demo Plan\n\n${scopedTask(1, ['src/a.js'], 'npm test && rm -rf x')}\n## Test List\n`;
+    const unsafe = `# Demo Plan\n\n${scopedTask(1, ['src/a.js'], command)}\n## Test List\n`;
     putDoc('plan', unsafe);
     expect(orch(['review', 'plan', '--close', 'skipped:fixture']).status).toBe(0);
     const r = orch(['approve', 'plan', PLAN, sha(PLAN)]);
     expect(r.status).toBe(1);
-    expect(r.err).toBe('ORCH_TEST_COMMAND_UNSAFE: "npm test && rm -rf x" contains "&", which Guard 7 denies; nothing was recorded');
+    expect(r.err).toBe(`ORCH_TEST_COMMAND_UNSAFE: ${reason}`);
     const run = runFile();
     expect(run.gate).not.toBe('define_approved');
     expect(run.approvals.plan).toBeNull();
@@ -115,13 +120,16 @@ describe('install scopes exactly that dispatch [FEAT-082]', () => {
     expect(runFile().dispatch_test_command).toBeUndefined();
   });
 
-  it('halts ORCH_TEST_COMMAND_UNSAFE when the run file\'s recorded command was tampered into a chain', () => {
+  it.each([
+    ['into a chain', 'npm test -- x; rm -rf x', '"npm test -- x; rm -rf x" contains ";", which Guard 7 denies; nothing was recorded'],
+    ['into a command that does not narrow the run\'s command', 'npx vitest run tests/a.test.js', 'task Task 1: "npx vitest run tests/a.test.js" does not start with the run\'s test command "npm test"; nothing was installed'],
+  ])('halts ORCH_TEST_COMMAND_UNSAFE when the run file\'s recorded command was tampered %s', (_name, command, reason) => {
     driveTo('code', { planText: SCOPED_PLAN });
     const run = runFile();
-    runFileText(JSON.stringify({ ...run, tasks: { ...run.tasks, test_commands: { 'Task 1': 'npm test; rm -rf x' } } }));
+    runFileText(JSON.stringify({ ...run, tasks: { ...run.tasks, test_commands: { 'Task 1': command } } }));
     const r = orch(['install', 'code']);
     expect(r.status).toBe(1);
-    expect(r.err).toBe('ORCH_TEST_COMMAND_UNSAFE: "npm test; rm -rf x" contains ";", which Guard 7 denies; nothing was recorded');
+    expect(r.err).toBe(`ORCH_TEST_COMMAND_UNSAFE: ${reason}`);
   });
 
   it('qa is installed without any scoped command: the full recorded suite stands', () => {

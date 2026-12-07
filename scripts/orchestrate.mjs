@@ -733,11 +733,17 @@ function dispatchModel(run, step) {
 
 // FEAT-082: the approved plan's scoped command for this task, re-checked at dispatch because the run
 // file is writable; null for a fix round, for qa and for a task without the line, which keep the full suite.
+// The narrowing check runs again here for the same reason (PR #451 review).
 function dispatchTestCommand(run, step) {
   const commands = run.tasks.test_commands;
   if (step.task === undefined || !isPlainObject(commands)) return null;
   const command = commands[step.task];
-  return typeof command === 'string' && command !== '' ? checkTestCommand(command) : null;
+  if (typeof command !== 'string' || command === '') return null;
+  const base = run.test_command;
+  if (command !== base && !command.startsWith(`${base} `)) {
+    throw new Halt('ORCH_TEST_COMMAND_UNSAFE', `task ${step.task}: ${JSON.stringify(command)} does not start with the run's test command ${JSON.stringify(base)}; nothing was installed`);
+  }
+  return checkTestCommand(command);
 }
 
 // BUG-091: the router's own state, the list file included, holds no test, so no path under it is listed.
@@ -1407,18 +1413,25 @@ function checkPlanScopes(tasks, planRel, surface) {
 }
 
 // FEAT-082: each scoped command is owner-approved plan text, validated like the run's command
-// and recorded at approval, so roles never choose or edit a command themselves.
-function taskTestCommands(tasks) {
+// and recorded at approval, so roles never choose or edit a command themselves. A scoped command
+// may only narrow the run's own command (PR #451 review): plans are agent-written, so an arbitrary
+// single command here would widen Guard 7 beyond the owner's runner.
+function taskTestCommands(tasks, run) {
   const scoped = tasks.filter((t) => t.testCommand !== undefined);
   if (scoped.length === 0) return undefined;
-  return Object.fromEntries(scoped.map((t) => [t.id, checkTestCommand(t.testCommand)]));
+  const base = run.test_command;
+  const narrows = (c) => c === base || c.startsWith(`${base} `);
+  return Object.fromEntries(scoped.map((t) => {
+    if (!narrows(t.testCommand)) throw new Halt('ORCH_TEST_COMMAND_UNSAFE', `task ${t.id}: ${JSON.stringify(t.testCommand)} does not start with the run's test command ${JSON.stringify(base)}; nothing was approved`);
+    return [t.id, checkTestCommand(t.testCommand)];
+  }));
 }
 
 function approvePlan(root, run, text, approval, head = 'plan approved') {
   const tasks = extractTasks(text);
   if (tasks.length === 0) throw new Halt('ORCH_EMPTY_SCOPE', `${approval.path} holds no "### Task N" section`);
   const tested = checkPlanScopes(tasks, approval.path, surfaceOf(run));
-  const testCommands = taskTestCommands(tasks);
+  const testCommands = taskTestCommands(tasks, run);
   saveRun(root, {
     ...run, gate: 'define_approved', plan: approval.path,
     tasks: { ids: tasks.map((t) => t.id), done: 0, ...(tested ? { tested } : {}), ...(testCommands ? { test_commands: testCommands } : {}) },
