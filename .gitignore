@@ -242,6 +242,7 @@ tests/.tmp/
 !/docs/superpowers/plans/2026-12-01-feat076-ci-test-runtime.md
 !/docs/superpowers/plans/2026-12-06-bug112-cross-reference-coherence.md
 !/docs/superpowers/plans/2026-12-06-feat079-readme-slim.md
+!/docs/superpowers/plans/2026-12-07-bug113-powershell-hook-entries-fail-on-every-prompt.md
 !/docs/superpowers/specs/2026-06-09-bug001-cc-compact-design.md
 !/docs/superpowers/specs/2026-06-09-bug002-spec-read-budget-design.md
 !/docs/superpowers/specs/2026-06-11-bug006-feat018-bash-scan-guard-design.md
@@ -389,6 +390,7 @@ tests/.tmp/
 !/docs/superpowers/specs/2026-12-01-issue419-test-fixture-reuse-design.md
 !/docs/superpowers/specs/2026-12-06-bug112-cross-reference-coherence-design.md
 !/docs/superpowers/specs/2026-12-06-feat079-readme-slim-design.md
+!/docs/superpowers/specs/2026-12-07-bug113-powershell-hook-entries-fail-on-every-prompt-design.md
 # --- END tracked-surface block (BUG-042) ---
 
 # Kept for external writers. Both lines are redundant against the block above; each is
