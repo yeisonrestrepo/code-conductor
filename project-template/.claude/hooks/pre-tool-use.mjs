@@ -333,8 +333,14 @@ function testSurfaceDenial(role, rel, inside, target, payload) {
 }
 
 // FEAT-034: the two commands start fixed; the test command is not among them.
+// FEAT-082: a build dispatch whose install recorded a per-task command runs exactly that one,
+// in place of the run's full command; qa always keeps the full recorded suite.
 function allowedCommands(role, run) {
-  if (role !== 'security') return nonEmptyString(run.test_command) ? [run.test_command] : null;
+  if (role !== 'security') {
+    const scoped = (role === 'code' || role === 'test-writer') && run.role === role && nonEmptyString(run.dispatch_test_command);
+    if (scoped) return [run.dispatch_test_command];
+    return nonEmptyString(run.test_command) ? [run.test_command] : null;
+  }
   if (!isPlainObject(run.security) || !nonEmptyString(run.security.scan_command)) return null;
   return [run.security.audit_command, run.security.scan_command].filter(nonEmptyString);
 }
