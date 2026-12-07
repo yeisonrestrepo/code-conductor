@@ -48,9 +48,9 @@ describe('review loop configuration [FEAT-041 AC7-AC9]', () => {
     }
   });
 
-  it('[AC8] README declares the configurations and that the loop needs no launch settings [FEAT-058]', () => {
-    const text = read(join(ROOT, 'README.md'));
-    for (const phrase of ['### Review loop configurations', '| Plain auto mode |', '| Default (ask) permission mode |', 'the loop needs no launch settings']) {
+  it('[AC8] the docs declare the configurations and that the loop needs no launch settings [FEAT-058] (FEAT-079: wiki)', () => {
+    const text = read(join(ROOT, '.github', 'wiki', 'pages', 'Orchestrator-Guide.md'));
+    for (const phrase of ['## Review Loop Configurations', '| Plain auto mode |', '| Default (ask) permission mode |', 'the loop needs no launch settings']) {
       expect(text).toContain(phrase);
     }
     expect(text).not.toContain('skipped:denied');
