@@ -1,6 +1,6 @@
 # BUG-113: PowerShell hook entries fail on every prompt where powershell is not installed
 
-**Status:** Draft (pending independent review)
+**Status:** Approved 2026-12-07 by independent review (round 1)
 
 **Item:** `[BUG-113]` (intake of issue #442). Pillar 5: infrastructure, ecosystem and QA.
 
