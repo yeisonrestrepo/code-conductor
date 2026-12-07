@@ -137,11 +137,15 @@ describe('shell-hook.mjs candidate walk (BUG-113)', () => {
 const WIN32 = process.platform === 'win32'
 const TEMPLATE = resolve(dirname(fileURLToPath(import.meta.url)), '../../project-template')
 
-function templateCommands() {
-  const { hooks } = JSON.parse(readFileSync(join(TEMPLATE, '.claude/settings.json'), 'utf8'))
+function commandsIn(root) {
+  const { hooks } = JSON.parse(readFileSync(join(root, '.claude/settings.json'), 'utf8'))
   return Object.entries(hooks).flatMap(([event, entries]) =>
     entries.flatMap((entry) =>
       entry.hooks.filter((h) => h.type === 'command').map((h) => ({ event, command: h.command }))))
+}
+
+function templateCommands() {
+  return commandsIn(TEMPLATE)
 }
 
 function registered(event) {
@@ -173,6 +177,31 @@ describe('template hook commands (BUG-113)', () => {
     const compact = registered('PostCompact')
     expect(compact).toHaveLength(1)
     expect(compact[0].endsWith(' post-compact.sh')).toBe(true)
+  })
+})
+
+// This repository dogfoods the template: its own settings.json kept the raw
+// bash -c + powershell pairs after PR #444 fixed the template, so the same
+// prompt-time errors survived here. These assertions make re-adding one red.
+describe('repository hook commands (BUG-113)', () => {
+  const REPO = resolve(TEMPLATE, '..')
+
+  it('every command starts with node, so none depends on an interpreter that may be absent', () => {
+    const offenders = commandsIn(REPO)
+      .filter(({ command }) => command.trim().split(/\s+/)[0] !== 'node')
+      .map(({ event, command }) => `${event}: ${command}`)
+    expect(offenders).toEqual([])
+  })
+
+  it('no command names powershell, pwsh or bash -c', () => {
+    const named = commandsIn(REPO).filter(({ command }) => /powershell|pwsh|bash -c/.test(command))
+    expect(named).toEqual([])
+  })
+
+  it('the launcher is byte-identical to the template copy', () => {
+    const live = readFileSync(join(REPO, '.claude/hooks/shell-hook.mjs'))
+    const tpl = readFileSync(join(TEMPLATE, '.claude/hooks/shell-hook.mjs'))
+    expect(live.equals(tpl)).toBe(true)
   })
 })
 
