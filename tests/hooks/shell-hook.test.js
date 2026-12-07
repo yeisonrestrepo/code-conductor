@@ -19,7 +19,7 @@ function harness(table, files) {
     calls.push({ program, args, opts })
     return table[program] ?? { error: { code: 'ENOENT' } }
   }
-  const exists = (path) => files.some((f) => path === `${HOOKS_DIR}/${f}`)
+  const exists = (path) => files.some((f) => path === join(HOOKS_DIR, f))
   const run = (name, platform, env = {}) =>
     runShellHook(name, { platform, hooksDir: HOOKS_DIR, env, exists, spawn, warn: (m) => warnings.push(m) })
   return { calls, warnings, run }
@@ -52,28 +52,28 @@ describe('shell-hook.mjs candidate walk (BUG-113)', () => {
     expect(h.run('context-guard.sh', 'win32')).toBe(0)
     expect(h.calls).toHaveLength(1)
     expect(h.calls[0].program).toBe('powershell')
-    expect(h.calls[0].args).toEqual([...PS_FLAGS, `${HOOKS_DIR}/context-guard.ps1`])
+    expect(h.calls[0].args).toEqual([...PS_FLAGS, join(HOOKS_DIR, 'context-guard.ps1')])
   })
 
   it('(d) win32 falls back to pwsh when powershell is missing', () => {
     const h = harness({ pwsh: { status: 0 } }, ALL_FILES)
     h.run('context-guard.sh', 'win32')
     expect(h.calls.map((c) => c.program)).toEqual(['powershell', 'pwsh'])
-    expect(h.calls[1].args).toEqual([...PS_FLAGS, `${HOOKS_DIR}/context-guard.ps1`])
+    expect(h.calls[1].args).toEqual([...PS_FLAGS, join(HOOKS_DIR, 'context-guard.ps1')])
   })
 
   it('(e) win32 falls back to bash when no PowerShell is installed', () => {
     const h = harness({ bash: { status: 0 } }, ALL_FILES)
     h.run('context-guard.sh', 'win32')
     expect(h.calls.map((c) => c.program)).toEqual(['powershell', 'pwsh', 'bash'])
-    expect(h.calls[2].args).toEqual([`${HOOKS_DIR}/context-guard.sh`])
+    expect(h.calls[2].args).toEqual([join(HOOKS_DIR, 'context-guard.sh')])
   })
 
   it('(f) win32 with no .ps1 sibling goes straight to bash without spawning for it', () => {
     const h = harness({ bash: { status: 0 } }, ['verbosity-remind.sh'])
     h.run('verbosity-remind.sh', 'win32')
     expect(h.calls.map((c) => c.program)).toEqual(['bash'])
-    expect(h.calls[0].args).toEqual([`${HOOKS_DIR}/verbosity-remind.sh`])
+    expect(h.calls[0].args).toEqual([join(HOOKS_DIR, 'verbosity-remind.sh')])
   })
 
   it('(g) linux runs bash once and never the .ps1', () => {
@@ -81,7 +81,7 @@ describe('shell-hook.mjs candidate walk (BUG-113)', () => {
     h.run('context-guard.sh', 'linux')
     expect(h.calls).toHaveLength(1)
     expect(h.calls[0].program).toBe('bash')
-    expect(h.calls[0].args).toEqual([`${HOOKS_DIR}/context-guard.sh`])
+    expect(h.calls[0].args).toEqual([join(HOOKS_DIR, 'context-guard.sh')])
   })
 
   it('(h) a started candidate exit code is final', () => {
