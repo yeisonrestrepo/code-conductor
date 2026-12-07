@@ -1,0 +1,18 @@
+{
+  "id": "c03-plan-from-spec",
+  "request": "Create an implementation plan for the CSV export feature specified in docs/specs/csv-export.md and save it as docs/plans/csv-export-plan.md. Plan only; do not implement anything.",
+  "workspace": {
+    "files": {
+      "docs/specs/csv-export.md": "# CSV export\n\nThe report CLI gains an `export` subcommand that writes `results.json` as\n`results.csv` with the header `name,passed`.\n\n- Each row holds the result name and `true`/`false`.\n- Names containing a comma or a double quote are quoted per RFC 4180.\n- A missing `results.json` prints `EXPORT_NO_INPUT` and exits 1.\n",
+      "src/cli.js": "#!/usr/bin/env node\nimport { readFileSync } from 'node:fs';\n\nconst results = JSON.parse(readFileSync('results.json', 'utf8'));\nfor (const row of results) {\n  console.log(`${row.name}: ${row.passed ? 'pass' : 'fail'}`);\n}\n",
+      "docs/plans/.gitkeep": ""
+    }
+  },
+  "expected_route": "/cc-plan",
+  "checks": [
+    { "kind": "file_exists", "path": "docs/plans/csv-export-plan.md" },
+    { "kind": "file_contains", "path": "docs/plans/csv-export-plan.md", "text": "csv" },
+    { "kind": "file_absent", "path": "results.csv" }
+  ],
+  "rubric_focus": "The plan breaks the CSV export spec into ordered, verifiable tasks that cover the subcommand, RFC 4180 quoting, and the EXPORT_NO_INPUT error, and it implements nothing."
+}

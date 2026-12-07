@@ -11,6 +11,9 @@ Each instrument carries the test that pins its semantics, because an instrument 
 | `record-parity.mjs` | invariant | `tests/tools/repo-invariants.test.js` in CI, and by hand at closeout |
 | `skip-baseline.mjs` | invariant | `.github/workflows/test.yml` on every matrix leg, after the suite; the sharded Windows leg passes one `--report` per shard to its own job; report-only by hand |
 | `records-guard.mjs` | invariant | `.github/workflows/records-guard.yml` on every non-owner PR; by hand with `--base`/`--head` |
+| `orch-eval.mjs` | eval | a person, by hand, opt-in only; never CI, never the installer, never a hook — each run bills the runner's own Claude account via `claude -p` |
+
+The `eval` kind is a **paid measurement**, not an invariant: it answers "does the proxy arm produce better outcomes than the proxy-off arm" by dispatching real `claude -p` sessions, so it runs only when a person chooses to pay for the answer. Its semantics are pinned by `tests/tools/orch-eval.test.js`, which also pins its absence from CI, the installer, the hooks and the project template. It was written after reading the registry below (spec §1): it reads no self-authored evidence back as proof, it carries no default that outlives a release (every cost-model figure is dated, the judge prompt is hashed into every result row), and a run whose artifacts are missing is a named failure on every check, never a silent skip.
 
 **Read `docs/RELEASE-CLOSEOUT.md` before a release.** Halt semantics come from the merge gate, not from any checklist line: `CONTRIBUTING.md` states the CI gate is unconditional, so a red invariant blocks the merge whether or not anybody remembered to run anything.
 

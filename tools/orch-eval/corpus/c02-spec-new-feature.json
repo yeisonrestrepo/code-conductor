@@ -1,0 +1,16 @@
+{
+  "id": "c02-spec-new-feature",
+  "request": "Write a short specification for adding a --json flag to the report CLI in src/cli.js, covering the output shape, error behaviour, and backward compatibility. Save it as docs/specs/json-output.md.",
+  "workspace": {
+    "files": {
+      "src/cli.js": "#!/usr/bin/env node\n// report CLI: prints a plain-text summary of results.json to stdout.\nimport { readFileSync } from 'node:fs';\n\nconst results = JSON.parse(readFileSync('results.json', 'utf8'));\nfor (const row of results) {\n  console.log(`${row.name}: ${row.passed ? 'pass' : 'fail'}`);\n}\n",
+      "docs/specs/.gitkeep": ""
+    }
+  },
+  "expected_route": "/cc-spec",
+  "checks": [
+    { "kind": "file_exists", "path": "docs/specs/json-output.md" },
+    { "kind": "file_contains", "path": "docs/specs/json-output.md", "text": "--json" }
+  ],
+  "rubric_focus": "The specification defines the --json output shape, error behaviour, and backward compatibility concretely enough to implement from, without writing any implementation code."
+}

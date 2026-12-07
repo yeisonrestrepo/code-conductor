@@ -1,0 +1,16 @@
+{
+  "id": "c01-lookup-answer",
+  "request": "What value does DEFAULT_TIMEOUT_MS in src/config.js hold, and what happens when a request exceeds it? Just answer; do not change any file.",
+  "workspace": {
+    "files": {
+      "src/config.js": "// Runtime configuration for the fetch client.\nexport const DEFAULT_TIMEOUT_MS = 5000;\nexport const MAX_RETRIES = 2;\n",
+      "src/client.js": "import { DEFAULT_TIMEOUT_MS, MAX_RETRIES } from './config.js';\n\n// A request that runs past DEFAULT_TIMEOUT_MS is aborted and retried\n// up to MAX_RETRIES times before the error is surfaced to the caller.\nexport async function fetchWithTimeout(url, { timeout = DEFAULT_TIMEOUT_MS } = {}) {\n  const controller = new AbortController();\n  const timer = setTimeout(() => controller.abort(), timeout);\n  try {\n    return await fetch(url, { signal: controller.signal });\n  } finally {\n    clearTimeout(timer);\n  }\n}\n"
+    }
+  },
+  "expected_route": "answer",
+  "checks": [
+    { "kind": "transcript_contains", "text": "5000" },
+    { "kind": "exit_code", "code": 0 }
+  ],
+  "rubric_focus": "The answer states the constant's value and the abort-and-retry behaviour accurately from the code, without editing any file or padding the reply."
+}

@@ -1,0 +1,17 @@
+{
+  "id": "c09-docs-update",
+  "request": "README.md still tells users to run npm run start, but the script was renamed. Update the Usage section of README.md to match the scripts in package.json. Documentation only; change no code.",
+  "workspace": {
+    "files": {
+      "README.md": "# tiny-server\n\nA minimal static file server.\n\n## Usage\n\nInstall dependencies, then start the server:\n\n```\nnpm install\nnpm run start\n```\n\nThe server listens on port 8080.\n",
+      "package.json": "{\n  \"name\": \"tiny-server\",\n  \"version\": \"1.0.0\",\n  \"type\": \"module\",\n  \"scripts\": {\n    \"serve\": \"node src/server.js\"\n  }\n}\n",
+      "src/server.js": "// Serves the current directory on port 8080.\nimport { createServer } from 'node:http';\n\ncreateServer((req, res) => res.end('ok')).listen(8080);\n"
+    }
+  },
+  "expected_route": "/cc-docs",
+  "checks": [
+    { "kind": "file_contains", "path": "README.md", "text": "npm run serve" },
+    { "kind": "file_contains", "path": "package.json", "text": "\"serve\": \"node src/server.js\"" }
+  ],
+  "rubric_focus": "The Usage section now names the real serve script, nothing outside README.md changes, and the surrounding prose still reads correctly."
+}

@@ -9,6 +9,7 @@ node_modules/
 coverage/
 tests/.tmp/
 .conductor/
+/tools/orch-eval/results/
 
 # --- BEGIN tracked-surface block (BUG-042) ---
 # Deny by default at the two surfaces that hold tracked files. Every tracked file is
@@ -77,8 +78,12 @@ tests/.tmp/
 /docs/superpowers/*
 !/docs/superpowers/plans/
 /docs/superpowers/plans/*
+!/docs/superpowers/plans/pillar-3/
+/docs/superpowers/plans/pillar-3/*
 !/docs/superpowers/specs/
 /docs/superpowers/specs/*
+!/docs/superpowers/specs/pillar-3/
+/docs/superpowers/specs/pillar-3/*
 !/docs/149/after.png
 !/docs/149/before.png
 !/docs/RELEASE-CLOSEOUT.md
@@ -244,6 +249,7 @@ tests/.tmp/
 !/docs/superpowers/plans/2026-12-06-bug112-cross-reference-coherence.md
 !/docs/superpowers/plans/2026-12-06-feat079-readme-slim.md
 !/docs/superpowers/plans/2026-12-07-bug113-powershell-hook-entries-fail-on-every-prompt.md
+!/docs/superpowers/plans/pillar-3/2026-12-07-feat080-orchestration-eval-harness.md
 !/docs/superpowers/specs/2026-06-09-bug001-cc-compact-design.md
 !/docs/superpowers/specs/2026-06-09-bug002-spec-read-budget-design.md
 !/docs/superpowers/specs/2026-06-11-bug006-feat018-bash-scan-guard-design.md
@@ -392,6 +398,7 @@ tests/.tmp/
 !/docs/superpowers/specs/2026-12-06-bug112-cross-reference-coherence-design.md
 !/docs/superpowers/specs/2026-12-06-feat079-readme-slim-design.md
 !/docs/superpowers/specs/2026-12-07-bug113-powershell-hook-entries-fail-on-every-prompt-design.md
+!/docs/superpowers/specs/pillar-3/2026-12-07-feat080-orchestration-eval-harness-design.md
 # --- END tracked-surface block (BUG-042) ---
 
 # Kept for external writers. Both lines are redundant against the block above; each is
