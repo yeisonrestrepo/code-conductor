@@ -126,8 +126,10 @@ function usage(message) {
   return new UsageError(message);
 }
 
+const DEFAULT_TIMEOUT_SECONDS = 600;
+
 function parseFlags(argv) {
-  const flags = { items: null, arms: 'both', reps: 3, out: DEFAULT_OUT, yes: false };
+  const flags = { items: null, arms: 'both', reps: 3, out: DEFAULT_OUT, yes: false, timeout: DEFAULT_TIMEOUT_SECONDS };
   const args = [...argv];
   while (args.length) {
     const arg = args.shift();
@@ -154,10 +156,17 @@ function parseFlags(argv) {
       const value = take();
       if (!value) throw usage('ORCH_EVAL_USAGE: --out needs a directory');
       flags.out = value;
+    } else if (name === '--timeout') {
+      const value = take();
+      const n = Number(value);
+      if (!Number.isInteger(n) || n < 1) {
+        throw usage(`ORCH_EVAL_USAGE: --timeout must be a positive integer of seconds; got ${value}`);
+      }
+      flags.timeout = n;
     } else if (name === '--yes') {
       flags.yes = true;
     } else {
-      throw usage(`ORCH_EVAL_USAGE: unknown flag ${arg}; known flags are --items, --arms, --reps, --out, --yes`);
+      throw usage(`ORCH_EVAL_USAGE: unknown flag ${arg}; known flags are --items, --arms, --reps, --out, --yes, --timeout`);
     }
   }
   return flags;
@@ -180,6 +189,7 @@ export function buildPlan(items, flags) {
     armsFlag: flags.arms,
     reps: flags.reps,
     outDir: flags.out,
+    timeoutMs: flags.timeout * 1000,
     taskRuns: runs.length,
     judgeCalls: runs.length,
     totalDispatches: runs.length * 2,
@@ -407,7 +417,7 @@ async function executeRun({ item, arm, rep }, ctx) {
     }
     if (row.error === null) {
       try {
-        const session = await ctx.s.dispatch({ kind: 'task', itemId: item.id, arm, rep, workspace, prompt: item.request });
+        const session = await ctx.s.dispatch({ kind: 'task', itemId: item.id, arm, rep, workspace, prompt: item.request, timeoutMs: ctx.timeoutMs });
         artifacts = { transcript: session.transcript ?? '', exitCode: session.exitCode, files: readTree(workspace) };
         row.session_exit = session.exitCode;
       } catch (e) {
@@ -433,7 +443,7 @@ async function executeRun({ item, arm, rep }, ctx) {
   if (artifacts !== null) {
     persistArtifacts(ctx.outDir, row, artifacts);
     try {
-      const verdict = await ctx.s.dispatch({ kind: 'judge', itemId: item.id, arm, rep, prompt: buildJudgePrompt(ctx.judgePrompt, item, artifacts) });
+      const verdict = await ctx.s.dispatch({ kind: 'judge', itemId: item.id, arm, rep, prompt: buildJudgePrompt(ctx.judgePrompt, item, artifacts), timeoutMs: ctx.timeoutMs });
       const parsed = parseVerdict(verdict.transcript);
       row.score = parsed.score;
       row.reason = parsed.reason;
@@ -499,7 +509,7 @@ async function executePlan(plan, s, io) {
   mkdirSync(plan.outDir, { recursive: true });
   const stamp = s.now().toISOString().replace(/[:.]/g, '-');
   const resultsPath = join(plan.outDir, `results-${stamp}.jsonl`);
-  const ctx = { s, judgePrompt, judgeSha, outDir: plan.outDir };
+  const ctx = { s, judgePrompt, judgeSha, outDir: plan.outDir, timeoutMs: plan.timeoutMs };
   const rows = [];
   for (const run of plan.runs) {
     const row = await executeRun(run, ctx);
@@ -521,13 +531,33 @@ async function executePlan(plan, s, io) {
 async function defaultDispatch(call) {
   const claude = defaultFindClaude();
   if (!claude) throw new Error('no claude CLI found on PATH');
-  const result = spawnSync(claude, ['-p', call.prompt], {
-    cwd: call.kind === 'task' ? call.workspace : undefined,
-    encoding: 'utf8',
-    maxBuffer: 64 * 1024 * 1024,
-  });
-  if (result.error) throw result.error;
-  return { exitCode: result.status ?? 1, transcript: `${result.stdout ?? ''}${result.stderr ?? ''}` };
+  const args = ['-p', call.prompt];
+  if (call.kind === 'task') {
+    // Non-interactive sessions deny edits and shell by default; without this a
+    // --yes run bills the account while every layer-1 check fails in both arms.
+    args.push('--permission-mode', 'acceptEdits', '--allowedTools', 'Read Edit Write Glob Grep Bash');
+  }
+  // The judge must see only the artifacts in its prompt, so it runs from an
+  // empty temp directory, away from this repo's CLAUDE.md and hooks.
+  const judgeDir = call.kind === 'judge' ? mkdtempSync(join(tmpdir(), 'orch-eval-judge-')) : null;
+  const timeoutMs = call.timeoutMs ?? DEFAULT_TIMEOUT_SECONDS * 1000;
+  try {
+    const result = spawnSync(claude, args, {
+      cwd: call.kind === 'task' ? call.workspace : judgeDir,
+      encoding: 'utf8',
+      maxBuffer: 64 * 1024 * 1024,
+      timeout: timeoutMs,
+    });
+    if (result.error && result.error.code === 'ETIMEDOUT') {
+      // A hung session is a recorded outcome, not a harness error (spec:
+      // alternative paths) — nonzero exit, scored from whatever artifacts exist.
+      return { exitCode: 124, transcript: `${result.stdout ?? ''}${result.stderr ?? ''}\norch-eval: session expired after ${timeoutMs / 1000}s and was recorded as a timeout` };
+    }
+    if (result.error) throw result.error;
+    return { exitCode: result.status ?? 1, transcript: `${result.stdout ?? ''}${result.stderr ?? ''}` };
+  } finally {
+    if (judgeDir) rmSync(judgeDir, { recursive: true, force: true });
+  }
 }
 
 function defaultSeams() {

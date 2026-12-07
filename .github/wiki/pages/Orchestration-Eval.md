@@ -41,7 +41,9 @@ node tools/orch-eval.mjs                      # dry run: prints the plan and the
 node tools/orch-eval.mjs --items c01-lookup-answer --reps 2 --yes   # a real, billed run
 ```
 
-Flags: `--items <id,…>` selects corpus items, `--arms on|off|both` (default `both`), `--reps <n>` (default 3; fewer than 2 is refused — one sample of a stochastic system is not a measurement), `--out <dir>` (default `tools/orch-eval/results/`, gitignored), `--yes` to execute. Without `--yes` the run always stops after the printed plan, estimate and billing line, with zero dispatches and exit 0. Exit codes follow `proxy-intent.mjs`: 0 ok, 1 refusal or any run that failed to complete and score, 2 usage.
+Flags: `--items <id,…>` selects corpus items, `--arms on|off|both` (default `both`), `--reps <n>` (default 3; fewer than 2 is refused — one sample of a stochastic system is not a measurement), `--out <dir>` (default `tools/orch-eval/results/`, gitignored), `--timeout <seconds>` (default 600) caps each dispatched session — an expired session is recorded as that run's outcome with a nonzero exit, never a hang — and `--yes` to execute. Without `--yes` the run always stops after the printed plan, estimate and billing line, with zero dispatches and exit 0. Exit codes follow `proxy-intent.mjs`: 0 ok, 1 refusal or any run that failed to complete and score, 2 usage.
+
+Task sessions run non-interactively with a scoped permission configuration (`--permission-mode acceptEdits` plus an `--allowedTools` list of Read, Edit, Write, Glob, Grep and Bash), because a non-interactive `claude -p` session denies edits and shell by default and would fail every layer-1 check in both arms while still billing. Judge calls get no tools and run from an empty temporary directory, so the verdict comes only from the artifacts in the prompt, not from this repository's own CLAUDE.md or hooks.
 
 ## How to read a report
 

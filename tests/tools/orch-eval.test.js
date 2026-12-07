@@ -626,6 +626,53 @@ describe('per-run failures and the results file', () => {
   });
 });
 
+describe('session timeout (--timeout)', () => {
+  it('every dispatched call carries the default 600s timeout in milliseconds', async () => {
+    const { code, calls } = await runExec(['--arms', 'on', '--reps', '2'], {
+      items: [validItem('c01-alpha', 'answer')],
+    });
+    expect(code).toBe(0);
+    expect(calls.length).toBeGreaterThan(0);
+    for (const { call } of calls) expect(call.timeoutMs).toBe(600_000);
+  });
+
+  it('--timeout <seconds> overrides the cap on every call, task and judge alike', async () => {
+    const { code, calls } = await runExec(['--arms', 'on', '--reps', '2', '--timeout', '30'], {
+      items: [validItem('c01-alpha', 'answer')],
+    });
+    expect(code).toBe(0);
+    const kinds = new Set(calls.map(({ call }) => call.kind));
+    expect(kinds).toEqual(new Set(['task', 'judge']));
+    for (const { call } of calls) expect(call.timeoutMs).toBe(30_000);
+  });
+
+  it('rejects a non-positive or non-integer --timeout with usage exit 2, zero dispatches', async () => {
+    for (const bad of ['0', '-5', '2.5', 'soon']) {
+      const { code, out, calls } = await run(['--timeout', bad], { items: [validItem('c01-alpha', 'answer')] });
+      expect(code).toBe(2);
+      expect(out).toContain('ORCH_EVAL_USAGE');
+      expect(calls.length).toBe(0);
+    }
+  });
+
+  it('a timeout-shaped session result (exit 124) is a recorded outcome, scored from artifacts, final exit 0', async () => {
+    const item = validItem('c01-alpha', 'answer');
+    const { code, outDir } = await runExec(['--arms', 'on', '--reps', '2'], {
+      items: [item],
+      onTask: () => ({ exitCode: 124, transcript: 'orch-eval: session expired after 600s and was recorded as a timeout' }),
+    });
+    // Scores never gate the exit code: an expired session is an outcome row.
+    expect(code).toBe(0);
+    const { rows } = jsonlRows(outDir);
+    expect(rows.length).toBe(2);
+    for (const row of rows) {
+      expect(row.session_exit).toBe(124);
+      expect(row.error).toBe(null);
+      expect(Array.isArray(row.layer1)).toBe(true);
+    }
+  });
+});
+
 // ---------------------------------------------------------------------------
 // Task 3 (T-301): reference corpus validity. Unlike every block above, these
 // tests read the REAL tools/orch-eval/corpus/ directory, so they are red while
