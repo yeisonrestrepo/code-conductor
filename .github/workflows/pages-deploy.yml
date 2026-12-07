@@ -1,0 +1,78 @@
+name: Pages Deploy
+
+# The Pages site is a derived artifact, same as the wiki: docs-site/ holds only
+# scaffolding, and every page is generated from .github/wiki/pages/ at build time.
+# A direct edit under docs-site/docs/ never exists in git, so there is nothing to
+# overwrite; change the templates instead.
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'docs-site/**'
+      - '.github/wiki/**'
+      - '.github/workflows/pages-deploy.yml'
+      - 'scripts/snap-contract.mjs'
+      - 'skills/*/SKILL.md'
+      - '.claude/agents/*.md'
+  workflow_dispatch:
+
+# Two merges in quick succession would otherwise race on the deployment.
+concurrency:
+  group: pages-deploy
+  cancel-in-progress: false
+
+# Deny every scope by default; each job below grants back only what it needs.
+permissions: {}
+
+jobs:
+  build:
+    # Forks have no Pages environment for this site and their token cannot reach ours.
+    if: github.repository == 'yeisonrestrepo/code-conductor'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # Fail-open, like wiki-sync: the site is a derived docs mirror, rebuilt in full on
+    # the next merge, so a failed build loses nothing durable. Reddening CI over it
+    # would block or alarm on a change whose source of truth already landed in main.
+    continue-on-error: true
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '20'
+          cache: npm
+          cache-dependency-path: docs-site/package-lock.json
+
+      - name: Install the site toolchain
+        working-directory: docs-site
+        run: npm ci
+
+      - name: Build the site from the wiki templates
+        working-directory: docs-site
+        run: npm run build
+
+      - uses: actions/configure-pages@983d7736d9b0ae728b81ab479565c72886d7745b # v5.0.0
+
+      - uses: actions/upload-pages-artifact@7b1f4a764d45c48632c6b24a0339c27f5614fb0b # v4.0.0
+        with:
+          path: docs-site/build
+
+  deploy:
+    needs: build
+    if: github.repository == 'yeisonrestrepo/code-conductor'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # Fail-open for the same reason as the build job.
+    continue-on-error: true
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e # v4.0.5
