@@ -62,6 +62,7 @@ tests/.tmp/
 !/.claude/hooks/post-compact.ps1
 !/.claude/hooks/post-compact.sh
 !/.claude/hooks/pre-tool-use.mjs
+!/.claude/hooks/shell-hook.mjs
 !/.claude/memory/project.md
 !/.claude/release-profile.json
 !/.claude/settings.json
