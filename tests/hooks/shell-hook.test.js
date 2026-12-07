@@ -201,9 +201,19 @@ function hostEnv() {
   return withPath(env, dirname(BASH) + delimiter + pathOf(env))
 }
 
+// In a worker thread, win32's process.env is a case-sensitive copy, so Node's own
+// `process.env.comspec` lookup misses `ComSpec` and falls back to a bare `cmd.exe`, which is
+// then searched on the child's PATH. Name the shell by its full path, so a test that empties
+// PATH still starts it.
+function hostShell() {
+  if (!WIN32) return true
+  const key = Object.keys(process.env).find((k) => k.toLowerCase() === 'comspec')
+  return (key && process.env[key]) || true
+}
+
 function runRegistered(command, { cwd, projectDir, input = '', env = hostEnv() }) {
   const childEnv = projectDir ? { ...env, CLAUDE_PROJECT_DIR: projectDir } : env
-  return spawnSync(command, { shell: true, cwd, env: childEnv, input, encoding: 'utf8', timeout: 30000 })
+  return spawnSync(command, { shell: hostShell(), cwd, env: childEnv, input, encoding: 'utf8', timeout: 30000 })
 }
 
 describe.skipIf(!HAS_IMPL)('registered hooks run through a shell (BUG-113)', () => {
@@ -271,7 +281,9 @@ describe.skipIf(!HAS_IMPL)('registered hooks run through a shell (BUG-113)', () 
     const r = runRegistered(command, {
       cwd: root, projectDir: root, input: payload('s1'), env: withPath(hostEnv(), empty),
     })
-    expect({ status: r.status, stderr: r.stderr }).toEqual({ status: 0, stderr: '' })
+    // error names a shell that never started, which status and stderr alone cannot tell apart.
+    expect({ error: r.error?.code, status: r.status, stderr: r.stderr })
+      .toEqual({ error: undefined, status: 0, stderr: '' })
     expect(readCount()).toBe('s1 3')
   })
 
