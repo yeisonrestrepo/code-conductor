@@ -126,6 +126,95 @@ flowchart LR
 
 The manual workflow is `/cc-spec` → approval → `/cc-plan` → approval → `/cc-implement`, with `/cc-checkpoint` and `/cc-compact` at phase boundaries. `/cc-orchestrate` runs the same route through role agents: see [C4 Components: orchestrator](C4-Components#cc-orchestrate-bands) and the [Orchestrator Guide](Orchestrator-Guide).
 
+## Repository layout
+
+The source repository, as shipped in the npm package plus its repository-only surfaces:
+
+```
+code-conductor/
++-- README.md
++-- VERSION
++-- bin/code-conductor.mjs         npm CLI entry (npx @yeison.restrepo.r/code-conductor)
++-- lib/installer/                 CLI modules (env, config, deploy, settings, settings-merge, merge-md, file-merge,
+|                                  host-owned, heal, plugins, frontend-skills, stale-uipro, file-digests,
+|                                  harness-commands)
++-- global/
+|   +-- CLAUDE.md                  Global agent behavior (all projects)
+|   +-- settings.json
+|   +-- commands/                  /cc-checkpoint, /cc-stack, /cc-lang, /cc-compact
+|   +-- hooks/
+|   |   +-- verbosity-remind.sh    Verbosity reminder on UserPromptSubmit
+|   +-- memory/
+|       +-- personal.md            Template (never committed)
+|       +-- verbosity.md           Active verbosity level
++-- project-template/
+|   +-- CLAUDE.md
+|   +-- gitignore                  Merged into the host project's .gitignore
+|   +-- .opencode/plugin/conductor-guard.js  OpenCode guard plugin, only with --opencode (FEAT-048)
+|   +-- .opencode/command/cc-*.md            Rendered cc-* commands for OpenCode, only with --opencode
+|   +-- .opencode/agent/conductor-*.md       Rendered band agents and proxy as OpenCode subagents, only with --opencode
+|   +-- .opencode/plugin/conductor-context.js  OpenCode verbosity and context-guard plugin, only with --opencode
+|   +-- .agents/hooks/conductor-guard.mjs    Antigravity CLI guard adapter, only with --antigravity (FEAT-048)
+|   +-- .agents/hooks/conductor-context.mjs  Antigravity CLI context-hook adapter, only with --antigravity
+|   +-- .agents/hooks.json                   Antigravity hook entry, merged, only with --antigravity
+|   +-- .codex/hooks/conductor-guard.mjs     Codex guard adapter, only with --codex (BUG-094)
+|   +-- .codex/hooks/conductor-context.mjs   Codex context-hook adapter, only with --codex
+|   +-- .codex/hooks.json                    Codex hook entry, merged, only with --codex (FEAT-048)
+|   +-- .agents/workflows/cc-*.md            cc-* commands as Antigravity workflows, only with --antigravity
+|   +-- .agents/plugins/code-conductor/      band agents as an Antigravity plugin (conductor-<role>), only with --antigravity
+|   +-- .agents/skills/cc-*/SKILL.md         cc-* commands as Codex skills, only with --codex
+|   +-- .claude/
+|       +-- settings.json          Hooks wiring
+|       +-- review-loop.settings.json  Auto mode exception for the review loop (FEAT-041)
+|       +-- flow-status.mjs        Flow status line
+|       +-- agents/                Band roles: spec, plan, code, audit, qa (FEAT-012), security (FEAT-034),
+|       |                          docs (FEAT-036), release (FEAT-035), test-writer (FEAT-033),
+|       |                          analyst and ux (FEAT-032);
+|       |                          define-review (FEAT-041); proxy (FEAT-009)
+|       +-- commands/              /cc-init, /cc-resume, /cc-spec, /cc-plan, /cc-implement,
+|       |                          /cc-orchestrate, /cc-review, /cc-debug, /cc-refactor,
+|       |                          /cc-test, /cc-docs, /cc-release, /cc-metrics, /cc-flow
+|       +-- hooks/
+|       |   +-- pre-tool-use.mjs   Node front door: Guards 1 to 7
+|       |   +-- context-guard.sh   Turn-counter warning (.sh + .ps1)
+|       |   +-- post-compact.sh    Checkpoint reminder + cache sweep after /compact (.sh + .ps1)
+|       |   +-- verbosity-remind.sh  Project-level verbosity reminder
+|       +-- memory/
+|           +-- project.md         Shared team memory (in git)
+|           +-- bash-scan-allowlist.txt  Guard 3 operator exceptions (commented template)
+|           +-- context-threshold.txt    Turn-counter threshold
++-- scripts/
+|   +-- conductor-db.mjs           Zero-dep node:sqlite engine (.conductor/cache.db)
+|   +-- resume-read.mjs            Phase-entry resume reader (DB snapshot, then handoff)
+|   +-- snap-contract.mjs          SNAP limits, caps, field sets, version ceiling
+|   +-- snap-build.mjs             SNAP handoff serializer
+|   +-- snap-validate.mjs          SNAP schema validator
+|   +-- session-id.mjs             Stable session-id resolver
+|   +-- orchestrate.mjs            Band router: run file, envelopes, hand-backs (FEAT-011)
+|   +-- security-scan.mjs          Security seat's local scan: secrets and guard-denied scripts (FEAT-034)
+|   +-- ticket.mjs                 Ticket intake and writeback through gh (FEAT-031)
+|   +-- detect-stack.mjs           Stack auto-detection scanner
+|   +-- claude-md-fields.mjs       CLAUDE.md field reader/writer
+|   +-- adopt-claude-md.mjs        Adoption of a host CLAUDE.md's sections named like the managed block's (FEAT-040)
+|   +-- init-wizard.mjs            /cc-init helper
+|   +-- doc-locations.mjs          Spec, plan and test-surface location resolver (FEAT-047)
+|   +-- docs-sync.mjs              /cc-docs --release digest and diff check (FEAT-036)
+|   +-- release.mjs                /cc-release profile, digest, diff check and handoff (FEAT-035)
+|   +-- session-metrics.mjs        /cc-metrics report (FEAT-046)
+|   +-- proxy-intent.mjs           Proxy agent intent-block parser (FEAT-009)
+|   +-- requirements.mjs           Requirements document completeness check (FEAT-032)
++-- skills/
+|   +-- code-simplifier/SKILL.md   Always active: complexity and simplicity rules
+|   +-- critical-review/SKILL.md   Always active: 4-phase adversarial review protocol
+|   +-- verbosity/SKILL.md         Always active: MIN/INFO/VERBOSE response rules
+|   +-- memory-first/SKILL.md      Always active: memory, grep, read chain
+|   +-- agent-delegation/SKILL.md  Always active: sub-agent spawn rules
++-- tools/                         Release instruments (repository only, not shipped)
+    +-- README.md                  Instrument notes and the retired-instrument registry
+```
+
+Claude Code registers personal skills only at `~/.claude/skills/<name>/SKILL.md`, which is where the installer puts them.
+
 ## File layout in a host project
 
 ```

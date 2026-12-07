@@ -516,8 +516,8 @@ describe('role agents omit the inherited CLAUDE.md layers [FEAT-052]', () => {
     expect(site ?? '').toContain(BRIEF_CONVENTIONS);
   });
 
-  it('[AC6] the README says role agents load no CLAUDE.md layer and what an older Claude Code does', () => {
-    const readme = read('README.md');
-    for (const phrase of README_OMIT) expect(readme).toContain(phrase);
+  it('[AC6] the docs say role agents load no CLAUDE.md layer and what an older Claude Code does (FEAT-079: wiki)', () => {
+    const page = read('.github/wiki/pages/Orchestrator-Guide.md');
+    for (const phrase of README_OMIT) expect(page).toContain(phrase);
   });
 });

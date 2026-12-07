@@ -4,6 +4,7 @@
 
 **Getting Started**
 - [Installation & First Session](Getting-Started)
+- [Harness Support](Harness-Support)
 
 **Core Concepts**
 - [Architecture Overview](Architecture-Overview)

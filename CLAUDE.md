@@ -36,7 +36,7 @@ You are a Senior Full-Stack Architect and Orchestrator specialized in spec-drive
 - At session start: use **Glob** (NEVER use Read) to check that `project.md`
   exists; run `/cc-init` if absent.
 - Guard 3 scans every `Bash` command for mass content-dump patterns and denies a match;
-  prefer Grep, Glob and a bounded Read. See README.md for the pattern list.
+  prefer Grep, Glob and a bounded Read. Pattern list: https://github.com/yeisonrestrepo/code-conductor/wiki/Guards-Reference
 - NEVER read raw files under `node_modules/` — Guard 4 blocks such reads at the
   hook level.
 - Do not accept implementation tasks without valid project memory.

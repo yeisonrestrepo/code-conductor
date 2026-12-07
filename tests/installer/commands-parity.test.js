@@ -322,12 +322,13 @@ describe('cc-orchestrate mirrors [FEAT-011 AC10]', () => {
       'commit the updated `.claude/scripts/security-scan.mjs` before the next `start`',
       'end with the `SCANS:` line and one `VERDICT:` line',
     ]) expect(text).toContain(phrase);
-    const readme = read('README.md');
+    // FEAT-079: the orchestrate walkthrough lives on the wiki's Orchestrator-Guide page.
+    const guide = read('.github/wiki/pages/Orchestrator-Guide.md');
     for (const phrase of [
       '.conductor/security-pre-existing.txt',
       'no longer blocks the run at any level',
       'commit the updated `.claude/scripts/security-scan.mjs` before the next `start`',
-    ]) expect(readme).toContain(phrase);
+    ]) expect(guide).toContain(phrase);
   });
 
   it('runs the Build and Verify review loop from the script\'s output [FEAT-057]', () => {
@@ -368,8 +369,9 @@ describe('cc-orchestrate mirrors [FEAT-011 AC10]', () => {
       'When the `OPEN` line ends `; model <alias>`',
       'each entry\'s `model`',
     ]) expect(text).toContain(phrase);
-    const readme = read('README.md');
-    for (const phrase of ['`- Role models: default`', '`default-model:`', 'a second time', 'inherits the session\'s model']) expect(readme).toContain(phrase);
+    // FEAT-079: the role-models documentation lives on the wiki's Orchestrator-Guide page.
+    const guide = read('.github/wiki/pages/Orchestrator-Guide.md');
+    for (const phrase of ['`- Role models: default`', '`default-model:`', 'a second time', 'inherits the session\'s model']) expect(guide).toContain(phrase);
   });
 
   it('documents the unattended mode, the delegate verb, both briefs and its codes [FEAT-054]', () => {
@@ -422,9 +424,10 @@ describe('cc-orchestrate mirrors [FEAT-011 AC10]', () => {
       'If the suite is red, leave out the `SNAP_HANDBACK` line and say why.',
     ]) expect(text).toContain(phrase);
     expect(text).not.toContain('Verify your work');
-    const readme = read('README.md');
-    expect(readme).toContain("[--no-dependency-audit] [--known-failure '<text>']...");
-    expect(readme).toContain('quote a value that holds a space or a shell character');
+    // FEAT-079: the command reference lives on the wiki's Commands-Reference page.
+    const commandsPage = read('.github/wiki/pages/Commands-Reference.md');
+    expect(commandsPage).toContain("[--no-dependency-audit] [--known-failure '<text>']...");
+    expect(commandsPage).toContain('quote a value that holds a space or a shell character');
   });
 
   it('states the known-failure value rule and the qa change list [BUG-089]', () => {
@@ -436,7 +439,8 @@ describe('cc-orchestrate mirrors [FEAT-011 AC10]', () => {
       'change files: unavailable (<reason>); no failing test is known',
       'Never write or edit `.conductor/handback/qa-change.txt` yourself: only `install qa` writes it.',
     ]) expect(text).toContain(phrase);
-    expect(read('README.md')).toContain('A value must be at least 12 characters and more than one word, or `start` refuses it.');
+    // FEAT-079: the command reference lives on the wiki's Commands-Reference page.
+    expect(read('.github/wiki/pages/Commands-Reference.md')).toContain('A value must be at least 12 characters and more than one word, or `start` refuses it.');
   });
 });
 
@@ -805,8 +809,8 @@ describe('the test list as a handoff [FEAT-033]', () => {
     expect(text.split(NO_EDIT).length - 1).toBe(2);
   });
 
-  it('[C4] the README names the role, the setting and the denial', () => {
-    const text = read('README.md');
+  it('[C4] the docs name the role, the setting and the denial (FEAT-079: wiki)', () => {
+    const text = read('.github/wiki/pages/Orchestrator-Guide.md') + read('.github/wiki/pages/Guards-Reference.md');
     for (const phrase of ['`test-writer`', '`- Test files:`', '`tests/**` when the line is absent', '`BAND_TEST_SURFACE`']) expect(text).toContain(phrase);
   });
 

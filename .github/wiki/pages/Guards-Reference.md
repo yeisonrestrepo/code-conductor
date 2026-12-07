@@ -61,17 +61,41 @@ A denial names the ids that matched, for example `Pattern ids: P7`. The ids are 
 
 ### Allowlist
 
-Permanent exceptions in `.claude/memory/bash-scan-allowlist.txt`:
-- One entry per line, blank lines and `#` comments ignored
-- Entry ending in `/` covers paths under that prefix (no `..` traversal)
-- Other entries match whole command tokens literally
+Permanent exceptions live in `.claude/memory/bash-scan-allowlist.txt`, one entry per line, blank lines and `#` comments ignored and whitespace trimmed. An entry ending in `/` covers paths under that prefix, rejecting any suffix that walks up the tree with `..`; any other entry matches a whole command token. **Entries match literally: regex metacharacters carry no special meaning, so `file.ts` matches `file.ts` and nothing else.** The installer ships this file once as a commented template and creates it only when it is absent; it never overwrites an existing one. Every line in it disarms patterns for matching commands, so give each entry a comment saying why it exists; an uncommented entry is a review smell. An agent may *propose* an entry but must never add one to clear its own denial.
 
 ### Triage mode
+
+Hit a block you believe is wrong? Re-run the command with `CC_GUARD3_WARN=1` and the guard asks instead of denying, carrying the same pattern ids. That is a triage aid for reporting a false positive while you keep working, not a configuration mode: the allowlist is the sanctioned permanent exception. The variable affects Guard 3 alone.
 
 ```bash
 CC_GUARD3_WARN=1  # ask instead of deny (triage aid, not a config mode)
 CC_HOOK_DEBUG=1   # show diagnostic lines
 ```
+
+### What Guard 3 learned
+
+Guard 3 is not a sandbox and not a security boundary. The interesting part is what it got wrong, because that is what the record documents.
+
+**It read quoted content as code.** A grep pattern, a commit message, an English sentence with a period: all scanned as though they were shell. Fixed in `1.31.x` by masking quoted spans before the checks, with two checks kept unmasked on purpose because a grep pattern and an alias value are the data those checks exist to read.
+
+**It read heredoc bodies as code.** Writing a file whose content contained `[`, `?`, a `$(...)`, or an odd number of apostrophes was denied by patterns written to catch *reads*. Four specimens accumulated across four consecutive working sessions before it was fixed in `1.33.0` by giving both scanners a sixth state. The argument is one sentence: **a heredoc body is content being written and is already inside the command string the scanner is holding, so it cannot flood anything.**
+
+### The honest numbers
+
+Every figure here is cited, and none of them is rounded in the project's favor.
+
+| Measurement | Value | Source |
+|---|---|---|
+| Guard 3 denials recovered from one real working session | **47 events, 43 unique commands** | `.claude/memory/project.md:991` |
+| ...of which flipped `deny` to `allow` after the `1.31.x` fixes | **36 of 43** | same table |
+| unplanned regressions from those fixes | **0** | same table |
+| that session's own denials, replayed verbatim against today's hook | **3: one now allowed, two still denied** | reproducible |
+| ...of the two still denied, the guard being **right** | **1** (a genuine shell loop) | corpus control row |
+| ...the guard being **wrong** | **1** (a surviving `P7` parity inversion) | recorded in `[BUG-041]`'s entry |
+
+The population in row 1 grew from 41 to 43 *mid-measurement, because two of the scripts written to perform the measurement were themselves denied by the bug they were measuring.* That sentence is in the record, not in the marketing.
+
+**One known false positive remains**, and it is named rather than buried: a mixed `grep` with pager pipelines still denies under `P7`. It is the residual the `[BUG-041]` entry describes, where the fragment starts inside an enclosing quoted region and every subsequent quote is parity-inverted.
 
 ## Guard 4: node_modules
 
@@ -89,7 +113,9 @@ CC_HOOK_DEBUG=1   # show diagnostic lines
 | **Enforces** | Writes must be inside the role's installed SNAP envelope scope |
 | **Data** | `.claude/memory/band-envelope.json` |
 
-Roles checked: `spec`, `plan`, `code`, `audit`, `qa`, `security`, `docs`, `release`, `test-writer`, `analyst`, `ux`. A role not holding `RW` or writing outside scope is denied. During a run, a `code` write inside the run's test surface and a `test-writer` write outside it are denied `BAND_TEST_SURFACE`, whatever the envelope's scope lists. Assumes cooperative agents (`agent_type` is taken on trust).
+Roles checked: `spec`, `plan`, `code`, `audit`, `qa`, `security`, `docs`, `release`, `test-writer`, `analyst`, `ux`. A write is checked against the nearest `.claude/memory/band-envelope.json` above its working directory, a SNAP v3 envelope. A malformed envelope, an agent that is not the envelope's role, a role not holding `RW`, or a path outside the envelope's `scope` globs (anchored at the band root, the directory whose `.claude/` holds the envelope) is denied with a named reason. The main session, any other agent, and any project without an envelope are untouched. It assumes cooperative agents: `agent_type` is a name taken on trust, and `Bash`, `NotebookEdit`, MCP write tools, and symlinked paths are not covered.
+
+During a run, Guard 5 also splits Build by path: a `code` write inside the run's test surface and a `test-writer` write outside it are denied `BAND_TEST_SURFACE`, whatever the envelope's scope lists, and a `test-writer` with no recorded test surface is denied every write. That split holds against the write tools only, and a file the test command changes is no tool write, so `orchestrate.mjs` checks it at the hand-back: `install` records a fingerprint of the work tree's changed, non-ignored files for each `test-writer` and `code` dispatch (it halts `ORCH_RUN_FILE_FULL` rather than write a fingerprint that would carry the run file past its 8 MiB bound), with the commit `HEAD` names and a hash of `.git/info/exclude` and of the `core.excludesFile` file, and `handback`, diffing against that recorded commit, halts `ORCH_HANDBACK_SURFACE_CROSSED`, naming the files, when one on the other role's side of the split changed during the dispatch, whatever `ops.f` lists, or when `HEAD` or either ignore file moved. A fingerprint that is missing or malformed, or that git can no longer check, halts `ORCH_HANDBACK_SPLIT_UNVERIFIED`, recovered with `resume`; the one case that fails open is a git already unavailable at `install`, whose hand-back is recorded with `split check: unavailable (<reason>)`. Two known false positives: a runner artifact outside the surface that no ignore rule hides (a coverage report, a cache) stops `test-writer` on every dispatch, so ignore its folder and delete it before `resume`; a snapshot created on `code`'s first passing run stops `code`, so review it and keep it (or delete it) before `resume`. `resume` does not revert a crossing: keep or revert the named files by hand first.
 
 ## Guard 6: Orchestrator Writes
 
@@ -98,7 +124,7 @@ Roles checked: `spec`, `plan`, `code`, `audit`, `qa`, `security`, `docs`, `relea
 | **Fires on** | `Write`, `Edit`, `create_file`, `write_file`, `Agent` and `SendMessage` during a live `/cc-orchestrate` run |
 | **Enforces** | Non-band writers may only touch the orchestrator's write surface |
 
-Allowed surface: `orchestrator-run.json`, `band-envelope.json`, `session-snapshot.json`, `.conductor/**`.
+While a `/cc-orchestrate` run is live, its run file `.claude/memory/orchestrator-run.json` binds it to one session by `session_id`. In that session, a write from anything but a band role (the main session, a payload carrying only `agent_id`, any other agent) is denied with `ORCH_WRITE_DENIED` unless its target lies inside the orchestrator's write surface, anchored at the run root. Allowed surface: `orchestrator-run.json`, `band-envelope.json`, `session-snapshot.json`, `.conductor/**`. Band roles stay under Guard 5. Outside a live run there is no Guard 6.
 
 Stale/invalid run files only warn the main session (`ORCH_RUN_STALE`, `ORCH_RUN_INVALID`), so a crashed run never locks it out; an invalid run file denies `code` and `test-writer` writes (`BAND_TEST_SURFACE`) and a role's nested dispatch (`ORCH_NESTED_DISPATCH`).
 
@@ -129,4 +155,22 @@ Chaining characters (`;`, `&`, `|`, backtick, `$(`, `<`, `>`, newline) are denie
 
 ## Unparseable Input
 
-Fails closed. Denied with one stderr line naming `CC_HOOK_ALLOW=1`, which overrides that denial alone and leaves every guard active on readable payloads.
+Fails closed. Denied with one stderr line naming `CC_HOOK_ALLOW=1`, which overrides that denial alone and leaves every guard active on readable payloads. Set `CC_HOOK_DEBUG=1` to see the diagnostic lines it otherwise swallows.
+
+## Flow status
+
+After each decision is written, the pre-tool-use hook appends one JSON line to `.claude/.flow-events.jsonl`: the tool, the verdict, the deciding guard and its reason code, the guards that passed before it, and a short target (a path relative to the project, an agent type, or the first word of a Bash command after any `VAR=value` words, never the full command; quotes are honored when finding that word, and an unclosed quote or a `$( )`, backtick or `${ }` substitution among those words records an empty target instead of a guess). The file is capped at about 160 KiB and rotated to its last 250 lines, it is git-ignored by the managed `.gitignore` block, and Guard 4 keeps the agent from reading it into context. Writing it can never block or change a tool call: any error is swallowed.
+
+- **Status line.** `--project` sets `"statusLine": {"type": "command", "command": "node .claude/flow-status.mjs"}` in `.claude/settings.json`. It shows one line below the prompt for the current session, for example `⛔ G3 P9 · 12 calls · 3 deny` after a denial or `✓ 12 calls · 3 deny` after an allow. Claude Code refreshes it when a new assistant message arrives, not on every tool call.
+- **`/cc-flow`.** Prints one lane per tool family with each guard's pass, deny and ask counts, then the newest 20 events.
+- **What Guard 4 covers.** It denies the `Read` tool on `.claude/.flow-events.jsonl` and on rotation's `.flow-events.jsonl.tmp`. A plain `cat .claude/.flow-events.jsonl` through Bash is not caught: Guard 3 looks for mass-dump shapes, not this file's name.
+- **`CC_FLOW_OFF=1`** stops the hook from writing events; the status line goes blank and `/cc-flow` says the log is off.
+- **An existing status line wins.** If your project or user `settings.json` already has a `statusLine`, the installer leaves both files untouched and prints a line saying the flow status line was skipped; `/cc-flow` still works, and you can set the entry above by hand. An entry whose command names `flow-status.mjs` is treated as the installer's own and kept current.
+
+## The other hooks
+
+- **context-guard** (project). Fires on every `UserPromptSubmit` and atomically increments a turn counter in `.claude/memory/turn-count.txt`. At 80% of the threshold it emits a CONTEXT WARNING; at or above the threshold, CONTEXT CRITICAL. The threshold is read from `.claude/memory/context-threshold.txt` (default 25). Ships for Unix (`context-guard.sh`) and Windows (`context-guard.ps1`). `CC_GUARD_DEBUG=1` prints debug info to stderr; `CC_PROJECT_ROOT` overrides the project root used for the memory directory.
+- **post-compact.** Fires after `/compact`. Resets the turn counter to 0, reads `project.md`, shows the timestamp of the last `/cc-checkpoint`, and reminds you to checkpoint if this session's context has not been saved. Ships for Unix and Windows.
+- **verbosity-remind** (global + project). Fires on every `UserPromptSubmit` and re-injects the active MIN/INFO/VERBOSE constraint, so the level does not drift as the window fills (BUG-014). The global hook defers to a project-level hook if one exists (upward traversal from `$PWD`), and the level is read from the nearest `.claude/memory/verbosity.md` ancestor file. Set `CC_VERBOSITY_SKIP=1` to disable it in CI/CD.
+
+  When `$HOME` is unset (some CI containers, `sudo -H` shells, minimal Docker images), `verbosity-remind.sh` exits 0 with no output and Claude falls back to MIN. Set `HOME` to the appropriate home directory in the container to restore full hook behavior. The hook never raises an error when `$HOME` is absent, so your session is never blocked.

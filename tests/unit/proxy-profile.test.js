@@ -129,7 +129,8 @@ describe('proxy front door documentation [FEAT-009 slice 2 AC7]', () => {
     const readme = read('README.md');
     expect(readme).toContain('### The proxy front door');
     for (const phrase of ['`- Proxy: off`', '`PROXY_WRAP_INVALID`', 'proxy-intent.mjs wrap-check', 'an instruction, not a hook']) expect(readme).toContain(phrase);
-    expect(readme).toMatch(/agents\/ +Band roles:[^\n]*\n(\|[^\n]*\n)*?\|[^\n]*\bproxy \(FEAT-009\)/);
+    // FEAT-079: the repository file map lives on the wiki's Architecture-Overview page.
+    expect(read('.github/wiki/pages/Architecture-Overview.md')).toMatch(/agents\/ +Band roles:[^\n]*\n(\|[^\n]*\n)*?\|[^\n]*\bproxy \(FEAT-009\)/);
   });
 
   it('the wiki band-roles page lists proxy as a Boundary-band agent that is not a band role', () => {
