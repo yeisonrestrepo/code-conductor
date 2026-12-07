@@ -22,6 +22,7 @@ code-conductor is a drop-in governance layer for [Claude Code](https://www.anthr
 | [Skills](Skills) | Cross-cutting behavior: simplifier, verbosity, memory-first |
 | [Memory Architecture](Memory-Architecture) | Project memory, personal memory and the lookup chain |
 | [Contributing](Contributing) | How work enters this repository |
+| [Orchestration Eval](Orchestration-Eval) | The opt-in, billed A/B eval harness at `tools/orch-eval.mjs` |
 | [FAQ](FAQ) | Common questions and troubleshooting |
 
 ---

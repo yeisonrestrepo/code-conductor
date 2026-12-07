@@ -1,0 +1,25 @@
+{
+  "comment": "Committed assumptions table for pricing one orch-eval run (FEAT-080, spec section 3). Every entry holding a figure carries the date it was recorded (the frozen-literal lesson of tools/README.md registry entry 3): when you change a number, re-date its entry. The printout built from this file labels itself an estimate; these are assumptions, not measurements.",
+  "model": "claude-sonnet-4-5",
+  "assumptions": {
+    "task_run": {
+      "comment": "One claude -p session over a single-command-scale corpus item in a small seeded workspace.",
+      "input_tokens": 60000,
+      "output_tokens": 12000,
+      "recorded": "2026-12-07"
+    },
+    "judge_call": {
+      "comment": "One claude -p judge call: judge-prompt.md plus request, rubric_focus and run artifacts in; a SCORE/REASON verdict out.",
+      "input_tokens": 20000,
+      "output_tokens": 500,
+      "recorded": "2026-12-07"
+    }
+  },
+  "prices_usd_per_million_tokens": {
+    "claude-sonnet-4-5": {
+      "input": 3,
+      "output": 15,
+      "recorded": "2026-12-07"
+    }
+  }
+}

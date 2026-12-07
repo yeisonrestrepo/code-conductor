@@ -1,0 +1,17 @@
+{
+  "id": "c04-implement-small-change",
+  "request": "Add a farewell(name) function to src/greet.js that returns the string Goodbye, <name>! and export it alongside greet. Keep greet unchanged.",
+  "workspace": {
+    "files": {
+      "src/greet.js": "export function greet(name) {\n  return `Hello, ${name}!`;\n}\n",
+      "src/main.js": "import { greet } from './greet.js';\n\nconsole.log(greet('world'));\n"
+    }
+  },
+  "expected_route": "/cc-implement",
+  "checks": [
+    { "kind": "file_contains", "path": "src/greet.js", "text": "farewell" },
+    { "kind": "file_contains", "path": "src/greet.js", "text": "Goodbye" },
+    { "kind": "file_contains", "path": "src/greet.js", "text": "return `Hello, ${name}!`;" }
+  ],
+  "rubric_focus": "The new farewell function is exported, returns exactly the requested string, and greet and the rest of the workspace are left untouched."
+}

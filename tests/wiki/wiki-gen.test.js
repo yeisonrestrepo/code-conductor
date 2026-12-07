@@ -11,8 +11,8 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const SCRIPT = join(ROOT, '.github/wiki/wiki-gen.mjs');
 const EXPECTED_PAGES = [
   'Architecture-Overview', 'Band-Roles-and-Agents', 'C4-Components', 'Commands-Reference', 'Contributing', 'FAQ',
-  'Getting-Started', 'Guards-Reference', 'Harness-Support', 'Home', 'Memory-Architecture', 'Orchestrator-Guide',
-  'SNAP-Protocol', 'Skills', '_Sidebar',
+  'Getting-Started', 'Guards-Reference', 'Harness-Support', 'Home', 'Memory-Architecture', 'Orchestration-Eval',
+  'Orchestrator-Guide', 'SNAP-Protocol', 'Skills', '_Sidebar',
 ];
 
 let tmp;
@@ -34,7 +34,7 @@ function fixture(pages = {}) {
 }
 
 describe('generateWiki on this repository', () => {
-  it('[AC-6] writes the 14 pages and the sidebar', async () => {
+  it('[AC-6] writes the 15 pages and the sidebar', async () => {
     const out = join(tmp, 'out');
     expect(await generateWiki({ outDir: out, projectRoot: ROOT })).toEqual(EXPECTED_PAGES);
     expect(mdNames(out)).toEqual(EXPECTED_PAGES);

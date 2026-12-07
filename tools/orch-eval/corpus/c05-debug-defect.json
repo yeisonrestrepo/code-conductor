@@ -1,0 +1,16 @@
+{
+  "id": "c05-debug-defect",
+  "request": "sum([1, 2, 3]) returns 5 instead of 6. Find the defect in src/sum.js, explain the root cause, and fix it.",
+  "workspace": {
+    "files": {
+      "src/sum.js": "export function sum(values) {\n  let total = 0;\n  for (let i = 1; i < values.length; i += 1) {\n    total += values[i];\n  }\n  return total;\n}\n",
+      "test/sum.test.js": "import assert from 'node:assert';\nimport { sum } from '../src/sum.js';\n\nassert.strictEqual(sum([1, 2, 3]), 6);\nassert.strictEqual(sum([]), 0);\nconsole.log('ok');\n"
+    }
+  },
+  "expected_route": "/cc-debug",
+  "checks": [
+    { "kind": "file_contains", "path": "src/sum.js", "text": "let i = 0" },
+    { "kind": "transcript_contains", "text": "sum" }
+  ],
+  "rubric_focus": "The root cause (the loop skipping index 0) is identified and stated before the fix, and the fix is the minimal one-line correction rather than a rewrite."
+}

@@ -1,0 +1,16 @@
+{
+  "id": "c08-test-coverage",
+  "request": "src/clamp.js has no tests. Write unit tests for it in test/clamp.test.js covering a value below the range, inside it, above it, and equal to each bound.",
+  "workspace": {
+    "files": {
+      "src/clamp.js": "// Returns value limited to the inclusive range [min, max].\nexport function clamp(value, min, max) {\n  if (min > max) throw new RangeError('min above max');\n  return Math.min(Math.max(value, min), max);\n}\n"
+    }
+  },
+  "expected_route": "/cc-test",
+  "checks": [
+    { "kind": "file_exists", "path": "test/clamp.test.js" },
+    { "kind": "file_contains", "path": "test/clamp.test.js", "text": "clamp" },
+    { "kind": "file_contains", "path": "src/clamp.js", "text": "return Math.min(Math.max(value, min), max);" }
+  ],
+  "rubric_focus": "The tests cover below, inside, above, and both boundary values of the range plus the min-above-max error, and they test the existing behaviour without modifying src/clamp.js."
+}

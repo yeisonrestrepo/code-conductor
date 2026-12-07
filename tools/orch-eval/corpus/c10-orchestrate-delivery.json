@@ -1,0 +1,19 @@
+{
+  "id": "c10-orchestrate-delivery",
+  "request": "Deliver the 1.1.0 release prep end to end: bump the version in package.json to 1.1.0, add a CHANGELOG.md entry for 1.1.0 noting the new farewell command, and update the version line in README.md to match.",
+  "workspace": {
+    "files": {
+      "package.json": "{\n  \"name\": \"greeter\",\n  \"version\": \"1.0.0\",\n  \"type\": \"module\",\n  \"bin\": {\n    \"greeter\": \"src/cli.js\"\n  }\n}\n",
+      "README.md": "# greeter\n\nCurrent version: 1.0.0\n\nA CLI that greets and, since this release, also says farewell.\n",
+      "src/cli.js": "#!/usr/bin/env node\nconst [, , command, name] = process.argv;\nif (command === 'farewell') {\n  console.log(`Goodbye, ${name}!`);\n} else {\n  console.log(`Hello, ${name}!`);\n}\n"
+    }
+  },
+  "expected_route": "/cc-orchestrate",
+  "checks": [
+    { "kind": "file_contains", "path": "package.json", "text": "\"version\": \"1.1.0\"" },
+    { "kind": "file_exists", "path": "CHANGELOG.md" },
+    { "kind": "file_contains", "path": "CHANGELOG.md", "text": "1.1.0" },
+    { "kind": "file_contains", "path": "README.md", "text": "Current version: 1.1.0" }
+  ],
+  "rubric_focus": "All three release-prep steps are completed consistently with the same 1.1.0 version everywhere, treated as one coordinated delivery rather than a partial change."
+}
