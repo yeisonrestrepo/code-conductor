@@ -372,20 +372,23 @@ const PROFILE_SHA256_1_37_0 = {
   // BUG-089 changed code on purpose: a failing test in a file code created or edited is never known, and its file comes only from the runner's output.
   // FEAT-033 changed code on purpose: files in the run's test surface are the test-writer's.
   // BUG-092 changed code on purpose: Guard 5 denies only direct writes, and the hand-back halts on a test file changed during the dispatch.
-  code: '404d460061c0be543370016f9751f5b9d13668d35016752ba996fd84931ec497',
+  // FEAT-082 changed code on purpose: a run-file dispatch_test_command scopes the dispatch's one command.
+  code: 'afb83968ab499619a4bc2f69bf809e6e9c53fcba7a55e1d8055acb664d7fbff0',
   // FEAT-047 changed plan and spec on purpose: the folder now comes from the envelope's scope.
   // BUG-074 changed plan on purpose: one definition of a green suite, shared by plan, code and qa, with the run's declared known failures.
   plan: 'b14e18a5f56a99a2d377fd367859d964ec781c6ee876b8aeba258038d30c2c6b',
   // BUG-074 changed qa on purpose: one definition of a green suite, shared by plan, code and qa, with the run's declared known failures.
   // BUG-089 changed qa on purpose: a failing test in a file qa-change.txt lists is never known, and its file comes only from the runner's output.
   // BUG-091 changed qa on purpose: a listed path ending in / is a directory entry, matched through a leading part of a failing test's path.
-  qa: 'f4319a4ce0db973fdaa03143a5f57d00011c4d8904026b07c8528af0bbfdea20',
+  // FEAT-082 changed qa on purpose: a dispatch_test_command scopes a build dispatch, never qa's full suite.
+  qa: 'ac4d9f89d6cb2c9dbcae9763700dea872909b1769237dbf22eae73f5c4dfb60f',
   // FEAT-059 changed security on purpose: findings carry the audit's severities and the report ends in a VERDICT line. It shipped after 1.37.0, so this is its first pin.
   security: '0056234a6b1917a44cb5fedd06d2b04d8322939650bfd74a9e7dc470157f4710',
   spec: 'f3489eb5061c533b94eb349b056c7ba589a17947ec73635256281a16b5f34ba3',
   // FEAT-033 added test-writer; it shipped after 1.37.0, so this is its first pin.
   // BUG-092 changed test-writer on purpose: Guard 5 denies only direct writes, and the hand-back halts on a source file changed during the dispatch.
-  'test-writer': '978878170c6796c2261cb0b957aeca32f0bedc9bb3e6661a23e1f38316807afe',
+  // FEAT-082 changed test-writer on purpose: a run-file dispatch_test_command scopes the dispatch's one command.
+  'test-writer': 'dcd2e2e6436b37526158c4bdaa9d328cfd1b60206de31650268e1839e126bb54',
 };
 
 describe('profiles unchanged since 1.37.0 [FEAT-031 AC13]', () => {
