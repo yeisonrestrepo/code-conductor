@@ -6,11 +6,16 @@ code-conductor uses a two-tier memory system: shared project memory (committed t
 
 ```
 ~/.claude/memory/
-  personal.md      ← local only, never committed
-  verbosity.md     ← MIN/INFO/VERBOSE level
+  personal.md      local only, never committed: your cross-project preferences
+                   and shortcuts, read at session start alongside project memory
+  verbosity.md     agent-managed, set by the installer: active MIN/INFO/VERBOSE level
 
 <project>/.claude/memory/
-  project.md       ← in git, shared with the team
+  project.md       in git, shared with the team: decisions, conventions,
+                   debt, workarounds
+  personal.md      local only, never committed: this project's copy, written by
+                   /cc-checkpoint and read by /cc-resume; wins on any clash with
+                   the global copy, because the most specific layer wins
 ```
 
 ## What goes where
@@ -35,7 +40,7 @@ This is the single biggest token saver: most questions about conventions, decisi
 
 ## `/cc-checkpoint`
 
-Writes to both memory files. Run it:
+Writes `project.md` and the project's `personal.md`. Run it:
 
 - Before `/compact`
 - After completing a feature
@@ -47,7 +52,7 @@ Every decision captured once is a conversation the team never has again.
 
 ## Local State Cache
 
-On top of markdown memory, `/cc-implement` Step 6 records task state to SQLite:
+On top of the markdown memory, `/cc-implement`'s Step 6 hook records each task's final state to a local SQLite cache at `.conductor/cache.db`, written by the bundled `scripts/conductor-db.mjs` engine, a zero-dependency ES module wrapping Node's built-in `node:sqlite`.
 
 | Property | Value |
 |----------|-------|
@@ -57,17 +62,22 @@ On top of markdown memory, `/cc-implement` Step 6 records task state to SQLite:
 | Schema | v2 (ARCH-008): `task_state`, `sessions`, `snapshots`, `raw_history` |
 | Gitignored | Yes (`.conductor/` is local-only) |
 
+- **Schema (v2, ARCH-008):** `task_state(plan_file, task_id, state, updated_at)` keyed by `(plan_file, task_id)`, with `plan_file` normalized to a repo-relative POSIX path so the same plan de-duplicates across working directories; plus `sessions`, `snapshots` (one verbatim SNAP blob per git commit, newest wins), and `raw_history`. Upserts on every write.
+- **Runtime-gated:** `node:sqlite` needs Node `>= 22.5`, so every caller probes the Node version and self-disables below it. `engines.node` stays `>=20`; the cache is an optimization, never a requirement.
+- **Non-authoritative and fail-safe:** the plan markdown and the `.claude/memory/session-snapshot.json` handoff remain the sources of truth. Every failure path (absent `node:sqlite`, a corrupt or non-regular file at the db path, `SQLITE_BUSY`, a newer schema, CLI misuse) degrades to a single `CONDUCTOR_DB:` stderr line and exit 0. A corrupt db is renamed aside, never deleted, and recreated.
+- **Gitignored:** `.conductor/` is local-only and never committed.
+
 ### Phase-Entry Resume
 
-`/cc-spec`, `/cc-plan`, and `/cc-implement` open each phase by running `resume-read.mjs`:
+`/cc-spec`, `/cc-plan` and `/cc-implement` open each phase by running `scripts/resume-read.mjs`, which resolves the current git commit hash and restores any context stored for it, surviving branch switches and rollbacks:
 
 1. Resolve current git commit hash
-2. Look for a DB snapshot for that commit → use it if found
-3. Fall back to `.claude/memory/session-snapshot.json`
+2. Look for a valid DB snapshot for that commit → it wins if found
+3. Fall back to the `.claude/memory/session-snapshot.json` handoff written by `/cc-compact`
 4. Clean miss → start fresh
-5. Corrupt handoff → halt with `SNAP_INVALID` (exit 4)
+5. A readable-but-corrupt handoff → halt the phase (exit `4`) with a `SNAP_INVALID` notice so you can inspect it
 
-This means work survives branch switches, rollbacks, and multi-day gaps.
+A hit prints a `RESUME_HIT` block the command adopts as its starting context. This means work survives branch switches, rollbacks, and multi-day gaps. This completed the **ARCH-008** milestone: relational schema (v1.20.0), checkpoint/compact writers (v1.21.0), phase-entry readers (v1.22.0).
 
 ## Session State Files
 

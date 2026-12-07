@@ -39,7 +39,7 @@ Controls response length per turn. Set at install with `--verbosity`, stored in 
 
 Before reading any file, walk this chain and stop at the first hit:
 
-1. **Memory** — `project.md` + `personal.md`
+1. **Memory** — `.claude/memory/project.md` and both `personal.md` copies (`~/.claude/memory/` and `.claude/memory/`)
 2. **Grep / Glob** — pattern search
 3. **Targeted read** — last resort, always `offset` + `limit`, max 150 lines
 
@@ -65,7 +65,7 @@ An interactive run asks first, and the default is Yes. A non-interactive run ins
 
 They are third-party code and run with the agent's permissions. Impeccable's hook runs on the agent's edits even when you deny the model's own commands, and can download Impeccable's engine binary (checksum-verified) on first use. The Impeccable skill fetches visual directions from `impeccable.style` when a new design starts, and its content is signed by the vendor and not pinned to a commit, so the installer records the sha256 of each installed file.
 
-The outcome, the pins and those digests are written to `.claude/frontend-skills.json`. If an install cannot run, the installer prints the manual command and still succeeds.
+The outcome, the pins and those digests are written to `.claude/frontend-skills.json`. The installer turns the CLIs' telemetry off (`DISABLE_TELEMETRY`, `DO_NOT_TRACK`). If an install cannot run, the installer prints the manual command and still succeeds.
 
 ## Retired
 

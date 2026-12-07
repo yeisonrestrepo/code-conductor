@@ -118,13 +118,18 @@ Before `/compact`, after completing a feature, and after key architectural decis
 
 ### How much does code-conductor save?
 
-Depends on your usage pattern. The biggest savings come from:
+Depends on your usage pattern. Claude Code is priced in tokens, and unstructured sessions waste them in predictable ways; code-conductor attacks each one:
 
-- Guard 1 blocking unbounded file reads
-- Guard 3 blocking mass content dumps (47 denials measured in one real session)
-- Memory-first lookup chain avoiding file reads entirely
-- SNAP handoffs being 15%+ smaller than markdown
-- Verbosity MIN producing one-sentence responses
+| Mechanism | What it does |
+|---|---|
+| **memory-first lookup chain** | Before reading any file, the agent checks project and personal memory, then Grep/Glob, and only then does a targeted read, always bounded, max 150 lines. |
+| **Guard 1: large-file reads** | A `Read` of a file over 150 lines with no `limit` is **denied before it runs**, with a redirect to the lookup chain. |
+| **Guard 3: mass content dumps** | Every Bash command is scanned against twelve dump patterns (`cat *.ts`, unbounded `find`, recursive match-all greps, shell read-loops, and more) and denied with a targeted alternative. In one measured real-world session it caught **47 denial events across 43 unique commands**. |
+| **Guard 4: node_modules** | Reads into `node_modules` are denied outright. Your context window is not for vendored code. |
+| **Agent delegation** | Exploration runs in sub-agents that return a summary of at most 200 words. Intermediate data never enters the main context. |
+| **SNAP handoffs** | Phase state is serialized as minified single-line JSON, schema-validated, at least 15% smaller than the markdown format it replaced. |
+| **Context turn counter** | A hook counts turns and warns at 80% of a configurable threshold, then flags critical, so you compact on *your* schedule, at a phase boundary, with state snapshotted, instead of letting auto-compact shred the session. |
+| **Verbosity control** | Responses default to `MIN` (one sentence plus a change list). A hook re-injects the level every turn so it never drifts as the window fills. `INFO` and `VERBOSE` are available per install. |
 
 ### Does code-conductor itself consume tokens?
 
