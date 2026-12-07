@@ -16,11 +16,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "bash -c 'h=\".claude/hooks/post-compact.sh\"; [ -f \"$h\" ] && bash \"$h\" || exit 0'"
-          },
-          {
-            "type": "command",
-            "command": "powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -File \".claude/hooks/post-compact.ps1\""
+            "command": "node --input-type=commonjs -e \"const p=require('path').resolve(process.env.CLAUDE_PROJECT_DIR||'.','.claude/hooks/shell-hook.mjs');require('fs').existsSync(p)&&import(require('url').pathToFileURL(p).href).then(m=>m.main(process.argv[1]))\" post-compact.sh"
           }
         ]
       }
@@ -31,15 +27,11 @@
         "hooks": [
           {
             "type": "command",
-            "command": "bash -c 'set +e; _dir=\"${PWD:-}\"; _prev=\"\"; _iters=0; while [ \"$_dir\" != \"$_prev\" ] && [ \"$_iters\" -lt 40 ]; do _h=\"$_dir/.claude/hooks/verbosity-remind.sh\"; [ -f \"$_h\" ] && [ -r \"$_h\" ] && { bash \"$_h\"; exit $?; }; _prev=\"$_dir\"; _dir=\"${_dir%/*}\"; [ -z \"$_dir\" ] && _dir=/; _iters=$((_iters+1)); done; exit 0'"
+            "command": "node --input-type=commonjs -e \"const p=require('path').resolve(process.env.CLAUDE_PROJECT_DIR||'.','.claude/hooks/shell-hook.mjs');require('fs').existsSync(p)&&import(require('url').pathToFileURL(p).href).then(m=>m.main(process.argv[1]))\" verbosity-remind.sh"
           },
           {
             "type": "command",
-            "command": "bash -c 'set +e; _dir=\"${PWD:-}\"; _prev=\"\"; _i=0; while [ \"$_dir\" != \"$_prev\" ] && [ \"$_i\" -lt 40 ]; do _h=\"$_dir/.claude/hooks/context-guard.sh\"; [ -f \"$_h\" ] && [ -r \"$_h\" ] && { CC_PROJECT_ROOT=\"$_dir\" bash \"$_h\"; exit $?; }; _prev=\"$_dir\"; _dir=\"${_dir%/*}\"; [ -z \"$_dir\" ] && _dir=/; _i=$((_i+1)); done; exit 0'"
-          },
-          {
-            "type": "command",
-            "command": "powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -File \".claude/hooks/context-guard.ps1\""
+            "command": "node --input-type=commonjs -e \"const p=require('path').resolve(process.env.CLAUDE_PROJECT_DIR||'.','.claude/hooks/shell-hook.mjs');require('fs').existsSync(p)&&import(require('url').pathToFileURL(p).href).then(m=>m.main(process.argv[1]))\" context-guard.sh"
           }
         ]
       }
