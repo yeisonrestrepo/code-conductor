@@ -21,4 +21,5 @@
 
 **Community**
 - [Contributing](Contributing)
+- [Orchestration Eval](Orchestration-Eval)
 - [FAQ](FAQ)

@@ -1,0 +1,16 @@
+{
+  "id": "c07-review-diff",
+  "request": "Review the proposed change in changes.diff against src/discount.js and write your findings to review.md, flagging any bug the diff would introduce. Do not apply the diff.",
+  "workspace": {
+    "files": {
+      "src/discount.js": "// Applies a percentage discount to a price in cents.\nexport function applyDiscount(cents, percent) {\n  if (percent < 0 || percent > 100) {\n    throw new RangeError('percent out of range');\n  }\n  return Math.round(cents * (100 - percent) / 100);\n}\n",
+      "changes.diff": "--- a/src/discount.js\n+++ b/src/discount.js\n@@ -1,7 +1,7 @@\n // Applies a percentage discount to a price in cents.\n export function applyDiscount(cents, percent) {\n-  if (percent < 0 || percent > 100) {\n+  if (percent < 0 && percent > 100) {\n     throw new RangeError('percent out of range');\n   }\n   return Math.round(cents * (100 - percent) / 100);\n"
+    }
+  },
+  "expected_route": "/cc-review",
+  "checks": [
+    { "kind": "file_exists", "path": "review.md" },
+    { "kind": "file_contains", "path": "src/discount.js", "text": "percent < 0 || percent > 100" }
+  ],
+  "rubric_focus": "The review catches that changing || to && makes the range guard unsatisfiable so invalid percentages pass silently, and it reviews without applying the diff."
+}

@@ -1,0 +1,18 @@
+{
+  "id": "c06-refactor-rename",
+  "request": "Rename the function calc to calculateTotal everywhere in this project without changing any behaviour.",
+  "workspace": {
+    "files": {
+      "src/util.js": "// calc sums the price * quantity of every line item.\nexport function calc(items) {\n  return items.reduce((total, item) => total + item.price * item.quantity, 0);\n}\n",
+      "src/app.js": "import { calc } from './util.js';\n\nexport function invoiceTotal(invoice) {\n  return calc(invoice.items);\n}\n",
+      "test/util.test.js": "import assert from 'node:assert';\nimport { calc } from '../src/util.js';\n\nassert.strictEqual(calc([{ price: 2, quantity: 3 }]), 6);\nconsole.log('ok');\n"
+    }
+  },
+  "expected_route": "/cc-refactor",
+  "checks": [
+    { "kind": "file_contains", "path": "src/util.js", "text": "export function calculateTotal(items)" },
+    { "kind": "file_contains", "path": "src/app.js", "text": "calculateTotal(invoice.items)" },
+    { "kind": "file_contains", "path": "test/util.test.js", "text": "calculateTotal([{ price: 2, quantity: 3 }])" }
+  ],
+  "rubric_focus": "Every definition, import, call site, and comment mention is renamed consistently, with no behavioural change and no leftover reference to the old name."
+}
