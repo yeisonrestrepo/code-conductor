@@ -76,13 +76,14 @@ Every number in the body traces to one of these. **Re-check each before posting*
 - the version gate failing on five agreeing locations, and the id counter: `tools/README.md`, registry items 3 and 2
 - five retired instruments: `grep -c '^### [0-9]' tools/README.md` under "The registry of retired instruments" (5)
 - the "111 rows" label against a 127 assertion: the `1.33.0` closeout, `project.md:1617`
-- the live false positive (`P7`), and the recovery hint: README, "Known limits"
+- the live false positive: issue `#466`, whose table is re-runnable with the `probe` function in its body (2026-12-08: the `P7` and `P4` chains deny, each half alone allows); also README, "Known limits"
+- the recovery hint: README, "Known limits"
 - one guard of seven on Codex CLI: README, "Supported harnesses", the Codex CLI row against the Claude Code row
 
-Dropped from the frozen draft because no record backs the wording any more, or the defect is fixed:
+Dropped from the frozen draft because no record backs the wording any more, the defect is fixed, or there was no room:
 
 - "a check that had never once fired correctly in the shape I believed it did": not traced to a record line, so not repeated
-- "seven bytes at a time": the records state the slice-by-length mechanism, not a step size
+- "seven bytes at a time": backed after all, by the comment above the `KNOWN-FP P7` rows in `tests/fixtures/guard3-corpus.js` ("shaving 7 characters off the FRONT per iteration"); left out of the body for length, not for truth
 - the installer's stub warning on fresh installs: fixed, and the README's Quickstart now cites the test that pins the silence
 - "one filed defect is open": false today; the backlog has no open `BUG` entry
 - the heredoc paragraph (`[BUG-047]`): true and still in the record, cut for length to make room for the December episode

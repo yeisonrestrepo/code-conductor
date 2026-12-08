@@ -23,7 +23,7 @@ Corollary: **when someone finds something wrong, confirm it in the open and link
 - [X] `[FEAT-038]` shipped: GitHub topics set, `package.json` keywords published, About line written
 - [X] The deny, adapt, allow GIF exported from the recording and embedded at the top of the README
 - [X] Social preview set, or GitHub's default card deliberately kept, decided when the GIF exists, with the card previewed once against the final About line
-- [ ] One open, well-specified defect labeled `help wanted` on GitHub, written the way this project files one (what happens, the reproduction, the cause, what is expected). It is the exemplar of how a defect is filed here, and an honest open issue is an invitation to contribute. This line names no id on purpose: it first named `[BUG-045]`, which closed in `1.39.1` and left the line stale. Pick the issue on posting eve from what is open that day; if nothing is open, say so in the post, do not invent one
+- [X] One open, well-specified defect labeled `help wanted` on GitHub, written the way this project files one (what happens, the reproduction, the cause, what is expected). It is the exemplar of how a defect is filed here, and an honest open issue is an invitation to contribute. This line names no id on purpose: it first named `[BUG-045]`, which closed in `1.39.1` and left the line stale. Pick the issue on posting eve from what is open that day; if nothing is open, say so in the post, do not invent one
 
 ## Channels
 
