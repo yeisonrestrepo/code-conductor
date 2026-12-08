@@ -156,4 +156,49 @@ describe('Guard 3 port', () => {
   it.each(EXCEPTIONS.map(r => [r.label, r]))('exception: %s', (_label, row) => {
     assertVerdict(row, row.portVerdict);
   });
+
+  // Issue #454: P1 accepts depths 0 and 1 and nothing else, and its denial names
+  // the accepted form plus Bash fallbacks the guard itself allows, so the message
+  // alone is enough on a host that exposes neither the Grep nor the Glob tool.
+  describe('P1 depth boundary and denial message [#454]', () => {
+    it.each([
+      ['find . -maxdepth 1 -name "*.ts"', 'allow'],
+      ['find . -maxdepth 0', 'allow'],
+      ['find . -maxdepth 2 -name "*.ts"', 'deny'],
+      ['find . -name "*.ts"', 'deny'],
+    ])('%s -> %s', (command, verdict) => {
+      assertVerdict({ command }, verdict);
+    });
+
+    it('a P1 denial names -maxdepth 1 and the allowed Bash fallbacks', () => {
+      const r = runRow({ command: 'find . -name "*.ts"' });
+      const reason = r.decision.permissionDecisionReason;
+      expect(r.decision.permissionDecision).toBe('deny');
+      expect(reason).toMatch(/Pattern ids: P1/);
+      expect(reason).toContain('-maxdepth 1');
+      expect(reason).toContain('-maxdepth 0');
+      expect(reason).toContain('git ls-files');
+      expect(reason).toContain('ls <dir>');
+      expect(reason).toContain('grep -rn');
+      expect(reason).toMatch(/Authorized alternatives/);
+      expect(reason).toMatch(/operator policy/);
+    });
+
+    it('a P8 denial names the accepted ls form', () => {
+      const r = runRow({ command: 'ls -R' });
+      const reason = r.decision.permissionDecisionReason;
+      expect(r.decision.permissionDecision).toBe('deny');
+      expect(reason).toMatch(/Pattern ids: P8/);
+      expect(reason).toContain('without -R or --recursive');
+    });
+
+    it('a denial without a per-pattern remedy keeps the generic tail only', () => {
+      const r = runRow({ command: 'cat *.ts' });
+      const reason = r.decision.permissionDecisionReason;
+      expect(r.decision.permissionDecision).toBe('deny');
+      expect(reason).toMatch(/Pattern ids: P4/);
+      expect(reason).not.toContain('git ls-files');
+      expect(reason).toMatch(/Authorized alternatives/);
+    });
+  });
 });
