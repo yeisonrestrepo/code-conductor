@@ -18,12 +18,12 @@ Corollary: **when someone finds something wrong, confirm it in the open and link
 - [ ] `node tools/version-gate.mjs` reports `VERSION_GATE_OK`
 - [ ] `node tools/record-parity.mjs` reports `RECORD_PARITY_OK`
 - [ ] Every figure in the Show HN body re-verified against the sources listed at the end of `SHOW-HN-DRAFT.md`
-- [ ] The recording made, watched once end to end, and scene 3 confirmed to allow
+- [X] The recording made, watched once end to end, and scene 3 confirmed to allow
 - [ ] **README's Quickstart transcript re-verified against a pristine scratch install, on the day of posting.** Not a remembered run, not a run from last week: a fresh `mktemp -d`, a fresh `HOME`, one invocation. **The cheapest claim for a reader to falsify must be the best-verified one.** This line exists because the Quickstart shipped once with output a fresh install does not produce, after an agent ran the installer twice and attributed the second run's output to the first.
-- [ ] `[FEAT-038]` shipped: GitHub topics set, `package.json` keywords published, About line written
-- [ ] The deny, adapt, allow GIF exported from the recording and embedded at the top of the README
-- [ ] Social preview set, or GitHub's default card deliberately kept, decided when the GIF exists, with the card previewed once against the final About line
-- [ ] `[BUG-045]` published as a GitHub issue, verbatim from its backlog entry including the priced ritual, labeled `help wanted`: it is the exemplar of how this project files a defect, and an open, honest, well-specified issue is an invitation to contribute
+- [X] `[FEAT-038]` shipped: GitHub topics set, `package.json` keywords published, About line written
+- [X] The deny, adapt, allow GIF exported from the recording and embedded at the top of the README
+- [X] Social preview set, or GitHub's default card deliberately kept, decided when the GIF exists, with the card previewed once against the final About line
+- [ ] One open, well-specified defect labeled `help wanted` on GitHub, written the way this project files one (what happens, the reproduction, the cause, what is expected). It is the exemplar of how a defect is filed here, and an honest open issue is an invitation to contribute. This line names no id on purpose: it first named `[BUG-045]`, which closed in `1.39.1` and left the line stale. Pick the issue on posting eve from what is open that day; if nothing is open, say so in the post, do not invent one
 
 ## Channels
 
