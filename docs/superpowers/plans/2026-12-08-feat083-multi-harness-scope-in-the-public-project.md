@@ -107,28 +107,28 @@ A governance layer built for Claude Code that installs slash commands, hooks, gu
 - Modify: `.github/wiki/pages/FAQ.md` (line 7)
 - Test: `tests/tools/repo-invariants.test.js` (FEAT-038 test updated; one new test in the same `describe`)
 
-- [ ] [T-001] Tests first, then the descriptions
-  - [ ] [T-001-A] Modify `tests/tools/repo-invariants.test.js`, test `describes itself with the one sentence and keyword list both listings carry` (lines 96-111): the `toBe` string becomes V1 exactly; the `keywords` `toEqual` array becomes V2 in V2's order; the ASCII and one-sentence assertions stay unchanged. Its comment gains one line: the same sentence is the root `CLAUDE.md` Project Identity description (FEAT-083), and the keyword list is again identical to the topic list.
-  - [ ] [T-001-B] Modify `tests/tools/repo-invariants.test.js`: add the test `states the same harness scope on every repository description surface [FEAT-083]` right after the FEAT-038 test, inside the same `describe`, per Decisions 1 to 4. A comment says why: coverage differs by harness, so every opening must name the four and carry the qualifier, and the list must not outlive an installer flag. Body, ≤30 lines: a local `norm = (t) => t.replace(/\r\n/g, '\n')`; `opening(text)` and `faqAnswer(text)` slicers that throw when their boundary is missing; `surfaces = { 'package.json description': pkg.description, 'README.md opening': opening(read('README.md')), 'Home.md opening': opening(read('.github/wiki/pages/Home.md')), 'FAQ.md What is code-conductor?': faqAnswer(read('.github/wiki/pages/FAQ.md')), 'CLAUDE.md Description': claudeLine }`; for each, the missing names among `['Claude Code', 'OpenCode', 'Antigravity CLI', 'Codex CLI']` plus `'differs by harness'` when `/differs by harness/i` does not match; expect the map of non-empty entries `toEqual({})`; expect `claudeLine` `toBe(pkg.description)`; expect `read('bin/code-conductor.mjs')` to contain each of `'--opencode'`, `'--antigravity'`, `'--codex'` (quotes included).
-  - [ ] [T-001-C] Run `npx vitest run tests/tools/repo-invariants.test.js`. Expected red, the file's full match set: the FEAT-038 test and the new FEAT-083 test FAIL; every other test in the file PASSES (Test predictions). Any other result halts the task.
-  - [ ] [T-001-D] Modify `package.json`: `description` becomes V1; `keywords` becomes V2 in V2's order. No other field changes; two-space JSON with a trailing newline, as today.
-  - [ ] [T-001-E] Modify `CLAUDE.md` line 7: `- Description: ` followed by V1. No other line changes.
-  - [ ] [T-001-F] Modify `.github/wiki/pages/Home.md`: insert a blank line and the Home paragraph (Exact values) after line 5, so it sits before the `---` rule at today's line 7. Lines 1-5 do not change.
-  - [ ] [T-001-G] Modify `.github/wiki/pages/FAQ.md` line 7: replace it with the FAQ answer (Exact values). The heading at line 5 and the next `### ` question do not change.
-  - [ ] [T-001-H] Check the record files did not move: `git diff --stat -- VERSION CHANGELOG.md "AGENT-READABLE BACKLOG.md" package-lock.json .claude/memory` prints nothing, and `git diff package.json` shows only the `description` and `keywords` hunks.
-  - [ ] [T-001-I] Run `npx vitest run tests/tools/repo-invariants.test.js`. Expected: every test in the file passes.
-  - [ ] [T-001-J] `git add -u package.json CLAUDE.md .github/wiki/pages/Home.md .github/wiki/pages/FAQ.md tests/tools/repo-invariants.test.js docs/superpowers/plans/2026-12-08-feat083-multi-harness-scope-in-the-public-project.md`
-  - [ ] [T-001-K] `git commit -m "docs: state the multi-harness scope in every public project description [FEAT-083]"`
+- [X] [T-001] Tests first, then the descriptions
+  - [X] [T-001-A] Modify `tests/tools/repo-invariants.test.js`, test `describes itself with the one sentence and keyword list both listings carry` (lines 96-111): the `toBe` string becomes V1 exactly; the `keywords` `toEqual` array becomes V2 in V2's order; the ASCII and one-sentence assertions stay unchanged. Its comment gains one line: the same sentence is the root `CLAUDE.md` Project Identity description (FEAT-083), and the keyword list is again identical to the topic list.
+  - [X] [T-001-B] Modify `tests/tools/repo-invariants.test.js`: add the test `states the same harness scope on every repository description surface [FEAT-083]` right after the FEAT-038 test, inside the same `describe`, per Decisions 1 to 4. A comment says why: coverage differs by harness, so every opening must name the four and carry the qualifier, and the list must not outlive an installer flag. Body, ≤30 lines: a local `norm = (t) => t.replace(/\r\n/g, '\n')`; `opening(text)` and `faqAnswer(text)` slicers that throw when their boundary is missing; `surfaces = { 'package.json description': pkg.description, 'README.md opening': opening(read('README.md')), 'Home.md opening': opening(read('.github/wiki/pages/Home.md')), 'FAQ.md What is code-conductor?': faqAnswer(read('.github/wiki/pages/FAQ.md')), 'CLAUDE.md Description': claudeLine }`; for each, the missing names among `['Claude Code', 'OpenCode', 'Antigravity CLI', 'Codex CLI']` plus `'differs by harness'` when `/differs by harness/i` does not match; expect the map of non-empty entries `toEqual({})`; expect `claudeLine` `toBe(pkg.description)`; expect `read('bin/code-conductor.mjs')` to contain each of `'--opencode'`, `'--antigravity'`, `'--codex'` (quotes included).
+  - [X] [T-001-C] Run `npx vitest run tests/tools/repo-invariants.test.js`. Expected red, the file's full match set: the FEAT-038 test and the new FEAT-083 test FAIL; every other test in the file PASSES (Test predictions). Any other result halts the task.
+  - [X] [T-001-D] Modify `package.json`: `description` becomes V1; `keywords` becomes V2 in V2's order. No other field changes; two-space JSON with a trailing newline, as today.
+  - [X] [T-001-E] Modify `CLAUDE.md` line 7: `- Description: ` followed by V1. No other line changes.
+  - [X] [T-001-F] Modify `.github/wiki/pages/Home.md`: insert a blank line and the Home paragraph (Exact values) after line 5, so it sits before the `---` rule at today's line 7. Lines 1-5 do not change.
+  - [X] [T-001-G] Modify `.github/wiki/pages/FAQ.md` line 7: replace it with the FAQ answer (Exact values). The heading at line 5 and the next `### ` question do not change.
+  - [X] [T-001-H] Check the record files did not move: `git diff --stat -- VERSION CHANGELOG.md "AGENT-READABLE BACKLOG.md" package-lock.json .claude/memory` prints nothing, and `git diff package.json` shows only the `description` and `keywords` hunks.
+  - [X] [T-001-I] Run `npx vitest run tests/tools/repo-invariants.test.js`. Expected: every test in the file passes.
+  - [X] [T-001-J] `git add -u package.json CLAUDE.md .github/wiki/pages/Home.md .github/wiki/pages/FAQ.md tests/tools/repo-invariants.test.js docs/superpowers/plans/2026-12-08-feat083-multi-harness-scope-in-the-public-project.md`
+  - [X] [T-001-K] `git commit -m "docs: state the multi-harness scope in every public project description [FEAT-083]"`
 
 ### Task 2: closeout
 
-- [ ] [T-002] Full suite
-  - [ ] [T-002-A] Run `npm test`. Expected: exit 0, no failure, no new skip (Test predictions); `tools/skip-baseline.json` is not edited.
-  - [ ] [T-002-B] `git add -u docs/superpowers/plans/2026-12-08-feat083-multi-harness-scope-in-the-public-project.md`, `git commit -m "docs: tick the FEAT-083 plan [FEAT-083]"`.
+- [X] [T-002] Full suite
+  - [X] [T-002-A] Run `npm test`. Expected: exit 0, no failure, no new skip (Test predictions); `tools/skip-baseline.json` is not edited.
+  - [X] [T-002-B] `git add -u docs/superpowers/plans/2026-12-08-feat083-multi-harness-scope-in-the-public-project.md`, `git commit -m "docs: tick the FEAT-083 plan [FEAT-083]"`.
 
 ## Test list
 
-- [ ] [T-101] `tests/tools/repo-invariants.test.js` (Task 1): the FEAT-038 test pins V1 and V2 (ASCII and one-sentence rules unchanged); the new FEAT-083 test asserts the `package.json` description, the README opening, the wiki Home opening, the wiki FAQ "What is code-conductor?" answer and the root `CLAUDE.md` description each name Claude Code, OpenCode, Antigravity CLI and Codex CLI and carry "differs by harness"; that the `CLAUDE.md` description equals the `package.json` one; and that `bin/code-conductor.mjs` parses `--opencode`, `--antigravity` and `--codex`.
+- [X] [T-101] `tests/tools/repo-invariants.test.js` (Task 1): the FEAT-038 test pins V1 and V2 (ASCII and one-sentence rules unchanged); the new FEAT-083 test asserts the `package.json` description, the README opening, the wiki Home opening, the wiki FAQ "What is code-conductor?" answer and the root `CLAUDE.md` description each name Claude Code, OpenCode, Antigravity CLI and Codex CLI and carry "differs by harness"; that the `CLAUDE.md` description equals the `package.json` one; and that `bin/code-conductor.mjs` parses `--opencode`, `--antigravity` and `--codex`.
 
 ## Commit order
 

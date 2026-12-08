@@ -1,19 +1,25 @@
 {
   "name": "@yeison.restrepo.r/code-conductor",
   "version": "1.63.0",
-  "description": "A governance layer for Claude Code sessions: hooks that check an agent's commands before they run, a spec-first workflow, and project memory the next session reads.",
+  "description": "A governance layer built for Claude Code that also installs for OpenCode, Antigravity CLI and Codex CLI, with coverage that differs by harness: hooks that check an agent's commands before they run, a spec-first workflow, and project memory the next session reads.",
   "keywords": [
+    "agent-skills",
     "agentic-development",
     "ai-agents",
+    "ai-governance",
+    "antigravity-cli",
     "claude",
     "claude-code",
     "claude-code-hooks",
     "claudecode",
     "cli",
+    "codex-cli",
     "developer-tools",
     "guardrails",
+    "opencode",
     "skills",
-    "spec-driven-development"
+    "spec-driven-development",
+    "token-efficiency"
   ],
   "repository": {
     "type": "git",

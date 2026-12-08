@@ -97,17 +97,58 @@ describe('this repository, at every commit', () => {
   // owner pastes the About from the spec, so this is the half an edit could drift alone.
   // ASCII only, because a curly apostrophe or an em dash arrives through a paste unseen.
   // The keyword list doubles as the GitHub topic list; its order is the one npm stores.
+  // FEAT-083: the same sentence is the root CLAUDE.md Project Identity description, and the
+  // keyword list is again identical to the topic list.
   it('describes itself with the one sentence and keyword list both listings carry', () => {
     const pkg = JSON.parse(read('package.json'));
     expect(pkg.description).toBe(
-      "A governance layer for Claude Code sessions: hooks that check an agent's commands before they run, a spec-first workflow, and project memory the next session reads."
+      "A governance layer built for Claude Code that also installs for OpenCode, Antigravity CLI and Codex CLI, with coverage that differs by harness: hooks that check an agent's commands before they run, a spec-first workflow, and project memory the next session reads."
     );
     expect(pkg.description).toMatch(/^[\x20-\x7e]+$/);
     expect(pkg.description.match(/[.!?](\s|$)/g)).toEqual(['.']);
     expect(pkg.keywords).toEqual([
-      'agentic-development', 'ai-agents', 'claude', 'claude-code', 'claude-code-hooks', 'claudecode',
-      'cli', 'developer-tools', 'guardrails', 'skills', 'spec-driven-development',
+      'agent-skills', 'agentic-development', 'ai-agents', 'ai-governance', 'antigravity-cli', 'claude',
+      'claude-code', 'claude-code-hooks', 'claudecode', 'cli', 'codex-cli', 'developer-tools', 'guardrails',
+      'opencode', 'skills', 'spec-driven-development', 'token-efficiency',
     ]);
+  });
+
+  // FEAT-083: coverage differs by harness, so every opening must name the four and carry the
+  // qualifier, and the list must not outlive an installer flag.
+  it('states the same harness scope on every repository description surface [FEAT-083]', () => {
+    const norm = (t) => t.replace(/\r\n/g, '\n');
+    const opening = (text) => {
+      const end = norm(text).indexOf('\n---\n');
+      if (end === -1) throw new Error('no "---" rule closes the opening');
+      return norm(text).slice(0, end);
+    };
+    const faqAnswer = (text) => {
+      const head = '\n### What is code-conductor?\n';
+      const start = norm(text).indexOf(head);
+      if (start === -1) throw new Error('no "What is code-conductor?" question');
+      const end = norm(text).indexOf('\n### ', start + head.length);
+      return norm(text).slice(start, end === -1 ? undefined : end);
+    };
+    const pkg = JSON.parse(read('package.json'));
+    const claudeLine = norm(read('CLAUDE.md')).match(/^- Description: (.*)$/m)[1];
+    const surfaces = {
+      'package.json description': pkg.description,
+      'README.md opening': opening(read('README.md')),
+      'Home.md opening': opening(read('.github/wiki/pages/Home.md')),
+      'FAQ.md What is code-conductor?': faqAnswer(read('.github/wiki/pages/FAQ.md')),
+      'CLAUDE.md Description': claudeLine,
+    };
+    const missing = {};
+    for (const [name, text] of Object.entries(surfaces)) {
+      const lacks = ['Claude Code', 'OpenCode', 'Antigravity CLI', 'Codex CLI'].filter((n) => !text.includes(n));
+      if (!/differs by harness/i.test(text)) lacks.push('differs by harness');
+      if (lacks.length) missing[name] = lacks;
+    }
+    expect(missing).toEqual({});
+    expect(claudeLine).toBe(pkg.description);
+    for (const flag of ['--opencode', '--antigravity', '--codex']) {
+      expect(read('bin/code-conductor.mjs')).toContain(`'${flag}'`);
+    }
   });
 
   // FEAT-038: npm renders this file on the package page, and a leading byte-order mark
