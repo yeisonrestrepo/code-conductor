@@ -1,6 +1,6 @@
 # FEAT-083: Multi-harness scope in the public project descriptions
 
-**Status:** Draft (pending independent review)
+**Status:** Approved 2026-12-08 by independent review (round 1)
 
 **Item:** `[FEAT-083]` (intake of issue #460). Pillar 5: infrastructure, ecosystem and quality assurance.
 
