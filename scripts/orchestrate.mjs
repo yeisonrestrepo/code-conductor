@@ -369,6 +369,7 @@ export function forwardGate(run, role, gate) {
 }
 
 // writing-plans tasks: `### Task N` opens one; its **Files:** block lists the paths.
+// FEAT-082: an optional `**Test command:** \`<command>\`` line scopes the task's suite.
 export function extractTasks(planText) {
   const tasks = [];
   let current = null;
@@ -378,6 +379,8 @@ export function extractTasks(planText) {
     if (head) { current = { id: head[1], files: [], declaredTests: [] }; tasks.push(current); inFiles = false; continue; }
     if (/^#{1,3} /.test(line)) { current = null; continue; }
     if (!current) continue;
+    const command = line.trim().match(/^\*\*Test command:\*\*\s*`([^`]+)`$/);
+    if (command) { current.testCommand = command[1]; inFiles = false; continue; }
     if (line.trim() === '**Files:**') { inFiles = true; continue; }
     const entry = inFiles && line.match(/^\s*- (Create|Modify|Test): (.*)$/);
     if (!entry) { inFiles = false; continue; }
@@ -728,6 +731,36 @@ function dispatchModel(run, step) {
   return step.fix === undefined ? run.models[step.role] : fixDue(run).model ?? run.models.code;
 }
 
+// FEAT-082 (PR #451 review): a scoped command may only add test file paths to the run's own
+// command: an optional leading --, then one or more tokens with no runner option, no `=`, no
+// `..` segment, each inside the run's test surface. Runner arguments execute code
+// (--node-options, --script-shell, --import=data:), so anything else is refused.
+const SCOPED_ARG = /^[A-Za-z0-9_][A-Za-z0-9_./@+-]*$/;
+function narrowsRunCommand(command, run) {
+  const base = run.test_command;
+  if (command === base) return true;
+  if (!command.startsWith(`${base} `)) return false;
+  const surface = surfaceOf(run);
+  if (surface === undefined) return false;
+  const args = command.slice(base.length + 1).split(' ');
+  const files = args[0] === '--' ? args.slice(1) : args;
+  return files.length > 0 && files.every((a) => SCOPED_ARG.test(a) && !a.split('/').includes('..') && matchesSurface(a, surface));
+}
+const scopedCommandHalt = (task, command, run, refused) => new Halt('ORCH_TEST_COMMAND_UNSAFE',
+  `task ${task}: ${JSON.stringify(command)} does not narrow the run's test command ${JSON.stringify(run.test_command)} with test file paths inside the test surface; nothing was ${refused}`);
+
+// FEAT-082: the approved plan's scoped command for this task, re-checked at dispatch because the run
+// file is writable; null for a fix round, for qa and for a task without the line, which keep the full suite.
+// The narrowing check runs again here for the same reason (PR #451 review).
+function dispatchTestCommand(run, step) {
+  const commands = run.tasks.test_commands;
+  if (step.task === undefined || !isPlainObject(commands)) return null;
+  const command = commands[step.task];
+  if (typeof command !== 'string' || command === '') return null;
+  if (!narrowsRunCommand(command, run)) throw scopedCommandHalt(step.task, command, run, 'installed');
+  return checkTestCommand(command);
+}
+
 // BUG-091: the router's own state, the list file included, holds no test, so no path under it is listed.
 const ROUTER_DIR = '.conductor/';
 const nulPaths = (result) => result.stdout.split('\0').filter(Boolean);
@@ -887,13 +920,14 @@ function install(root, sessionId, role, check) {
   const error = validate(built.out, role);
   if (error) throw new Halt(error.includes('SNAP_GATE_MISMATCH') ? 'SNAP_GATE_MISMATCH' : 'SNAP_ERROR', error);
   const model = dispatchModel(run, step);
+  const scoped = dispatchTestCommand(run, step);
   const change = role === 'qa' ? changeNote(root, run, check) : '';
-  const out = built.out.trim() + (step.fix === undefined ? '' : `\n${fixNote(run)}`) + change + (model ? `\nmodel: ${model}` : '');
+  const out = built.out.trim() + (step.fix === undefined ? '' : `\n${fixNote(run)}`) + change + (scoped ? `\ntest command: ${scoped}` : '') + (model ? `\nmodel: ${model}` : '');
   if (check) return out;
-  const { dispatch_model: _previous, build_tree: _tree, ...kept } = run;
+  const { dispatch_model: _previous, dispatch_test_command: _command, build_tree: _tree, ...kept } = run;
   const tree = buildTree(root, run, role);
   // BUG-099: checked before either write, so a halt leaves no envelope for a dispatch that never happens.
-  const text = installedRunText({ ...kept, band: ROLE_BAND[role], role, ...(model ? { dispatch_model: model } : {}), ...(tree ? { build_tree: tree } : {}) }, role);
+  const text = installedRunText({ ...kept, band: ROLE_BAND[role], role, ...(model ? { dispatch_model: model } : {}), ...(scoped ? { dispatch_test_command: scoped } : {}), ...(tree ? { build_tree: tree } : {}) }, role);
   writeAtomic(join(root, ENVELOPE_FILE), built.out);
   writeAtomic(join(root, RUN_FILE), text);
   return out;
@@ -1393,12 +1427,27 @@ function checkPlanScopes(tasks, planRel, surface) {
   return tested;
 }
 
+// FEAT-082: each scoped command is owner-approved plan text, validated like the run's command
+// and recorded at approval, so roles never choose or edit a command themselves. A scoped command
+// may only narrow the run's own command by test file paths (PR #451 review): plans are agent-written,
+// so an arbitrary command or runner option here would widen Guard 7 beyond the owner's runner.
+function taskTestCommands(tasks, run) {
+  const scoped = tasks.filter((t) => t.testCommand !== undefined);
+  if (scoped.length === 0) return undefined;
+  return Object.fromEntries(scoped.map((t) => {
+    if (!narrowsRunCommand(t.testCommand, run)) throw scopedCommandHalt(t.id, t.testCommand, run, 'approved');
+    return [t.id, checkTestCommand(t.testCommand)];
+  }));
+}
+
 function approvePlan(root, run, text, approval, head = 'plan approved') {
   const tasks = extractTasks(text);
   if (tasks.length === 0) throw new Halt('ORCH_EMPTY_SCOPE', `${approval.path} holds no "### Task N" section`);
   const tested = checkPlanScopes(tasks, approval.path, surfaceOf(run));
+  const testCommands = taskTestCommands(tasks, run);
   saveRun(root, {
-    ...run, gate: 'define_approved', plan: approval.path, tasks: { ids: tasks.map((t) => t.id), done: 0, ...(tested ? { tested } : {}) },
+    ...run, gate: 'define_approved', plan: approval.path,
+    tasks: { ids: tasks.map((t) => t.id), done: 0, ...(tested ? { tested } : {}), ...(testCommands ? { test_commands: testCommands } : {}) },
     approvals: { ...run.approvals, plan: approval },
   });
   return `${head}: define_approved, ${tasks.length} task(s); sha256 ${approval.sha256}`;

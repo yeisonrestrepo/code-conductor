@@ -20,7 +20,7 @@ Write the tests the plan task your brief names lists, in the files your envelope
 
 ## The test command
 
-Your shell runs one command: the run's test command, the `test_command` field of `.claude/memory/orchestrator-run.json`. Run exactly the command named in the run file, byte for byte, with no added flag, pipe, redirect or second command. Guard 7 denies anything else, and its denial names the allowed command. Run it to check that your suites load and fail for the reason the plan expects.
+Your shell runs one command: the run's test command, the `test_command` field of `.claude/memory/orchestrator-run.json`. When the run file carries a `dispatch_test_command` field, the approved plan scoped this task's suite: that field is your one command instead, and Guard 7 allows exactly it, not the full `test_command`. Run exactly the command named in the run file, byte for byte, with no added flag, pipe, redirect or second command. Guard 7 denies anything else, and its denial names the allowed command. Run it to check that your suites load and fail for the reason the plan expects.
 
 ## Success condition
 
