@@ -477,8 +477,9 @@ _g3_p1_find_depth() {
   local s="$1"
   [[ "$s" =~ ${_G3_POS}${_G3_MOD}${_G3_PATH}find([[:space:]]|$) ]] || return 0
   if [[ "$s" =~ -(-)?maxdepth[=[:space:]]+([+]?)([0-9]+) ]]; then
-    [[ "${BASH_REMATCH[3]}" == "1" ]] && return 0
-    return 1  # depth != 1 -> block
+    # Depth 0 lists strictly less than depth 1; denying it was an accident. [#454]
+    [[ "${BASH_REMATCH[3]}" == "1" || "${BASH_REMATCH[3]}" == "0" ]] && return 0
+    return 1  # depth > 1 -> block
   fi
   return 1    # no depth flag -> block
 }
