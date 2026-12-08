@@ -287,7 +287,7 @@ The backup and temp rules keep the installer's own backups and crash-stranded te
 ## What this is not
 
 - **Not a sandbox and not a security boundary.** The guards are advisory tooling against context exhaustion and sloppy habits, built for cooperative agents. They do not contain a hostile process and were never built to.
-- **Not a model.** It is configuration, hooks, and scripts around Claude Code.
+- **Not a model.** It is configuration, hooks, and scripts around your coding agent.
 - **Not finished.** See the limits below.
 
 ---

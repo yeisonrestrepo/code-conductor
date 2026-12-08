@@ -4,6 +4,8 @@
 
 **Every output block below was produced by actually running the step**, against a scaffolded project's own hook rather than this repository's, so what you record is what a user gets.
 
+**Correction, 2026-12-08: record inside the agent, not in a plain terminal.** The guard is a `PreToolUse` hook, so it checks commands the agent runs. Typed into your own shell, `cat *.ts` is never denied and the arc does not happen. The GIF at the top of the README was recorded this way: start `claude` in the scratch project under `asciinema rec`, and give it each scene as a prompt of the form `Run exactly this with Bash: <command>`. Two more things that take met: accept the folder-trust dialog in a first, unrecorded session so it stays off camera, and paste multi-line prompts without indentation, because an indented `EOF` does not close a heredoc. The scenes and their expected verdicts below are unchanged.
+
 ## Before you start
 
 ```bash
