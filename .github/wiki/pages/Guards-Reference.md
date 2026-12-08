@@ -98,11 +98,11 @@ Every figure here is cited, and none of them is rounded in the project's favor.
 | unplanned regressions from those fixes | **0** | same table |
 | that session's own denials, replayed verbatim against today's hook | **3: one now allowed, two still denied** | reproducible |
 | ...of the two still denied, the guard being **right** | **1** (a genuine shell loop) | corpus control row |
-| ...the guard being **wrong** | **1** (a surviving `P7` parity inversion) | recorded in `[BUG-041]`'s entry |
+| ...the guard being **wrong** | **1** (a `P7` denial of a chained read) | cause measured in issue #466 |
 
 The population in row 1 grew from 41 to 43 *mid-measurement, because two of the scripts written to perform the measurement were themselves denied by the bug they were measuring.* That sentence is in the record, not in the marketing.
 
-**One known false positive remains**, and it is named rather than buried: a mixed `grep` with pager pipelines still denies under `P7`. It is the residual the `[BUG-041]` entry describes, where the fragment starts inside an enclosing quoted region and every subsequent quote is parity-inverted.
+**One known false positive remains**, and it is named rather than buried: a chain such as `sed -n 1,5p README.md && grep -n 'run:' .github/workflows/*.yml` still denies under `P7`, and the `cat` form denies under `P4`. The scan for a glob runs from the pager to the end of the command string and does not stop at a command separator, so a glob that belongs to a later command is attributed to the pager. This page used to call it the `[BUG-041]` quote-parity residual; that was an attribution made without a probe. The parity residual is fixed and its specimen is an `allow` row in the corpus. Issue [#466](https://github.com/yeisonrestrepo/code-conductor/issues/466) carries the reproduction.
 
 ## Guard 4: node_modules
 
