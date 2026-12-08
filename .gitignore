@@ -11,6 +11,12 @@ tests/.tmp/
 .conductor/
 /tools/orch-eval/results/
 
+# Docusaurus site: docs/ is generated from .github/wiki/pages/ at build time, and
+# build/ and .docusaurus/ are build outputs. Only the scaffolding is tracked.
+/docs-site/docs/
+/docs-site/build/
+/docs-site/.docusaurus/
+
 # --- BEGIN tracked-surface block (BUG-042) ---
 # Deny by default at the two surfaces that hold tracked files. Every tracked file is
 # named here and nothing else at either site is visible to git, so the exit code is

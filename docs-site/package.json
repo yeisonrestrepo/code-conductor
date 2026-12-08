@@ -1,0 +1,19 @@
+{
+  "name": "code-conductor-docs-site",
+  "private": true,
+  "description": "Docusaurus scaffolding for the GitHub Pages site. Holds no content: every doc is generated from ../.github/wiki/pages/ by scripts/generate-docs.mjs.",
+  "scripts": {
+    "generate": "node scripts/generate-docs.mjs",
+    "start": "npm run generate && docusaurus start",
+    "build": "npm run generate && docusaurus build"
+  },
+  "devDependencies": {
+    "@docusaurus/core": "^3.10.2",
+    "@docusaurus/preset-classic": "^3.10.2",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

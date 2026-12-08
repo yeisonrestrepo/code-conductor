@@ -160,7 +160,10 @@ code-conductor operates at three layers:
 
 ## Deep dives: the wiki
 
-This README stays at first contact: what code-conductor is, how to install it, and what to expect in a session. Everything deeper lives in the [project wiki](https://github.com/yeisonrestrepo/code-conductor/wiki), regenerated from this repository on every push to `main`:
+This README stays at first contact: what code-conductor is, how to install it, and what to expect in a session. Everything deeper ships through two channels, both generated from the same templates in `.github/wiki/pages/` on every push to `main`, so nothing is written twice — to change either, edit the templates; direct edits are overwritten by the next sync:
+
+- **[Documentation site](https://yeisonrestrepo.github.io/code-conductor/)** — the pages with a persistent sidebar, syntax highlighting and dark mode, built by Docusaurus from `docs-site/`.
+- **[Project wiki](https://github.com/yeisonrestrepo/code-conductor/wiki)** — the same pages on GitHub, synced by the wiki workflow:
 
 | Page | What it holds |
 |---|---|
