@@ -37,7 +37,7 @@ Worse than fabricating: it punished obedience. Its deny message tells you to use
 
 The fixes flipped **36 of 43** from deny to allow with **zero unplanned regressions**, because the rows that moved were written down as acceptance cases before any code changed.
 
-Then, this month, it did it again, while I was recording the demo at the top of the README. Denied `cat *.ts`, the agent did what the denial said and reached for the Grep and Glob tools the message recommends. It reported that its host exposed neither. It fell back to `find`, and the guard denied that too, without saying that a depth limit would have passed. Same class, ten weeks later: advice that could not be followed. The same recording showed a red hook error on every prompt on a Mac: the template registered a PowerShell hook on every platform. Both were filed that day and are fixed, in `1.62.3` and `1.63.0`.
+Then, this month, it did it again, while I recorded the demo at the top of the README. Denied `cat *.ts`, the agent did what the denial said and reached for the Grep and Glob tools the message recommends. It reported that its host exposed neither. It fell back to `find`, and the guard denied that too, without saying that a depth limit would have passed. Same class, ten weeks later: advice that could not be followed. The same recording showed a red hook error on every prompt on a Mac: the template registered a PowerShell hook on every platform. Both were filed from that recording and are fixed, in `1.62.3` and `1.63.0`.
 
 Seventeen releases in five days that September, each with its red states predicted by suite and by case name before they ran. The discipline that made it survivable: **no claim without a measurement, and instruments are as suspect as the code they measure.** A version gate that reported FAIL on five locations that agreed. An id counter that read a plan file's statement of its own expected output back as evidence. A test whose label announced "111 rows" while asserting 127. Each is in a registry of retired instruments, so the next one gets written by someone who has met the list.
 
@@ -72,6 +72,7 @@ Every number in the body traces to one of these. **Re-check each before posting*
 - seventeen releases 2026-09-25 to 2026-09-29: `grep -cE '^## \[[0-9.]+\] - 2026-09-2[5-9]' CHANGELOG.md` (17; the frozen draft said thirteen)
 - "ten weeks later": the last September fix release to `1.63.0`, 2026-09-29 to 2026-12-08
 - the recording episode: `[BUG-113]` in the `1.62.3` CHANGELOG entry and issue `#442`; `[BUG-114]` in the `1.63.0` entry and issue `#454`, whose body carries the session transcript in which the agent reports it has neither tool
+- both issues filed from the recording, on different days: `#442` opened 2026-12-07 and `#454` opened 2026-12-08 (UTC), read with `gh issue view <n> --json createdAt`; the first take, on 2026-12-07, showed both defects
 - the version gate failing on five agreeing locations, and the id counter: `tools/README.md`, registry items 3 and 2
 - five retired instruments: `grep -c '^### [0-9]' tools/README.md` under "The registry of retired instruments" (5)
 - the "111 rows" label against a 127 assertion: the `1.33.0` closeout, `project.md:1617`
