@@ -1,4 +1,4 @@
-# code-conductor
+# <picture><source media="(prefers-color-scheme: dark)" srcset="assets/code-conductor-horizontal-color-dark.svg"><img alt="code-conductor" src="assets/code-conductor-horizontal-color.svg" width="360"></picture>
 
 [![npm version](https://img.shields.io/npm/v/%40yeison.restrepo.r%2Fcode-conductor.svg)](https://www.npmjs.com/package/@yeison.restrepo.r/code-conductor)
 [![npm downloads](https://img.shields.io/npm/dw/%40yeison.restrepo.r%2Fcode-conductor.svg)](https://www.npmjs.com/package/@yeison.restrepo.r/code-conductor)
