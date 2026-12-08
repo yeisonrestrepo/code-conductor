@@ -13,9 +13,12 @@ tests/.tmp/
 
 # Docusaurus site: docs/ is generated from .github/wiki/pages/ at build time, and
 # build/ and .docusaurus/ are build outputs. Only the scaffolding is tracked.
+# The lockfile stays untracked so review diffs stay readable; package.json pins
+# exact versions instead.
 /docs-site/docs/
 /docs-site/build/
 /docs-site/.docusaurus/
+/docs-site/package-lock.json
 
 # --- BEGIN tracked-surface block (BUG-042) ---
 # Deny by default at the two surfaces that hold tracked files. Every tracked file is
