@@ -3817,8 +3817,6 @@ Minted (proposed, owner-blessed at approval): BUG-114 (#457), the next free BUG 
 
 Known limits: unchanged. BUG-114 ships closed, so no open filed defect remains and Known limits lists none; the three open dossiers are unchanged. The Instruments section already names `orch-eval.mjs` and six checks, from #448.
 
-Process: an earlier attempt of this release (PR #453) was held by the owner to wait on "the 452 fix"; #452 is not among the merged PRs in this release's input, so whether #457 (issue #454) is that fix is for the owner to confirm. A second attempt (PR #456) failed the `test (windows-latest, 24, ci-windows-node24)` gate; its CI output named no failing test.
-
 Not verified at landing: #448 reports 36/36 in `orch-eval.test.js` and a local full suite of 5450 passed, 10 failed, 34 skipped, the failures in seven owner-declared known-failure files on the author's Windows machine. #449, #451, #455 and #457 ran only the affected suites locally, leaving the full suite to CI. No real `--yes` eval run is recorded. CI on the release PR is the authority.
 
 Upgrade note: reinstalling with `--project` updates both Guard 3 behaviors (`find -maxdepth 0` allowed, per-pattern denial remedies) and the `/cc-orchestrate` command, agent briefs and Guard 7 for scoped test commands; a plan without a `**Test command:**` line runs as before. `tools/orch-eval.mjs` is repository tooling outside the npm `files` list and is not installed.
