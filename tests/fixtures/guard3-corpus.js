@@ -31,6 +31,8 @@ export const CORPUS = [
   { label: 'find -maxdepth 2', command: 'find src/ -maxdepth 2', verdict: 'deny' },
   { label: 'find --maxdepth=5', command: 'find / --maxdepth=5', verdict: 'deny' },
   { label: 'find -maxdepth 1 passes', command: 'find . -maxdepth 1', verdict: 'allow' },
+  { label: 'find -maxdepth 0 passes (#454)', command: 'find . -maxdepth 0', verdict: 'allow' },
+  { label: 'find --maxdepth=0 passes (#454)', command: 'find src --maxdepth=0', verdict: 'allow' },
   { label: 'find --maxdepth=1 passes', command: 'find . --maxdepth=1', verdict: 'allow' },
   { label: 'find -maxdepth +1 (+ stripped)', command: 'find . -maxdepth +1', verdict: 'allow' },
   { label: 'find -maxdepth +2 blocked', command: 'find . -maxdepth +2', verdict: 'deny' },
