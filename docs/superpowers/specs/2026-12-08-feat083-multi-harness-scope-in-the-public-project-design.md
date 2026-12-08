@@ -271,3 +271,17 @@ spec could not have named: the GitHub Pages site at `https://yeisonrestrepo.gith
 
 **Verified.** Both new assertions were checked red against a mutant each (the config tagline altered; the scope
 sentence removed from `FAQ.md`) and pass on this branch. V1, V2 and every decision in the approved text stand.
+
+**Second amendment, same day: the tagline decision is reversed by the owner.** Out of Scope above ruled that the
+taglines stay. After `1.64.0` shipped, the owner read the README as a visitor and overruled it: the first screen still
+named Claude Code only, and the other harnesses appeared one paragraph later. The owner's direction is that the
+opening must not read as closed to Claude Code, and that every surface tells the same story: the project was built for
+Claude Code first and, as it was adopted, grew to support the other three.
+
+- The tagline becomes "Make your coding agent work like a senior engineer, not an enthusiastic intern." in all three
+  copies (README, wiki `Home.md`, `docs-site/docusaurus.config.js`), which the docs-site test keeps equal.
+- The README opening, the wiki Home opening and the FAQ answer lead with "a governance layer for AI coding agents",
+  name the four harnesses in the same sentence, and keep the "coverage differs by harness" qualifier.
+- V1 (the npm description, the GitHub About line, the root `CLAUDE.md` line) and V2 are unchanged: V1 already names
+  the four harnesses in one sentence and says the project was built for Claude Code.
+- Landed as a documentation-only pull request after the release; no record file changes.

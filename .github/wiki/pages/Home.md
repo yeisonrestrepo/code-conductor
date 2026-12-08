@@ -1,10 +1,10 @@
 # code-conductor
 
-**Make Claude Code work like a senior engineer, not an enthusiastic intern.**
+**Make your coding agent work like a senior engineer, not an enthusiastic intern.**
 
-code-conductor is a drop-in governance layer for [Claude Code](https://www.anthropic.com/claude-code): slash commands, hooks, guardrails and a persistent memory system that turn free-form AI coding sessions into a disciplined, repeatable engineering workflow.
+code-conductor is a governance layer for AI coding agents. It checks what an agent is about to run before it runs, has it agree on a spec and a plan with you before it writes code, and keeps project memory that the next session reads.
 
-It is built for Claude Code, and its guards and commands also install for OpenCode, Antigravity CLI and Codex CLI. Coverage differs by harness: see [Harness Support](Harness-Support).
+It works with **Claude Code**, **OpenCode**, **Antigravity CLI** and **Codex CLI**. It was built for Claude Code first; as it was adopted, support followed for the other three. Coverage differs by harness: Claude Code gets everything, and [Harness Support](Harness-Support) states what reaches each of the others.
 
 ---
 
@@ -33,7 +33,7 @@ It is built for Claude Code, and its guards and commands also install for OpenCo
 
 ```
 ┌─────────────────────────────────────────────────────────┐
-│                    Claude Code Session                   │
+│                  Coding Agent Session                   │
 │                                                         │
 │  ┌───────────────┐  ┌──────────────┐  ┌──────────────┐  │
 │  │  /cc-spec     │→ │  /cc-plan    │→ │ /cc-implement│  │
@@ -57,4 +57,4 @@ It is built for Claude Code, and its guards and commands also install for OpenCo
 
 ## Why this exists
 
-Without code-conductor, Claude Code reads entire files, forgets conventions between sessions, starts coding before anyone agrees on what to build, and fills the context window until it breaks. These aren't model problems — they're process problems, and process is what code-conductor installs.
+Without code-conductor, an AI coding agent reads entire files, forgets conventions between sessions, starts coding before anyone agrees on what to build, and fills the context window until it breaks. These aren't model problems — they're process problems, and process is what code-conductor installs.
