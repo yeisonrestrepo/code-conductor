@@ -5,23 +5,27 @@
 [![License](https://img.shields.io/github/license/yeisonrestrepo/code-conductor.svg)](https://github.com/yeisonrestrepo/code-conductor/blob/main/LICENSE)
 [![GitHub issues](https://img.shields.io/github/issues/yeisonrestrepo/code-conductor.svg)](https://github.com/yeisonrestrepo/code-conductor/issues)
 
-**Make Claude Code work like a senior engineer, not an enthusiastic intern.**
+**Make your coding agent work like a senior engineer, not an enthusiastic intern.**
+
+code-conductor is a governance layer for AI coding agents. It checks what an agent is about to run before it runs, has it agree on a spec and a plan with you before it writes code, and keeps project memory that the next session reads.
+
+It works with **Claude Code**, **OpenCode**, **Antigravity CLI** and **Codex CLI**. It was built for Claude Code first; as it was adopted, support followed for the other three. Coverage differs by harness: Claude Code gets everything in this README, and [Supported harnesses](#supported-harnesses) states what reaches each of the others.
+
+```bash
+npx @yeison.restrepo.r/code-conductor@latest --project
+```
+
+One command to install. No code changes to your project. Works with any stack. And every claim below is checkable against a commit in this repository.
 
 ![A Claude Code session on a fresh install: the guard denies cat *.ts, allows a scoped grep, allows a heredoc that writes a file, and denies a file dump chained to a heredoc](docs/launch/guard-demo.gif)
 
 *One unedited session on a fresh install (code-conductor 1.62.3, Claude Code 2.1.337): `cat *.ts` is denied, a scoped `grep` runs, a heredoc that writes a file passes, and a dump chained to a heredoc is denied again.*
 
-code-conductor is a drop-in governance layer for [Claude Code](https://www.anthropic.com/claude-code): slash commands, hooks, guardrails, and a persistent memory system that turn free-form AI coding sessions into a disciplined, repeatable engineering workflow. What an agent may run is checked before it runs, what it decided is written where the next session will read it, and what shipped is asserted against the record by instruments that run in CI. It cuts token usage along the way.
-
-It is built for Claude Code, and its guards and commands also install for OpenCode, Antigravity CLI and Codex CLI. Coverage differs by harness: see [Supported harnesses](#supported-harnesses).
-
-One command to install: `npx @yeison.restrepo.r/code-conductor@latest --project`. No code changes to your project. Works with any stack. And every claim below is checkable against a commit in this repository.
-
 ---
 
 ## Why this exists
 
-If you have used Claude Code for more than a week, you have probably seen all of this:
+If you have used an AI coding agent for more than a week, you have probably seen all of this:
 
 - **It reads entire files, or entire codebases, to answer a one-line question.** Every one of those reads burns tokens and fills the context window with noise.
 - **It forgets everything between sessions.** The conventions you explained yesterday, the architectural decision from last sprint, the workaround for that flaky test: gone. You explain them again, and pay for the tokens again.
@@ -42,6 +46,16 @@ None of these are model problems. They are *process* problems, and process is ex
 
 ---
 
+## How it works
+
+Three mechanisms, each one a file in your repository that you can read:
+
+1. **Guards check a tool call before it runs.** A hook sees every command, read and write the agent attempts. A mass file dump is denied with a message that names what to run instead; a targeted search passes untouched. The demo above is that hook at work. The [Guards Reference](https://github.com/yeisonrestrepo/code-conductor/wiki/Guards-Reference) lists Guards 1–7.
+2. **Nothing is built before you approved it.** `/cc-spec` writes a spec and waits. `/cc-plan` turns the approved spec into ordered tasks and waits again. `/cc-implement` then executes one task at a time. See [The ideal workflow](#the-ideal-workflow-day-to-day).
+3. **Memory outlives the session.** Decisions, conventions and debt are written to `.claude/memory/project.md`, which is committed and shared with your team. The next session reads it instead of asking you again, and a turn counter warns at 80% of the context window.
+
+---
+
 ## Quickstart
 
 Three commands, from nothing to a guarded session. The output below is **real**, captured by running exactly these commands in a scratch directory.
@@ -55,7 +69,7 @@ npx @yeison.restrepo.r/code-conductor@latest --project
 
 The installer exits 0. Its only output is the superpowers plugin offer (see [Dependencies](#dependencies)): an interactive run asks first, and a declined or non-interactive offer prints one stderr line with the manual install command. The scaffold itself says nothing, and that is asserted by a test: the stub-detection check runs *before* the seed, so a fresh scaffold cannot warn about the file it was just given (`tests/installer/deploy.test.js`, "says nothing on a fresh scaffold, whose stub it just wrote").
 
-You now have `.claude/` with `commands/`, `hooks/`, `memory/`, `scripts/`, and `settings.json`, and the guardrails are already live. The third command is any command at all:
+You now have `.claude/` with `commands/`, `hooks/`, `memory/`, `scripts/`, and `settings.json`, and the guardrails are already live. The third command is any command at all, run by the agent: start your agent in that directory and ask it to run the two below. The guard checks what the agent runs, not what you type in your own shell.
 
 ```bash
 # scene 1: a mass content dump is denied, with a message that says what to do instead
@@ -87,7 +101,7 @@ code-conductor assumes these are already in place; the installer does not set th
 | Dependency | Required for | How to get it |
 |---|---|---|
 | Node.js `>= 20` | Running the `code-conductor` CLI itself | Any current Node LTS |
-| Claude Code | The environment every command, skill and hook here runs inside | See [Anthropic's Claude Code docs](https://code.claude.com/docs) |
+| Claude Code, or another [supported harness](#supported-harnesses) | The environment every command, skill and hook here runs inside | See [Anthropic's Claude Code docs](https://code.claude.com/docs), or the harness's own |
 | **superpowers plugin** | `/cc-spec` (`brainstorming`), `/cc-plan` (`writing-plans`), and `/cc-debug`, `/cc-refactor`, `/cc-review`, `/cc-test` (all four via `subagent-driven-development`) | The installer offers it: an interactive run asks first (default No), and a non-interactive run installs it only with `--with-plugins`. If it cannot install it, it prints the manual fallback and still succeeds: run `/plugin install superpowers@claude-plugins-official` inside Claude Code, then `/reload-plugins`, **before** using these commands; without it, their `Skill(...)` calls fail |
 | GitHub CLI (`gh`), authenticated | Only `/cc-orchestrate --ticket` and `ticket.mjs writeback`. code-conductor holds no credential; `gh` owns authentication | Install GitHub CLI, then run `gh auth login` |
 | Frontend design skills: `impeccable`, `emil-design-eng`, `design-taste-frontend` | Frontend UI/UX work on a project the stack detector classifies as `frontend` or `fullstack` (the delegation row in `CLAUDE.md`) | `code-conductor --project` offers them: an interactive run asks first (default Yes), and a non-interactive run installs them only with `--with-frontend-skills`. Impeccable comes from `npx impeccable@4.11.1 install` with its design hook; the other two from `npx skills@1.9.0 add`, pinned to commits `64eb3deb9a5fbfa041faf783e0bc3fd635872e9c` and `952435f63acece7d2fcb4b4d3c1786c1c43603e0` in `skills-lock.json`. If an install cannot run, the installer prints the manual command and still succeeds |
@@ -148,7 +162,7 @@ The rule lives in the `### Proxy-First` section of the managed block in the proj
 
 ---
 
-## How it works
+## What gets installed
 
 code-conductor operates at three layers:
 

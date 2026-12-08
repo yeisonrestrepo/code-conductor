@@ -5,7 +5,7 @@
 /** @type {import('@docusaurus/types').Config} */
 const config = {
   title: 'code-conductor',
-  tagline: 'Make Claude Code work like a senior engineer, not an enthusiastic intern.',
+  tagline: 'Make your coding agent work like a senior engineer, not an enthusiastic intern.',
   url: 'https://yeisonrestrepo.github.io',
   baseUrl: '/code-conductor/',
   organizationName: 'yeisonrestrepo',

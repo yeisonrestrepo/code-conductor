@@ -4,7 +4,7 @@
 
 ### What is code-conductor?
 
-A governance layer built for Claude Code that installs slash commands, hooks, guardrails, and a persistent memory system. It enforces a spec-first workflow and cuts token usage. Its guards and commands also install for OpenCode, Antigravity CLI and Codex CLI, and coverage differs by harness: see [Harness Support](Harness-Support).
+A governance layer for AI coding agents. It installs slash commands, hooks, guardrails, and a persistent memory system, enforces a spec-first workflow and cuts token usage. It works with Claude Code, OpenCode, Antigravity CLI and Codex CLI: it was built for Claude Code first, and support followed for the other three as it was adopted. Coverage differs by harness: see [Harness Support](Harness-Support).
 
 ### Does it modify my project's code?
 
