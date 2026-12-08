@@ -43,7 +43,7 @@ A denial names the ids that matched, for example `Pattern ids: P7`. The ids are 
 
 | Id | Pattern |
 |---|---|
-| `P1` | Deep `find` without `-maxdepth 1` |
+| `P1` | `find` deeper than one level: only `-maxdepth 0` and `-maxdepth 1` pass; any other depth, or no `-maxdepth` at all, is denied |
 | `P2` | `find -exec`, `-execdir`, `-ok` or `-okdir` running a reader or a shell |
 | `P3` | `xargs` with a reader |
 | `P4` | `cat` followed by an unquoted glob |
@@ -58,6 +58,13 @@ A denial names the ids that matched, for example `Pattern ids: P7`. The ids are 
 | `OBF` | Obfuscation sequences, such as a `$"..."` string or a command word split by quotes or backslashes |
 
 `P6` and `P12` read quoted text by design (the grep pattern, the alias value); every other check reads the command with quoted regions masked.
+
+### The denial message
+
+Every denial carries the constant alternatives (the `Grep`, `Glob` and `Read` tools) and, on a pattern denial, the operator-policy sentence about the allowlist. Patterns with a mechanical accepted form add their own sentence, so the message alone is enough to succeed on the next attempt even on a host that does not expose the `Grep` and `Glob` tools:
+
+- `P1` states that `find` passes only with `-maxdepth 0` or `-maxdepth 1`, and names Bash fallbacks the guard accepts: `git ls-files '<glob>'`, `ls <dir>`, and a bounded `grep -rn <pattern> <dir>`.
+- `P8` states that `ls` passes without `-R` or `--recursive`, one directory per call.
 
 ### Allowlist
 

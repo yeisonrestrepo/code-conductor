@@ -1,4 +1,4 @@
-# code-conductor
+# <picture><source media="(prefers-color-scheme: dark)" srcset="assets/code-conductor-horizontal-color-dark.svg"><img alt="code-conductor" src="assets/code-conductor-horizontal-color.svg" width="360"></picture>
 
 [![npm version](https://img.shields.io/npm/v/%40yeison.restrepo.r%2Fcode-conductor.svg)](https://www.npmjs.com/package/@yeison.restrepo.r/code-conductor)
 [![npm downloads](https://img.shields.io/npm/dw/%40yeison.restrepo.r%2Fcode-conductor.svg)](https://www.npmjs.com/package/@yeison.restrepo.r/code-conductor)
@@ -7,7 +7,13 @@
 
 **Make Claude Code work like a senior engineer, not an enthusiastic intern.**
 
+![A Claude Code session on a fresh install: the guard denies cat *.ts, allows a scoped grep, allows a heredoc that writes a file, and denies a file dump chained to a heredoc](docs/launch/guard-demo.gif)
+
+*One unedited session on a fresh install (code-conductor 1.62.3, Claude Code 2.1.337): `cat *.ts` is denied, a scoped `grep` runs, a heredoc that writes a file passes, and a dump chained to a heredoc is denied again.*
+
 code-conductor is a drop-in governance layer for [Claude Code](https://www.anthropic.com/claude-code): slash commands, hooks, guardrails, and a persistent memory system that turn free-form AI coding sessions into a disciplined, repeatable engineering workflow. What an agent may run is checked before it runs, what it decided is written where the next session will read it, and what shipped is asserted against the record by instruments that run in CI. It cuts token usage along the way.
+
+It is built for Claude Code, and its guards and commands also install for OpenCode, Antigravity CLI and Codex CLI. Coverage differs by harness: see [Supported harnesses](#supported-harnesses).
 
 One command to install: `npx @yeison.restrepo.r/code-conductor@latest --project`. No code changes to your project. Works with any stack. And every claim below is checkable against a commit in this repository.
 
@@ -85,6 +91,25 @@ code-conductor assumes these are already in place; the installer does not set th
 | **superpowers plugin** | `/cc-spec` (`brainstorming`), `/cc-plan` (`writing-plans`), and `/cc-debug`, `/cc-refactor`, `/cc-review`, `/cc-test` (all four via `subagent-driven-development`) | The installer offers it: an interactive run asks first (default No), and a non-interactive run installs it only with `--with-plugins`. If it cannot install it, it prints the manual fallback and still succeeds: run `/plugin install superpowers@claude-plugins-official` inside Claude Code, then `/reload-plugins`, **before** using these commands; without it, their `Skill(...)` calls fail |
 | GitHub CLI (`gh`), authenticated | Only `/cc-orchestrate --ticket` and `ticket.mjs writeback`. code-conductor holds no credential; `gh` owns authentication | Install GitHub CLI, then run `gh auth login` |
 | Frontend design skills: `impeccable`, `emil-design-eng`, `design-taste-frontend` | Frontend UI/UX work on a project the stack detector classifies as `frontend` or `fullstack` (the delegation row in `CLAUDE.md`) | `code-conductor --project` offers them: an interactive run asks first (default Yes), and a non-interactive run installs them only with `--with-frontend-skills`. Impeccable comes from `npx impeccable@4.11.1 install` with its design hook; the other two from `npx skills@1.9.0 add`, pinned to commits `64eb3deb9a5fbfa041faf783e0bc3fd635872e9c` and `952435f63acece7d2fcb4b4d3c1786c1c43603e0` in `skills-lock.json`. If an install cannot run, the installer prints the manual command and still succeeds |
+
+---
+
+## Supported harnesses
+
+Claude Code is the primary harness: everything in this README runs there. Three more are supported behind an installer flag each, used together with `--project`. What reaches each harness is not the same, so the table states it per harness.
+
+| Harness | Installer flag | Guards | `cc-*` commands | Band agents |
+|---|---|---|---|---|
+| Claude Code | none, the default | Guards 1–7 | Slash commands | Installed |
+| OpenCode | `--opencode` | Guards 1–4 enforced; Guards 5–7 enforced for subagents | Slash commands in `.opencode/command/` | Installed as `conductor-<role>` subagents |
+| Antigravity CLI | `--antigravity` | Guards 1–4 enforced; Guards 5 and 7 enforced for a band agent dispatched by a phase command; Guard 6 not in effect, because `/cc-orchestrate` cannot start a run there | Workflows in `.agents/workflows/` | Installed as a project plugin |
+| Codex CLI | `--codex` | Guard 3 on shell commands, after hook trust; the other guards are not reached or not available | Skills in `.agents/skills/` | Not installed |
+
+```bash
+npx @yeison.restrepo.r/code-conductor@latest --project --opencode
+```
+
+The per-harness status tables, the versions each one was checked against and the known gaps are in the wiki's [Harness Support](https://github.com/yeisonrestrepo/code-conductor/wiki/Harness-Support) page.
 
 ---
 

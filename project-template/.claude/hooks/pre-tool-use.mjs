@@ -557,7 +557,9 @@ function g3Scan(mode, input) {
 function g3P1FindDepth(s) {
   if (!reFind.test(s)) return false;
   const m = new RegExp('-(-)?maxdepth[= \\t\\n\\r\\f\\v]+(\\+?)([0-9]+)').exec(s);
-  if (m) return m[3] !== '1';
+  // Depth 0 lists strictly less than depth 1, so denying it was an accident of the
+  // original `!== '1'` comparison, not policy. [#454]
+  if (m) return m[3] !== '1' && m[3] !== '0';
   return true;
 }
 
@@ -798,6 +800,18 @@ const G3_ALTERNATIVES =
   'Authorized alternatives: 1. Grep for targeted content search with file and pattern scope. ' +
   '2. Glob for path listing without file content. 3. Read with an explicit offset and limit.';
 
+// Per-pattern remedies, appended only for the ids that matched. Each sentence names
+// the accepted form of the denied command plus Bash fallbacks THIS guard allows, so
+// the denial alone is enough to succeed on the next attempt even on a host that does
+// not expose the Grep and Glob tools. Only patterns with a mechanical accepted form
+// get an entry; the rest rely on the constant alternatives above. [#454]
+const G3_REMEDIES = {
+  P1: "P1: find passes only with -maxdepth 0 or -maxdepth 1. Bash fallbacks this guard " +
+    "accepts: git ls-files '<glob>' for a path listing, ls <dir> for one directory, and " +
+    'grep -rn <pattern> <dir> with a real pattern and a bounded directory.',
+  P8: 'P8: ls passes without -R or --recursive, one directory per call.',
+};
+
 // The allowlist sentence rides ONLY on a pattern denial. g3AllowlistCovers runs at the end
 // of guard3BashScan; the length and malformed denials return before it, so on those two the
 // allowlist cannot lift the block and naming it would promise a remedy that provably does
@@ -844,7 +858,9 @@ function guard3BashScan(input) {
   for (const { id, check } of G3_CHECKS) if (check(UNMASKED_CHECKS.has(id) ? pre : masked)) ids.push(id);
   if (ids.length === 0) return null;
   if (g3AllowlistCovers(pre, g3ReadAllowlist())) return null;
-  return g3Blocked(`The command triggered a mass content-dump pattern. Pattern ids: ${ids.join(' ')}.`, ids.join(' '), { allowlistApplies: true });
+  const remedies = ids.map(id => G3_REMEDIES[id]).filter(Boolean);
+  const detail = [`The command triggered a mass content-dump pattern. Pattern ids: ${ids.join(' ')}.`, ...remedies].join(' ');
+  return g3Blocked(detail, ids.join(' '), { allowlistApplies: true });
 }
 
 const DISPATCH = {

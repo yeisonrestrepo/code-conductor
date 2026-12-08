@@ -98,6 +98,7 @@ tests/.tmp/
 !/docs/launch/LAUNCH-CHECKLIST.md
 !/docs/launch/RECORDING-SCRIPT.md
 !/docs/launch/SHOW-HN-DRAFT.md
+!/docs/launch/guard-demo.gif
 !/docs/superpowers/plans/2026-06-10-bug002-spec-read-budget.md
 !/docs/superpowers/plans/2026-06-10-bug003-surgical-plan-state.md
 !/docs/superpowers/plans/2026-06-12-bug006-feat018-bash-scan-guard.md
