@@ -4,6 +4,8 @@
 
 code-conductor is a drop-in governance layer for [Claude Code](https://www.anthropic.com/claude-code): slash commands, hooks, guardrails and a persistent memory system that turn free-form AI coding sessions into a disciplined, repeatable engineering workflow.
 
+It is built for Claude Code, and its guards and commands also install for OpenCode, Antigravity CLI and Codex CLI. Coverage differs by harness: see [Harness Support](Harness-Support).
+
 ---
 
 ## Quick Navigation
