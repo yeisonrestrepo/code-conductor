@@ -7,6 +7,10 @@
 
 **Make Claude Code work like a senior engineer, not an enthusiastic intern.**
 
+![A Claude Code session on a fresh install: the guard denies cat *.ts, allows a scoped grep, allows a heredoc that writes a file, and denies a file dump chained to a heredoc](docs/launch/guard-demo.gif)
+
+*One unedited session on a fresh install (code-conductor 1.62.3, Claude Code 2.1.337): `cat *.ts` is denied, a scoped `grep` runs, a heredoc that writes a file passes, and a dump chained to a heredoc is denied again.*
+
 code-conductor is a drop-in governance layer for [Claude Code](https://www.anthropic.com/claude-code): slash commands, hooks, guardrails, and a persistent memory system that turn free-form AI coding sessions into a disciplined, repeatable engineering workflow. What an agent may run is checked before it runs, what it decided is written where the next session will read it, and what shipped is asserted against the record by instruments that run in CI. It cuts token usage along the way.
 
 One command to install: `npx @yeison.restrepo.r/code-conductor@latest --project`. No code changes to your project. Works with any stack. And every claim below is checkable against a commit in this repository.
