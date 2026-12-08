@@ -731,6 +731,24 @@ function dispatchModel(run, step) {
   return step.fix === undefined ? run.models[step.role] : fixDue(run).model ?? run.models.code;
 }
 
+// FEAT-082 (PR #451 review): a scoped command may only add test file paths to the run's own
+// command: an optional leading --, then one or more tokens with no runner option, no `=`, no
+// `..` segment, each inside the run's test surface. Runner arguments execute code
+// (--node-options, --script-shell, --import=data:), so anything else is refused.
+const SCOPED_ARG = /^[A-Za-z0-9_][A-Za-z0-9_./@+-]*$/;
+function narrowsRunCommand(command, run) {
+  const base = run.test_command;
+  if (command === base) return true;
+  if (!command.startsWith(`${base} `)) return false;
+  const surface = surfaceOf(run);
+  if (surface === undefined) return false;
+  const args = command.slice(base.length + 1).split(' ');
+  const files = args[0] === '--' ? args.slice(1) : args;
+  return files.length > 0 && files.every((a) => SCOPED_ARG.test(a) && !a.split('/').includes('..') && matchesSurface(a, surface));
+}
+const scopedCommandHalt = (task, command, run, refused) => new Halt('ORCH_TEST_COMMAND_UNSAFE',
+  `task ${task}: ${JSON.stringify(command)} does not narrow the run's test command ${JSON.stringify(run.test_command)} with test file paths inside the test surface; nothing was ${refused}`);
+
 // FEAT-082: the approved plan's scoped command for this task, re-checked at dispatch because the run
 // file is writable; null for a fix round, for qa and for a task without the line, which keep the full suite.
 // The narrowing check runs again here for the same reason (PR #451 review).
@@ -739,10 +757,7 @@ function dispatchTestCommand(run, step) {
   if (step.task === undefined || !isPlainObject(commands)) return null;
   const command = commands[step.task];
   if (typeof command !== 'string' || command === '') return null;
-  const base = run.test_command;
-  if (command !== base && !command.startsWith(`${base} `)) {
-    throw new Halt('ORCH_TEST_COMMAND_UNSAFE', `task ${step.task}: ${JSON.stringify(command)} does not start with the run's test command ${JSON.stringify(base)}; nothing was installed`);
-  }
+  if (!narrowsRunCommand(command, run)) throw scopedCommandHalt(step.task, command, run, 'installed');
   return checkTestCommand(command);
 }
 
@@ -1414,15 +1429,13 @@ function checkPlanScopes(tasks, planRel, surface) {
 
 // FEAT-082: each scoped command is owner-approved plan text, validated like the run's command
 // and recorded at approval, so roles never choose or edit a command themselves. A scoped command
-// may only narrow the run's own command (PR #451 review): plans are agent-written, so an arbitrary
-// single command here would widen Guard 7 beyond the owner's runner.
+// may only narrow the run's own command by test file paths (PR #451 review): plans are agent-written,
+// so an arbitrary command or runner option here would widen Guard 7 beyond the owner's runner.
 function taskTestCommands(tasks, run) {
   const scoped = tasks.filter((t) => t.testCommand !== undefined);
   if (scoped.length === 0) return undefined;
-  const base = run.test_command;
-  const narrows = (c) => c === base || c.startsWith(`${base} `);
   return Object.fromEntries(scoped.map((t) => {
-    if (!narrows(t.testCommand)) throw new Halt('ORCH_TEST_COMMAND_UNSAFE', `task ${t.id}: ${JSON.stringify(t.testCommand)} does not start with the run's test command ${JSON.stringify(base)}; nothing was approved`);
+    if (!narrowsRunCommand(t.testCommand, run)) throw scopedCommandHalt(t.id, t.testCommand, run, 'approved');
     return [t.id, checkTestCommand(t.testCommand)];
   }));
 }

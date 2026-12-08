@@ -47,18 +47,31 @@ describe('approve plan records the scoped commands [FEAT-082]', () => {
     expect(runFile().tasks.test_commands).toBeUndefined();
   });
 
+  it('records a command equal to the run\'s own command', () => {
+    driveTo('code', { planText: `# Demo Plan\n\n${scopedTask(1, ['src/a.js'], 'npm test')}\n## Test List\n` });
+    expect(runFile().tasks.test_commands).toEqual({ 'Task 1': 'npm test' });
+  });
+
+  const narrowHalt = (command, refused) => `task Task 1: ${JSON.stringify(command)} does not narrow the run's test command "npm test" with test file paths inside the test surface; nothing was ${refused}`;
+
   it.each([
-    ['a chained command', 'npm test && rm -rf x', '"npm test && rm -rf x" contains "&", which Guard 7 denies; nothing was recorded'],
-    ['a command that does not narrow the run\'s command', 'npx vitest run tests/a.test.js', 'task Task 1: "npx vitest run tests/a.test.js" does not start with the run\'s test command "npm test"; nothing was approved'],
-    ['a look-alike that extends the runner word, not its arguments', 'npm tests', 'task Task 1: "npm tests" does not start with the run\'s test command "npm test"; nothing was approved'],
-  ])('halts ORCH_TEST_COMMAND_UNSAFE on %s, approving nothing', (_name, command, reason) => {
+    ['a chained command', 'npm test && rm -rf x'],
+    ['another runner', 'npx vitest run tests/a.test.js'],
+    ['a look-alike that extends the runner word, not its arguments', 'npm tests'],
+    ['a runner option after the base', 'npm test --node-options=x'],
+    ['a runner option behind --', 'npm test -- --require x'],
+    ['an =-bearing token', 'npm test tests/a=b.test.js'],
+    ['a .. path segment', 'npm test tests/../scripts/orchestrate.mjs'],
+    ['a path outside the test surface', 'npm test src/a.js'],
+    ['a bare -- with no path', 'npm test --'],
+  ])('halts ORCH_TEST_COMMAND_UNSAFE on %s, approving nothing', (_name, command) => {
     awaiting('plan');
     const unsafe = `# Demo Plan\n\n${scopedTask(1, ['src/a.js'], command)}\n## Test List\n`;
     putDoc('plan', unsafe);
     expect(orch(['review', 'plan', '--close', 'skipped:fixture']).status).toBe(0);
     const r = orch(['approve', 'plan', PLAN, sha(PLAN)]);
     expect(r.status).toBe(1);
-    expect(r.err).toBe(`ORCH_TEST_COMMAND_UNSAFE: ${reason}`);
+    expect(r.err).toBe(`ORCH_TEST_COMMAND_UNSAFE: ${narrowHalt(command, 'approved')}`);
     const run = runFile();
     expect(run.gate).not.toBe('define_approved');
     expect(run.approvals.plan).toBeNull();
@@ -121,15 +134,20 @@ describe('install scopes exactly that dispatch [FEAT-082]', () => {
   });
 
   it.each([
-    ['into a chain', 'npm test -- x; rm -rf x', '"npm test -- x; rm -rf x" contains ";", which Guard 7 denies; nothing was recorded'],
-    ['into a command that does not narrow the run\'s command', 'npx vitest run tests/a.test.js', 'task Task 1: "npx vitest run tests/a.test.js" does not start with the run\'s test command "npm test"; nothing was installed'],
-  ])('halts ORCH_TEST_COMMAND_UNSAFE when the run file\'s recorded command was tampered %s', (_name, command, reason) => {
+    ['into a chain', 'npm test -- tests/a.test.js; rm -rf x'],
+    ['into another runner', 'npx vitest run tests/a.test.js'],
+    ['into a runner option after the base', 'npm test --node-options=x'],
+    ['into a runner option behind --', 'npm test -- --require x'],
+    ['into an =-bearing token', 'npm test tests/a=b.test.js'],
+    ['into a .. path segment', 'npm test tests/../scripts/orchestrate.mjs'],
+    ['into a path outside the test surface', 'npm test src/a.js'],
+  ])('halts ORCH_TEST_COMMAND_UNSAFE when the run file\'s recorded command was tampered %s', (_name, command) => {
     driveTo('code', { planText: SCOPED_PLAN });
     const run = runFile();
     runFileText(JSON.stringify({ ...run, tasks: { ...run.tasks, test_commands: { 'Task 1': command } } }));
     const r = orch(['install', 'code']);
     expect(r.status).toBe(1);
-    expect(r.err).toBe(`ORCH_TEST_COMMAND_UNSAFE: ${reason}`);
+    expect(r.err).toBe(`ORCH_TEST_COMMAND_UNSAFE: task Task 1: ${JSON.stringify(command)} does not narrow the run's test command "npm test" with test file paths inside the test surface; nothing was installed`);
   });
 
   it('qa is installed without any scoped command: the full recorded suite stands', () => {
