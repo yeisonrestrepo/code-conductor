@@ -243,3 +243,31 @@ If the installed `gh` rejects the comma-separated form, repeat `--add-topic` onc
 
 S: prose edits on four files, one manifest's two fields, one updated and one new assertion block in an existing test
 file, plus an owner paste; no runtime code changes.
+
+## Amendments (2026-12-08)
+
+Added by the owner after approval, before the merge. The approved text above is unchanged; its sha256 at approval was
+`d0282e690d16281e7efb77f7ebbb1d55609de5e0f0c4ea6a031459b13360e9c4`, the value the plan records.
+
+**Why.** `[FEAT-081]` (PR #452, merge `c129b02`) landed while this item was in flight and added a public surface the
+spec could not have named: the GitHub Pages site at `https://yeisonrestrepo.github.io/code-conductor/`.
+`docs-site/scripts/generate-docs.mjs` generates it from `.github/wiki/pages/`, so its Home and FAQ pages carry whatever
+`Home.md` and `FAQ.md` say, and `docs-site/docusaurus.config.js` line 8 holds a third copy of the tagline.
+
+**What the amendment adds.**
+
+- **Surface.** The documentation site's Home and FAQ pages join the public one-line descriptions this item covers.
+  They need no edit of their own: the template edits already made here reach them through the generator.
+- **Acceptance criterion.** The generated Home and FAQ pages name OpenCode, Antigravity CLI and Codex CLI.
+  `tests/wiki/docs-site.test.js` asserts it on `generateDocs` output, so no Docusaurus install is needed.
+- **Out of Scope, the taglines.** The decision extends to the third copy: the `tagline` in
+  `docs-site/docusaurus.config.js` stays, for the same reason as the other two. The three copies must stay one string,
+  and `tests/wiki/docs-site.test.js` asserts the config tagline equals the README's and the wiki Home's.
+- **Owner checklist.** After the merge, open the live site and confirm Home and FAQ show the new text.
+  `pages-deploy.yml` is fail-open, so a failed deploy does not turn CI red.
+- **System Impact.** `tests/wiki/docs-site.test.js` gains two assertions. `docs-site/docusaurus.config.js` is read, not
+  edited. `.github/workflows/pages-deploy.yml` is not edited; it redeploys because this change touches
+  `.github/wiki/**`.
+
+**Verified.** Both new assertions were checked red against a mutant each (the config tagline altered; the scope
+sentence removed from `FAQ.md`) and pass on this branch. V1, V2 and every decision in the approved text stand.

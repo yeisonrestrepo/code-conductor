@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { listPages } from '../../.github/wiki/wiki-gen.mjs';
 import { adaptPage, generateDocs } from '../../docs-site/scripts/generate-docs.mjs';
 import sidebars from '../../docs-site/sidebars.js';
+import siteConfig from '../../docs-site/docusaurus.config.js';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const sitePages = () => listPages(ROOT).filter((p) => p !== '_Sidebar');
@@ -59,6 +60,28 @@ describe('generateDocs on this repository', () => {
     for (const page of written) {
       expect(readFileSync(join(out, `${page}.md`), 'utf8')).not.toMatch(bare);
     }
+  });
+});
+
+// FEAT-083: the site is a public surface of its own. Its Home and FAQ pages are generated
+// from the wiki templates, so the scope statement has to survive the adapter, and
+// docusaurus.config.js holds a third copy of the tagline beside README.md and Home.md.
+describe('the site against the public project description', () => {
+  const SCOPE = 'OpenCode, Antigravity CLI and Codex CLI';
+  const firstBoldLine = (file) => /^\*\*(.+)\*\*$/m.exec(readFileSync(join(ROOT, file), 'utf8'))?.[1];
+
+  it('carries the multi-harness scope on its generated Home and FAQ pages', async () => {
+    const out = join(tmp, 'docs');
+    await generateDocs({ outDir: out, projectRoot: ROOT });
+    for (const page of ['Home', 'FAQ']) {
+      expect(readFileSync(join(out, `${page}.md`), 'utf8'), page).toContain(SCOPE);
+    }
+  });
+
+  it('keeps one tagline across the site config, the README and the wiki Home', () => {
+    expect(siteConfig.tagline).toBeTruthy();
+    expect(firstBoldLine('README.md')).toBe(siteConfig.tagline);
+    expect(firstBoldLine('.github/wiki/pages/Home.md')).toBe(siteConfig.tagline);
   });
 });
 

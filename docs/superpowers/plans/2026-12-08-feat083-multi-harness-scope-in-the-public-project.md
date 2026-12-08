@@ -13,7 +13,7 @@ repository surface, the `CLAUDE.md` / `package.json` equality, and the three ins
 **Tech stack:** Node ESM, vitest. No runtime code changes.
 
 **Spec:** `docs/superpowers/specs/2026-12-08-feat083-multi-harness-scope-in-the-public-project-design.md`
-(approved; sha256 `d0282e690d16281e7efb77f7ebbb1d55609de5e0f0c4ea6a031459b13360e9c4`).
+(approved; sha256 `d0282e690d16281e7efb77f7ebbb1d55609de5e0f0c4ea6a031459b13360e9c4` at approval; the owner appended an "Amendments (2026-12-08)" section afterwards for the `[FEAT-081]` documentation site, which this plan's tasks do not cover).
 
 ## Global constraints
 
