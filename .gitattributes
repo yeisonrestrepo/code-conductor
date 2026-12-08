@@ -1,3 +1,6 @@
 * text=auto eol=lf
 *.sh text eol=lf
 *.ps1 text eol=crlf
+
+# The docs-site lockfile is machine-generated: hide it from diffs and language stats.
+docs-site/package-lock.json -diff linguist-generated=true
