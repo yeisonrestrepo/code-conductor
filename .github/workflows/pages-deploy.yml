@@ -41,13 +41,15 @@ jobs:
 
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: '20'
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: docs-site/package-lock.json
 
-      # The lockfile is untracked to keep review diffs readable; package.json
-      # pins exact versions, so the install is still reproducible.
+      # The lockfile is tracked (marked linguist-generated in .gitattributes so
+      # reviews stay readable), and npm ci makes the install reproducible.
       - name: Install the site toolchain
         working-directory: docs-site
-        run: npm install --no-audit --no-fund
+        run: npm ci --no-audit --no-fund
 
       - name: Build the site from the wiki templates
         working-directory: docs-site
