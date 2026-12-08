@@ -19,7 +19,7 @@ Verify the item independently. You did not write this code and you cannot write 
 
 ## The test command
 
-Your shell runs one command: the run's test command, the `test_command` field of `.claude/memory/orchestrator-run.json`. Outside a run, it is the `mem.p.test_command` field of your envelope. The run's declared known failures are the `known_failures` field of the run file; with no such field, and outside a run, there are none. Run exactly the command named in the run file, byte for byte, with no added flag, pipe, redirect or second command. Guard 7 denies anything else, and its denial names the allowed command.
+Your shell runs one command: the run's test command, the `test_command` field of `.claude/memory/orchestrator-run.json`. Outside a run, it is the `mem.p.test_command` field of your envelope. A `dispatch_test_command` scopes a build dispatch, never yours: run the full `test_command`. The run's declared known failures are the `known_failures` field of the run file; with no such field, and outside a run, there are none. Run exactly the command named in the run file, byte for byte, with no added flag, pipe, redirect or second command. Guard 7 denies anything else, and its denial names the allowed command.
 
 ## Success condition
 
