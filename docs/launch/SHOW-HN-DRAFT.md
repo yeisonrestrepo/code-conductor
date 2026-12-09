@@ -85,5 +85,5 @@ Dropped from the frozen draft because no record backs the wording any more, the 
 - "a check that had never once fired correctly in the shape I believed it did": not traced to a record line, so not repeated
 - "seven bytes at a time": backed after all, by the comment above the `KNOWN-FP P7` rows in `tests/fixtures/guard3-corpus.js` ("shaving 7 characters off the FRONT per iteration"); left out of the body for length, not for truth
 - the installer's stub warning on fresh installs: fixed, and the README's Quickstart now cites the test that pins the silence
-- "one filed defect is open": false today; the backlog has no open `BUG` entry
+- "one filed defect is open": the defect the frozen draft meant closed long ago. Today one is open again, `[BUG-115]` (issue `#466`), and it is the false positive the "still broken" paragraph already names, so it is not counted twice
 - the heredoc paragraph (`[BUG-047]`): true and still in the record, cut for length to make room for the December episode
