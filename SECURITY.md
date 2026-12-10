@@ -15,7 +15,7 @@ the most recent fixes.
 
 ## Security model
 
-code-conductor is a **governance layer** that runs inside Claude Code sessions.
+code-conductor is a **harness for AI coding agents** that runs inside the agent's own sessions.
 It executes hooks, guardrails and scripts **on the developer's machine** with
 the same permissions as the user's shell. It does not:
 

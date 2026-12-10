@@ -102,20 +102,22 @@ describe('this repository, at every commit', () => {
   it('describes itself with the one sentence and keyword list both listings carry', () => {
     const pkg = JSON.parse(read('package.json'));
     expect(pkg.description).toBe(
-      "A governance layer built for Claude Code that also installs for OpenCode, Antigravity CLI and Codex CLI, with coverage that differs by harness: hooks that check an agent's commands before they run, a spec-first workflow, and project memory the next session reads."
+      "A harness for AI coding agents, built for Claude Code with partial support for OpenCode, Antigravity CLI and Codex CLI: guardrails that check an agent's commands before they run, a spec-first workflow, and project memory the next session reads.",
     );
     expect(pkg.description).toMatch(/^[\x20-\x7e]+$/);
     expect(pkg.description.match(/[.!?](\s|$)/g)).toEqual(['.']);
     expect(pkg.keywords).toEqual([
-      'agent-skills', 'agentic-development', 'ai-agents', 'ai-governance', 'antigravity-cli', 'claude',
+      'agent-harness', 'agent-skills', 'agentic-development', 'ai-agents', 'antigravity-cli', 'claude',
       'claude-code', 'claude-code-hooks', 'claudecode', 'cli', 'codex-cli', 'developer-tools', 'guardrails',
       'opencode', 'skills', 'spec-driven-development', 'token-efficiency',
     ]);
   });
 
-  // FEAT-083: coverage differs by harness, so every opening must name the four and carry the
-  // qualifier, and the list must not outlive an installer flag.
-  it('states the same harness scope on every repository description surface [FEAT-083]', () => {
+  // FEAT-083: coverage is not equal across the four, so every opening must name them and carry
+  // the qualifier, and the list must not outlive an installer flag. 2026-12-10, owner ruling:
+  // code-conductor itself is the harness, so the openings no longer call the four coding agents
+  // harnesses, and the qualifier reads "partial support" where it read "differs by harness".
+  it('states the same scope on every repository description surface [FEAT-083]', () => {
     const norm = (t) => t.replace(/\r\n/g, '\n');
     const opening = (text) => {
       const end = norm(text).indexOf('\n---\n');
@@ -141,7 +143,7 @@ describe('this repository, at every commit', () => {
     const missing = {};
     for (const [name, text] of Object.entries(surfaces)) {
       const lacks = ['Claude Code', 'OpenCode', 'Antigravity CLI', 'Codex CLI'].filter((n) => !text.includes(n));
-      if (!/differs by harness/i.test(text)) lacks.push('differs by harness');
+      if (!/partial support/i.test(text)) lacks.push('partial support');
       if (lacks.length) missing[name] = lacks;
     }
     expect(missing).toEqual({});
@@ -225,11 +227,15 @@ describe('this repository, at every commit', () => {
   // 1.34.4, BUG-049 AC13: the README names the oldest release that neither overwrites nor
   // silently strips a host CLAUDE.md, where installs are described. The floor can only
   // name a release that exists, so it may never run ahead of VERSION.
-  it('states one minimum safe version where installs are described, never above VERSION', () => {
+  // 2026-12-10, owner ruling before the launch: the notice lives under Install only. The
+  // Quickstart installs with @latest, which cannot resolve below the floor, and a first-time
+  // reader met a warning about damaged files before the first command. The Quickstart must
+  // therefore keep @latest and must not carry the notice a second time.
+  it('states one minimum safe version under Install, never above VERSION', () => {
     const FLOOR = /\*\*Minimum safe version: `(\d+\.\d+\.\d+)`\.\*\*/;
-    const floors = ['Quickstart', 'Install'].map((h) => section(read('README.md'), h).match(FLOOR)?.[1]);
+    const floors = ['Install'].map((h) => section(read('README.md'), h).match(FLOOR)?.[1]);
     expect(floors[0]).toBeDefined();
-    expect(floors[1]).toBe(floors[0]);
+    expect(section(read('README.md'), 'Quickstart')).not.toMatch(FLOOR);
     const [f, v] = [floors[0], read('VERSION').trim()].map((s) => s.split('.').map(Number));
     const firstDiff = f.findIndex((n, i) => n !== v[i]);
     expect(firstDiff === -1 || f[firstDiff] < v[firstDiff]).toBe(true);

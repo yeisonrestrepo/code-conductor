@@ -285,3 +285,21 @@ Claude Code first and, as it was adopted, grew to support the other three.
 - V1 (the npm description, the GitHub About line, the root `CLAUDE.md` line) and V2 are unchanged: V1 already names
   the four harnesses in one sentence and says the project was built for Claude Code.
 - Landed as a documentation-only pull request after the release; no record file changes.
+
+**Third amendment, 2026-12-10: the project is the harness, by the owner's ruling before the launch.** V1 changes, and
+with it one word of this spec's vocabulary.
+
+- **Why.** "Governance layer" names the category of a different product of the owner's, and reads as corporate
+  control tooling to the launch audience. What code-conductor ships is a harness in the plain sense: the guardrails,
+  the workflow and the memory that sit around the model. Calling Claude Code and the other three "harnesses" in the same
+  opening would give the word two meanings, so first-contact text calls them coding agents, by name.
+- **V1, new:** "A harness for AI coding agents, built for Claude Code with partial support for OpenCode, Antigravity
+  CLI and Codex CLI: guardrails that check an agent's commands before they run, a spec-first workflow, and project
+  memory the next session reads." It is `package.json` `description`, the root `CLAUDE.md` line and, pasted by the
+  owner, the GitHub About line.
+- **V2:** `ai-governance` leaves the keyword list and `agent-harness` joins it. The GitHub topics follow, by the owner.
+- **The qualifier** on every opening reads "partial support" where it read "differs by harness";
+  `tests/tools/repo-invariants.test.js` follows.
+- **Dropped:** "as it was adopted, support followed for the other three". It implied adoption no record can show.
+- **Not renamed:** the wiki's Harness Support page, the installer's vocabulary and every record keep "harness" for the
+  four coding agents. Only first-contact text changes; renaming the page is a separate change.
