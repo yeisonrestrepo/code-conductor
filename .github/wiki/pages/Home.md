@@ -2,9 +2,9 @@
 
 **Make your coding agent work like a senior engineer, not an enthusiastic intern.**
 
-code-conductor is a governance layer for AI coding agents. It checks what an agent is about to run before it runs, has it agree on a spec and a plan with you before it writes code, and keeps project memory that the next session reads.
+code-conductor is a harness for AI coding agents: the guardrails, the workflow and the memory that sit around the model. It checks what an agent is about to run before it runs, has it agree on a spec and a plan with you before it writes code, and keeps project memory that the next session reads.
 
-It works with **Claude Code**, **OpenCode**, **Antigravity CLI** and **Codex CLI**. It was built for Claude Code first; as it was adopted, support followed for the other three. Coverage differs by harness: Claude Code gets everything, and [Harness Support](Harness-Support) states what reaches each of the others.
+It does not replace your coding agent; it installs into it. It was built for **Claude Code** first, and **OpenCode**, **Antigravity CLI** and **Codex CLI** have partial support: [Harness Support](Harness-Support) states what reaches each one.
 
 ---
 

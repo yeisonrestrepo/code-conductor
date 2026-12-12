@@ -4,7 +4,7 @@ Extends global CLAUDE.md. Project-specific rules take precedence over global one
 
 ## Project Identity
 - Name: code-conductor
-- Description: A governance layer built for Claude Code that also installs for OpenCode, Antigravity CLI and Codex CLI, with coverage that differs by harness: hooks that check an agent's commands before they run, a spec-first workflow, and project memory the next session reads.
+- Description: A harness for AI coding agents, built for Claude Code with partial support for OpenCode, Antigravity CLI and Codex CLI: guardrails that check an agent's commands before they run, a spec-first workflow, and project memory the next session reads.
 - Stack: markdown/shell
 - Language: en
 

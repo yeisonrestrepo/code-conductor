@@ -7,9 +7,11 @@
 
 **Make your coding agent work like a senior engineer, not an enthusiastic intern.**
 
-code-conductor is a governance layer for AI coding agents. It checks what an agent is about to run before it runs, has it agree on a spec and a plan with you before it writes code, and keeps project memory that the next session reads.
+code-conductor is a harness for AI coding agents: the guardrails, the workflow and the memory that sit around the model. It checks what an agent is about to run before it runs, has it agree on a spec and a plan with you before it writes code, and keeps project memory that the next session reads.
 
-It works with **Claude Code**, **OpenCode**, **Antigravity CLI** and **Codex CLI**. It was built for Claude Code first; as it was adopted, support followed for the other three. Coverage differs by harness: Claude Code gets everything in this README, and [Supported harnesses](#supported-harnesses) states what reaches each of the others.
+It does not replace your coding agent; it installs into it. It was built for **Claude Code** first, and **OpenCode**, **Antigravity CLI** and **Codex CLI** have partial support: [Where it runs](#where-it-runs) states what reaches each one.
+
+It is not a sandbox and not a security boundary. The guards are advisory: they stop wasted context and sloppy edits by a cooperative agent, and they do not contain a hostile process.
 
 ```bash
 npx @yeison.restrepo.r/code-conductor@latest --project
@@ -44,6 +46,8 @@ None of these are model problems. They are *process* problems, and process is ex
 | Verbose markdown handoffs eat context | **SNAP**: minified single-line JSON handoffs, schema-validated by `scripts/snap-validate.mjs`, at least 15% smaller than the markdown snapshot they replaced |
 | Hand-tuned CLAUDE.md per project | **Stack auto-detection** fills in your build/test/lint/format commands from `package.json`, `go.mod`, `Cargo.toml`, and friends |
 
+**How much does it save?** There is no published benchmark yet, and this README will not quote a percentage it cannot back. What it changes is mechanical: a read is capped at 150 lines, a mass dump is denied, and a sub-agent hands back a summary of at most 200 words instead of raw files. To measure it on your own project, run `/cc-metrics` in Claude Code before and after: it reads the local session logs and reports token and time spend, and every recommendation quotes the number it rests on.
+
 ---
 
 ## How it works
@@ -59,8 +63,6 @@ Three mechanisms, each one a file in your repository that you can read:
 ## Quickstart
 
 Three commands, from nothing to a guarded session. The output below is **real**, captured by running exactly these commands in a scratch directory.
-
-**Minimum safe version: `1.34.4`.** Older versions can strip or damage an existing `CLAUDE.md`: every release before `1.24` overwrote it with no backup, `1.24` through `1.34.3` silently removed your sections whose headings matched the managed block's, and an older pre-sentinel version left at least one field file (a `CLAUDE.md` whose installer-managed field lines, `- Stack:` and friends, it fills in) with damaged lines. Always install `code-conductor@latest`, as below.
 
 ```bash
 mkdir demo && cd demo && git init -q && npm init -y >/dev/null
@@ -101,18 +103,18 @@ code-conductor assumes these are already in place; the installer does not set th
 | Dependency | Required for | How to get it |
 |---|---|---|
 | Node.js `>= 20` | Running the `code-conductor` CLI itself | Any current Node LTS |
-| Claude Code, or another [supported harness](#supported-harnesses) | The environment every command, skill and hook here runs inside | See [Anthropic's Claude Code docs](https://code.claude.com/docs), or the harness's own |
+| Claude Code, or another [supported coding agent](#where-it-runs) | The environment every command, skill and hook here runs inside | See [Anthropic's Claude Code docs](https://code.claude.com/docs), or your coding agent's own docs |
 | **superpowers plugin** | `/cc-spec` (`brainstorming`), `/cc-plan` (`writing-plans`), and `/cc-debug`, `/cc-refactor`, `/cc-review`, `/cc-test` (all four via `subagent-driven-development`) | The installer offers it: an interactive run asks first (default No), and a non-interactive run installs it only with `--with-plugins`. If it cannot install it, it prints the manual fallback and still succeeds: run `/plugin install superpowers@claude-plugins-official` inside Claude Code, then `/reload-plugins`, **before** using these commands; without it, their `Skill(...)` calls fail |
 | GitHub CLI (`gh`), authenticated | Only `/cc-orchestrate --ticket` and `ticket.mjs writeback`. code-conductor holds no credential; `gh` owns authentication | Install GitHub CLI, then run `gh auth login` |
 | Frontend design skills: `impeccable`, `emil-design-eng`, `design-taste-frontend` | Frontend UI/UX work on a project the stack detector classifies as `frontend` or `fullstack` (the delegation row in `CLAUDE.md`) | `code-conductor --project` offers them: an interactive run asks first (default Yes), and a non-interactive run installs them only with `--with-frontend-skills`. Impeccable comes from `npx impeccable@4.11.1 install` with its design hook; the other two from `npx skills@1.9.0 add`, pinned to commits `64eb3deb9a5fbfa041faf783e0bc3fd635872e9c` and `952435f63acece7d2fcb4b4d3c1786c1c43603e0` in `skills-lock.json`. If an install cannot run, the installer prints the manual command and still succeeds |
 
 ---
 
-## Supported harnesses
+## Where it runs
 
-Claude Code is the primary harness: everything in this README runs there. Three more are supported behind an installer flag each, used together with `--project`. What reaches each harness is not the same, so the table states it per harness.
+Claude Code is the primary coding agent: everything in this README runs there. Three more are supported behind an installer flag each, used together with `--project`. What reaches each one is not the same, so the table states it for each.
 
-| Harness | Installer flag | Guards | `cc-*` commands | Band agents |
+| Coding agent | Installer flag | Guards | `cc-*` commands | Band agents |
 |---|---|---|---|---|
 | Claude Code | none, the default | Guards 1–7 | Slash commands | Installed |
 | OpenCode | `--opencode` | Guards 1–4 enforced; Guards 5–7 enforced for subagents | Slash commands in `.opencode/command/` | Installed as `conductor-<role>` subagents |
@@ -123,7 +125,7 @@ Claude Code is the primary harness: everything in this README runs there. Three 
 npx @yeison.restrepo.r/code-conductor@latest --project --opencode
 ```
 
-The per-harness status tables, the versions each one was checked against and the known gaps are in the wiki's [Harness Support](https://github.com/yeisonrestrepo/code-conductor/wiki/Harness-Support) page.
+The status tables for each one, the versions each was checked against and the known gaps are in the wiki's [Harness Support](https://github.com/yeisonrestrepo/code-conductor/wiki/Harness-Support) page.
 
 ---
 
@@ -174,10 +176,10 @@ code-conductor operates at three layers:
 
 ## Deep dives: the wiki
 
-This README stays at first contact: what code-conductor is, how to install it, and what to expect in a session. Everything deeper ships through two channels, both generated from the same templates in `.github/wiki/pages/` on every push to `main`, so nothing is written twice — to change either, edit the templates; direct edits are overwritten by the next sync:
+This README stays at first contact: what code-conductor is, how to install it, and what to expect in a session. Everything deeper ships through two channels, both generated from the same templates in `.github/wiki/pages/` on every push to `main`, so nothing is written twice. To change either, edit the templates; direct edits are overwritten by the next sync:
 
-- **[Documentation site](https://yeisonrestrepo.github.io/code-conductor/)** — the pages with a persistent sidebar, syntax highlighting and dark mode, built by Docusaurus from `docs-site/`.
-- **[Project wiki](https://github.com/yeisonrestrepo/code-conductor/wiki)** — the same pages on GitHub, synced by the wiki workflow:
+- **[Documentation site](https://yeisonrestrepo.github.io/code-conductor/)**: the pages with a persistent sidebar, syntax highlighting and dark mode, built by Docusaurus from `docs-site/`.
+- **[Project wiki](https://github.com/yeisonrestrepo/code-conductor/wiki)**: the same pages on GitHub, synced by the wiki workflow:
 
 | Page | What it holds |
 |---|---|
@@ -197,7 +199,7 @@ This README stays at first contact: what code-conductor is, how to install it, a
 
 ## Skills
 
-Skills extend agent behavior for cross-cutting concerns that apply regardless of stack. Five ship always active — `code-simplifier`, `critical-review`, `verbosity` (default `MIN`: one sentence per response), `memory-first` and `agent-delegation` — each detailed on the wiki's [Skills page](https://github.com/yeisonrestrepo/code-conductor/wiki/Skills).
+Skills extend agent behavior for cross-cutting concerns that apply regardless of stack. Five ship always active (`code-simplifier`, `critical-review`, `verbosity` (default `MIN`: one sentence per response), `memory-first` and `agent-delegation`), each detailed on the wiki's [Skills page](https://github.com/yeisonrestrepo/code-conductor/wiki/Skills).
 
 - **Frontend design skills (offered on frontend projects).** `code-conductor --project` offers three third-party skills when the project classifies as `frontend` or `fullstack`: Impeccable (`impeccable@4.11.1`, the lead design skill, with its design hook), `emil-design-eng` (`emilkowalski/skill`) and `design-taste-frontend` (`Leonxlnx/taste-skill`), the last two through `skills@1.9.0` and pinned to a commit in `skills-lock.json`. They are third-party code and run with the agent's permissions. Impeccable's hook runs on the agent's edits even when you deny the model's own commands and can download Impeccable's engine binary (checksum-verified) on first use; the Impeccable skill fetches visual directions from `impeccable.style` when a new design starts, and its skill content is signed by the vendor and not pinned to a commit, so the installer records the sha256 of each installed file in `.claude/frontend-skills.json`. The installer turns the CLIs' telemetry off (`DISABLE_TELEMETRY`, `DO_NOT_TRACK`). A `ui-ux-pro-max` copy left by the retired shell installers is removed only when it matches the `uipro-cli` 2.2.3 output byte for byte; any other copy stays and is named in the report.
 
@@ -329,18 +331,18 @@ The backup and temp rules keep the installer's own backups and crash-stranded te
 
 ## Instruments: releases that verify their own record
 
-Six checks live in `tools/` as tracked repository infrastructure, by the repo invariant's own count of tracked `tools/*.mjs` — five merge-gate checks and one paid measurement. Three of the five run in full on every pull request, and a fourth, `records-guard.mjs`, on every pull request not opened by the owner, so a divergence blocks the merge rather than waiting for someone to remember; the fifth, `id-ceiling.mjs`, runs its duplicate-free half on every pull request too, and its ceiling query by hand before each mint. The sixth, `orch-eval.mjs`, is the paid measurement, run only when a person chooses to:
+Six checks live in `tools/` as tracked repository infrastructure, by the repo invariant's own count of tracked `tools/*.mjs`: five merge-gate checks and one paid measurement. Three of the five run in full on every pull request, and a fourth, `records-guard.mjs`, on every pull request not opened by the owner, so a divergence blocks the merge rather than waiting for someone to remember; the fifth, `id-ceiling.mjs`, runs its duplicate-free half on every pull request too, and its ceiling query by hand before each mint. The sixth, `orch-eval.mjs`, is the paid measurement, run only when a person chooses to:
 
 - **`version-gate.mjs`** takes `VERSION` as the authority and checks four other locations against it, five in all. Agreement reports as agreement, which sounds trivial until you learn that its predecessor reported `FAIL` on five locations that agreed, because it compared against a literal frozen two releases earlier. It runs at the merge gate through `tests/tools/repo-invariants.test.js`, and by hand at closeout.
 - **`record-parity.mjs`** asserts that every item the `CHANGELOG` claims has a closed backlog entry naming the version it shipped in. It exists because `[BUG-044]` shipped, was closed out in memory, and left its backlog entry reading `[ ]` for an entire release with no instrument comparing the two documents. It runs at the merge gate through `tests/tools/repo-invariants.test.js`, and by hand at closeout.
 - **`skip-baseline.mjs`** asserts each CI leg's exact skipped-test set against `tools/skip-baseline.json`, where every set is copied from that leg's own run rather than typed. It runs directly in `.github/workflows/test.yml` on the Node 20 and Node 24 legs, after the suite. It exists because CI was green with 96 tests skipped on Node 20 against 12 locally, and nothing asserted either number.
 - **`records-guard.mjs`** compares the owner-side records between a pull request's base and head by parsed value, not by line: the `VERSION` content, the `package.json` and `package-lock.json` root versions, the set of `CHANGELOG.md` release headings, and the backlog's heading states and DONE lines. A dependency bump, an `[Unreleased]` entry or a new open item passes. It runs in `.github/workflows/records-guard.yml` on every pull request not opened by the repository owner. It exists because PR #59 shipped release records from a contributor branch and only a human reviewer caught it.
 - **`id-ceiling.mjs`** reports the highest filed id over the working tree **union** `origin/main`, counting only filed headings. Its predecessor counted id-shaped tokens anywhere, so it once read a plan file's prediction of its own output back as evidence. It is local-only by ruling: a person or agent runs it, over both legs, before minting an id. Its remote leg needs history the CI checkout does not fetch, so CI asserts only its duplicate-free half.
-- **`orch-eval.mjs`** runs the reference corpus through real orchestrated `claude -p` sessions in two arms, proxy-on and proxy-off, and scores the outcomes. It is **opt-in only** — a person runs it by hand; it is wired into no CI workflow, no installer path and no hook, and a test pins that absence. **Every real run bills the runner's own Claude account**: it is a dry run by default, printing the plan and a dated cost estimate, and dispatches nothing until `--yes`. How to run it and read its reports is on the [Orchestration Eval wiki page](https://github.com/yeisonrestrepo/code-conductor/wiki/Orchestration-Eval).
+- **`orch-eval.mjs`** runs the reference corpus through real orchestrated `claude -p` sessions in two arms, proxy-on and proxy-off, and scores the outcomes. It is **opt-in only**: a person runs it by hand; it is wired into no CI workflow, no installer path and no hook, and a test pins that absence. **Every real run bills the runner's own Claude account**: it is a dry run by default, printing the plan and a dated cost estimate, and dispatches nothing until `--yes`. How to run it and read its reports is on the [Orchestration Eval wiki page](https://github.com/yeisonrestrepo/code-conductor/wiki/Orchestration-Eval).
 
 **The example worth checking.** `[BUG-046]`'s own release ran those instruments against itself, then proved the green rather than trusting it: with the item's backlog heading deliberately flipped to `[ ]`, `record-parity` reported `FAIL [A] 1.32.2 claims BUG-046 but its heading reads [ ]` once per claim bullet and exited 1; flipped back, `RECORD_PARITY_OK`. The first release whose record cannot silently diverge is the release that made divergence detectable.
 
-`tools/README.md` carries a **registry of five retired instruments**, each with the failure mode that retired it, so every new instrument gets written by someone who has met the list — the sixth, `orch-eval.mjs`, was, and its entry in that file names the failure modes it was built to avoid.
+`tools/README.md` carries a **registry of five retired instruments**, each with the failure mode that retired it, so every new instrument gets written by someone who has met the list. The sixth, `orch-eval.mjs`, was, and its entry in that file names the failure modes it was built to avoid.
 
 ---
 
@@ -349,6 +351,12 @@ Six checks live in `tools/` as tracked repository infrastructure, by the repo in
 Hook removal (`rm ~/.claude/hooks/verbosity-remind.sh`) and `settings.json` cleanup work identically in every environment; no git is required.
 
 No uninstall step needs a git working tree. In CI/CD pipelines, Docker containers, or directories that are not git repositories, uninstall the same way as anywhere else: delete `~/.claude/skills/verbosity/SKILL.md` (and any other skill directories you want gone) and remove the `verbosity-remind` entry from `~/.claude/settings.json`.
+
+---
+
+## About
+
+code-conductor is built and maintained by Yeison Restrepo ([GitHub](https://github.com/yeisonrestrepo)). It started as the setup I use for my own client work with Claude Code. It is published so that others can run the same harness, and check every claim in it against the repository.
 
 ---
 

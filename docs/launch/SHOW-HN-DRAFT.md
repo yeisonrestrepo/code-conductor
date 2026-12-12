@@ -9,7 +9,7 @@
 Hacker News cuts a title at 80 characters. The length of each is counted by script, not estimated.
 
 1. **Show HN: My AI agent's guardrail punished obedience to its own advice, twice** (76)
-2. **Show HN: A governance layer for AI coding agents, every claim tied to a commit** (78)
+2. **Show HN: A harness for AI coding agents, every claim tied to a commit** (69)
 3. **Show HN: Guardrails for Claude Code, OpenCode and Codex that log their own bugs** (79)
 4. **Show HN: Seventeen releases in five days, each claim bisectable to a commit** (75)
 
@@ -21,11 +21,11 @@ The frozen draft's first title ran to 106 characters and would have been cut.
 
 ## Body
 
-**Word count: 599**, counted by script over the body between the horizontal rules, not estimated. Under the 600 ceiling.
+**Word count: 598**, counted by script over the body between the horizontal rules, not estimated. Under the 600 ceiling.
 
 ---
 
-code-conductor is a governance layer for AI coding agents: hooks that check what an agent may run before it runs, a spec and a plan you approve before any code is written, and memory the next session reads. I built it for Claude Code. It now also installs for OpenCode, Antigravity CLI and Codex CLI, with less coverage on each; the README states how much.
+code-conductor is a harness for AI coding agents: hooks that check what an agent may run before it runs, a spec and a plan you approve before any code is written, and memory the next session reads. I built it for Claude Code. It now also installs for OpenCode, Antigravity CLI and Codex CLI, with less coverage on each; the README states how much.
 
 It started as a personal config. It became something I would show you because of what auditing it turned up.
 
@@ -59,7 +59,7 @@ The backlog is the artifact I would point you at. It carries amendments above th
 | a closeout record | `.claude/memory/project.md`, the `1.33.0` closeout | the idempotency rule and the self-corrected diagnosis |
 | a second closeout | `.claude/memory/project.md`, the `1.32.2` closeout | a release verifying its own record |
 | the registry | `tools/README.md` | five retired instruments with their failure modes |
-| coverage per harness | README, "Supported harnesses", and the wiki's Harness Support page | the answer to "does it work on mine" |
+| coverage per coding agent | README, "Where it runs", and the wiki's Harness Support page | the answer to "does it work on mine" |
 
 ## Pre-post verification
 
@@ -78,7 +78,7 @@ Every number in the body traces to one of these. **Re-check each before posting*
 - the "111 rows" label against a 127 assertion: the `1.33.0` closeout, `project.md:1617`
 - the live false positive: issue `#466`, whose table is re-runnable with the `probe` function in its body (2026-12-08: the `P7` and `P4` chains deny, each half alone allows); also README, "Known limits"
 - the recovery hint: README, "Known limits"
-- one guard of seven on Codex CLI: README, "Supported harnesses", the Codex CLI row against the Claude Code row
+- one guard of seven on Codex CLI: README, "Where it runs", the Codex CLI row against the Claude Code row
 
 Dropped from the frozen draft because no record backs the wording any more, the defect is fixed, or there was no room:
 
