@@ -3841,3 +3841,23 @@ Not verified at landing: #452 reports 29 passed in `docs-site.test.js` plus `wik
 Owner follow-ups outside the repository: switch GitHub Pages to deploy from GitHub Actions; set the GitHub About line to the FEAT-083 sentence and add the topics `opencode`, `antigravity-cli` and `codex-cli`. npm shows the new description at this version's publish.
 
 Upgrade note: nothing an install ships changes in behavior. The npm package carries the new `description` and `keywords`; `docs-site/`, `assets/` and the workflow are repository-only.
+
+## Release: 1.64.1 batch landing 2026-12-12
+
+Five PRs merged since `v1.64.0`, two changes. No id closed, no new id proposed, every PR without an id:
+
+Without an id:
+
+- #464, #465 (README line only) and #470 by yeisonrestrepo, harness positioning and first contact. New `package.json` `description`, identical to the root `CLAUDE.md` Project Identity line ("A harness for AI coding agents, built for Claude Code with partial support for OpenCode, Antigravity CLI and Codex CLI: …"); `keywords` drops `ai-governance`, adds `agent-harness`. New tagline, three copies kept equal (README, wiki `Home.md`, `docs-site/docusaurus.config.js`). README: new opening (what it does, where it runs, not a sandbox, install, GIF), new "How it works" (guards, two approval gates, memory), former "How it works" renamed "What gets installed", "Supported harnesses" renamed "Where it runs", new "How much does it save?" (no benchmark, `/cc-metrics`) and "About" sections, minimum-safe-version notice moved out of the Quickstart to Install only. Wiki Home and FAQ, `SECURITY.md` and the Show HN draft open the same way. FEAT-083's spec carries a second owner amendment recording the tagline reversal. Revises closed FEAT-083's wording without re-claiming it: the scope qualifier is "partial support" instead of "differs by harness". Tests changed on purpose in `tests/tools/repo-invariants.test.js`: description and keyword pin, the five-surface scope qualifier, and `[BUG-049]` AC13 (notice asserted under Install, absent from the Quickstart, by owner ruling). Listed as one bullet under `### Changed`.
+- #467 and #469 by yeisonrestrepo, issue #466. Known limits and the wiki Guards-Reference now state the live Guard 3 false positive by its probed mechanism (`g3GlobWalk` runs past a command separator, so a glob in a later chained command is attributed to a preceding pager or `cat`; P7 and P4) and withdraw the unprobed `[BUG-041]` parity-residual attribution. #469 lands the lane's intake entry `[BUG-115]` (open) with the README conflict against #467 resolved, superseding #468, which is to be closed unmerged. No hook, authority or corpus change. Listed as one bullet under `### Changed`; BUG-115 is not claimed and stays `[ ]`.
+- #465 by yeisonrestrepo (issue #454) otherwise regenerates `docs/launch/SHOW-HN-DRAFT.md` against `1.64.0` and updates `LAUNCH-CHECKLIST.md` and `RECORDING-SCRIPT.md`; `docs/launch/` is outside the npm package and has no entry of its own.
+
+Minted (proposed, owner-blessed at approval): none. BUG-115 was filed at intake (#466, landed by #469). FEAT-084 (triage #471) is filed open on `main` and is not part of this release.
+
+Known limits: unchanged by this release's records. BUG-115 is the one open filed defect and is listed with its id as the bullet's lead; the three open dossiers are unchanged.
+
+Not verified at landing: #464 ran `repo-invariants`, `tests/wiki`, `docs-sync`, `proxy-profile`, `feat013` and `gitignore-block-parity` locally (131 tests); #465 ran four suites (111 tests); #467 three suites (107 tests); #469 four suites (211 tests) plus `record-parity` and `version-gate` at `1.64.0`; #470 ran `tests/unit`, `tests/tools`, `tests/wiki` and `docs-sync` (800 pass, 2 failures in `tests/unit/staging-convention.test.js`, the known git-version sandbox cases also failing on `main` there). CI on the release PR is the authority.
+
+Owner follow-ups outside the repository: paste the new description into the GitHub About line; topics remove `ai-governance` and add `agent-harness`; upload the regenerated social preview; add the LinkedIn link to the README "About" section; close PR #468 unmerged.
+
+Upgrade note: nothing an install ships changes in behavior. The npm package carries the new `description`, `keywords` and README.
