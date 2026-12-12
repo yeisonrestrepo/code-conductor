@@ -356,7 +356,7 @@ No uninstall step needs a git working tree. In CI/CD pipelines, Docker container
 
 ## About
 
-code-conductor is built and maintained by Yeison Restrepo ([GitHub](https://github.com/yeisonrestrepo)). It started as the setup I use for my own client work with Claude Code. It is published so that others can run the same harness, and check every claim in it against the repository.
+code-conductor is built and maintained by Yeison Restrepo ([LinkedIn](https://www.linkedin.com/in/yeisonrestrepo/), [GitHub](https://github.com/yeisonrestrepo)). It started as the setup I use for my own client work with Claude Code. It is published so that others can run the same harness, and check every claim in it against the repository.
 
 ---
 
