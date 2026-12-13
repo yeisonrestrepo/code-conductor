@@ -1,6 +1,6 @@
 {
   "name": "@yeison.restrepo.r/code-conductor",
-  "version": "1.64.0",
+  "version": "1.64.1",
   "description": "A harness for AI coding agents, built for Claude Code with partial support for OpenCode, Antigravity CLI and Codex CLI: guardrails that check an agent's commands before they run, a spec-first workflow, and project memory the next session reads.",
   "keywords": [
     "agent-harness",

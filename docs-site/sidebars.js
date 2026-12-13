@@ -24,7 +24,7 @@ module.exports = {
     },
     {
       type: 'category',
-      label: 'Safety & Governance',
+      label: 'Guards & Roles',
       items: ['Guards-Reference', 'Band-Roles-and-Agents'],
     },
     {
