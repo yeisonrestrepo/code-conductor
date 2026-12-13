@@ -3861,3 +3861,22 @@ Not verified at landing: #464 ran `repo-invariants`, `tests/wiki`, `docs-sync`, 
 Owner follow-ups outside the repository: paste the new description into the GitHub About line; topics remove `ai-governance` and add `agent-harness`; upload the regenerated social preview; add the LinkedIn link to the README "About" section; close PR #468 unmerged.
 
 Upgrade note: nothing an install ships changes in behavior. The npm package carries the new `description`, `keywords` and README.
+
+## Release: 1.64.2 batch landing 2026-12-13
+
+Two PRs merged since `v1.64.1`, two changes. No id closed, no new id proposed, every PR without an id:
+
+Without an id:
+
+- #478 by yeisonrestrepo. `LICENSE` copyright line corrected from the template leftover "Copyright (c) 2011-2026 The Bootstrap Authors" to "Copyright (c) 2026 Yeison Restrepo"; MIT text unchanged, matching `package.json`. README "About" gains the maintainer's LinkedIn link, which closes the 1.64.1 owner follow-up "add the LinkedIn link to the README About section". `LICENSE` ships in the npm tarball, so the fix reaches npm at this publish. Listed as one bullet under `### Changed`.
+- #480 by yeisonrestrepo. Docs site: navbar horizontal lockup (`logo.svg` / `logo-dark.svg`, height 32, text title removed), favicon set (`favicon.ico`, `favicon.svg`, `apple-touch-icon.png`) and `theme-color` `#15181D` in `docs-site/docusaurus.config.js`; sidebar category "Safety & Governance" renamed "Guards & Roles"; footer em dash replaced by a colon. Assets under `docs-site/static/img/`, copied from the logo kit. No test pins the sidebar label or navbar. Listed as one bullet under `### Changed`.
+
+Minted (proposed, owner-blessed at approval): none. Reserved ids not yet on `main` (FEAT-064, FEAT-067, FEAT-069 to FEAT-074, BUG-109, BUG-110, FEAT-084) are untouched.
+
+Known limits: unchanged by this release's records. BUG-115 stays the one open filed defect; the open dossiers are unchanged.
+
+Not verified at landing: #478 ran `repo-invariants` and `docs-sync` locally (76 tests); #480 ran `tests/wiki`, `repo-invariants` and `gitignore-block-parity` (55 tests) plus a `docs-site` build (15 pages, no broken links). CI on the release PR is the authority.
+
+Owner follow-ups outside the repository: open the documentation site once after `pages-deploy.yml` runs (it is fail-open) to confirm the logo and favicon are live.
+
+Upgrade note: nothing an install ships changes in behavior. The npm package carries the corrected `LICENSE` and the README.
