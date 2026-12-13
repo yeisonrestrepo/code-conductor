@@ -1,5 +1,11 @@
 # Changelog
 
+## [1.64.2] - 2026-12-13
+
+### Changed
+- `LICENSE` names this project's own copyright holder: the line "Copyright (c) 2011-2026 The Bootstrap Authors", left over from the template the file was copied from, now reads "Copyright (c) 2026 Yeison Restrepo". The license stays MIT, as `package.json` declares, and its text is unchanged. `LICENSE` ships in the npm package, so the corrected file reaches npm at this version's publish. The README "About" section gains the maintainer's LinkedIn link beside the GitHub one. Documentation only, no id; no test reads `LICENSE`. Landed from PR #478 (yeisonrestrepo).
+- The documentation site carries the project logo and a favicon. The navbar shows the horizontal lockup, `docs-site/static/img/logo.svg` with `logo-dark.svg` for dark mode, 32px high, and no longer sets a text title beside it, since the lockup carries the name. `docusaurus.config.js` adds the logo kit's `favicon.ico`, a `favicon.svg` that follows `prefers-color-scheme`, an `apple-touch-icon.png` and a `theme-color` of `#15181D`; the assets are copied unchanged from the logo kit. In `sidebars.js` the "Safety & Governance" category becomes "Guards & Roles", which names its two pages, and the footer's copyright line uses a colon instead of an em dash. Documentation only, no id; `docs-site/` is outside the npm package, and `pages-deploy.yml` publishes the site on its own. Landed from PR #480 (yeisonrestrepo).
+
 ## [1.64.1] - 2026-12-12
 
 ### Changed
