@@ -1,6 +1,6 @@
 # FEAT-090: Guards 1 and 4 for shell reads on Codex, and Guard 3 for PowerShell
 
-**Status:** Draft (pending independent review)
+**Status:** Approved 2026-12-17 by the owner
 
 **Item:** `[FEAT-090]` (intake of issue #504, part of the full Codex support set; it builds on the
 adapter of #503, `[BUG-120]`). Pillar 5: infrastructure, ecosystem and QA.
