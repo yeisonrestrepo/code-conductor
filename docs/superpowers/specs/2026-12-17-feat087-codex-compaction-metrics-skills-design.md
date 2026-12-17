@@ -101,6 +101,9 @@ The flow status line has no Codex equivalent (`tui.status_line` cannot run a com
    marketplace, not in scope by default).
 2. Codex frontend record at `.codex/frontend-skills.json`.
 3. Superpowers-present behaviour of the Codex skills unchanged (fallbacks kept).
+4. `scripts/` is deployed whole, so every `--project` install also gets the inert
+   `.claude/scripts/codex-metrics.mjs`, and `session-metrics.mjs` gains the `--codex` dispatch. A Claude
+   Code session never runs either path.
 
 ## Acceptance
 
@@ -109,5 +112,5 @@ The flow status line has no Codex equivalent (`tui.status_line` cannot run a com
   reader reports only sessions whose cwd is in the project.
 - `--codex` offers superpowers and the frontend skills for Codex under the existing consent rules and
   never fails the install; every superpowers line names its agent.
-- Without `--codex`, the installed files are byte-identical and the only output change is the
-  Claude Code superpowers `already` line naming Claude Code.
+- Without `--codex`, the installed files are byte-identical apart from Needs owner OK item 4, and
+  the only output change is the Claude Code superpowers `already` line naming Claude Code.

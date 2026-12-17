@@ -9,6 +9,7 @@ import { healGraphifyHook } from '../lib/installer/heal.mjs';
 import { writeVerbosity, writeVersionFile, writeProfile } from '../lib/installer/config.mjs';
 import { offerSuperpowers, NOTICES } from '../lib/installer/plugins.mjs';
 import { offerFrontendSkills, classifyWithDetector, isOfferedType } from '../lib/installer/frontend-skills.mjs';
+import { codexExtras, sharedOffers } from '../lib/installer/codex-offers.mjs';
 import { sweepStaleUipro } from '../lib/installer/stale-uipro.mjs';
 import { PROFILES, resolveProfile } from '../project-template/.claude/hooks/profile.mjs';
 
@@ -203,6 +204,8 @@ export function run(argv, env = process.env, { cwd = process.cwd(), log, nodeVer
     // FEAT-084: resolved before any deploy, so a first run with --profile lean installs lean text.
     const explicit = explicitProfile(opts, env);
     const projectProfile = explicit ?? resolveProfile(cwd, {});
+    // FEAT-087: one answer per offer covers both agents on a --codex install.
+    const shared = sharedOffers({ codex: opts.project && opts.codex, ask, classify: classify ?? ((dir) => classifyWithDetector(assetRoot, dir)) });
     writing = true;                                                    // copy phase begins
     const globalProfile = recordGlobalProfile(home, opts, explicit, emit);
     const claudeDir = deployGlobal(assetRoot, home, { warn: (m) => emit('stderr', m), report: (m) => emit('stdout', m), profile: globalProfile });
@@ -224,10 +227,12 @@ export function run(argv, env = process.env, { cwd = process.cwd(), log, nodeVer
         const p = writeProfile(cwd, explicit, true);
         if (p.warn) emit('stderr', p.warn);
       }
-      const offer = { withFrontendSkills: opts.withFrontendSkills, isInteractive, ask, spawn: frontendSpawn, timeoutMs: frontendTimeoutMs, env: frontendEnv, platform, nodeVersion };
-      projectExtras(emit, { cwd, home, classify: classify ?? ((dir) => classifyWithDetector(assetRoot, dir)), offer });
+      const offer = { withFrontendSkills: opts.withFrontendSkills, isInteractive, ask, spawn: frontendSpawn, timeoutMs: frontendTimeoutMs, env: frontendEnv, platform, nodeVersion, ...shared.frontend };
+      projectExtras(emit, { cwd, home, classify: shared.classify, offer });
     }
-    offerPlugins(emit, { home, withPlugins: opts.withPlugins, isInteractive, ask, spawn, timeoutMs: pluginTimeoutMs, env: pluginEnv });
+    offerPlugins(emit, { home, withPlugins: opts.withPlugins, isInteractive, ask, spawn, timeoutMs: pluginTimeoutMs, env: pluginEnv, ...shared.plugins });
+    // FEAT-087: the Codex half of the offers, after Claude Code's, with the same answers.
+    if (shared.codex) codexExtras(emit, { cwd, classify: shared.classify, frontend: { withFrontendSkills: opts.withFrontendSkills, isInteractive, spawn: frontendSpawn, timeoutMs: frontendTimeoutMs, env: frontendEnv, platform, nodeVersion, ...shared.codexFrontend }, plugins: { withPlugins: opts.withPlugins, isInteractive, spawn, timeoutMs: pluginTimeoutMs, env: pluginEnv, ...shared.codexPlugins } });
     return 0;
   } catch (err) {
     // Pre-flight failures (nothing written yet) → exit 1.
