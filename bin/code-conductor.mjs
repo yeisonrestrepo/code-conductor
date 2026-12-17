@@ -10,6 +10,7 @@ import { writeVerbosity, writeVersionFile, writeProfile } from '../lib/installer
 import { offerSuperpowers, NOTICES } from '../lib/installer/plugins.mjs';
 import { offerFrontendSkills, classifyWithDetector, isOfferedType } from '../lib/installer/frontend-skills.mjs';
 import { sweepStaleUipro } from '../lib/installer/stale-uipro.mjs';
+import { PROFILES, resolveProfile } from '../project-template/.claude/hooks/profile.mjs';
 
 const USAGE = `Usage: code-conductor [--project|-Project] [--no-deps|-NoDeps] [--verbosity|-Verbosity MIN|INFO|VERBOSE] [--profile strict|lean] [--opencode] [--antigravity] [--codex] [--with-plugins] [--with-frontend-skills] [--version] [--help]`;
 
@@ -73,7 +74,8 @@ function parseArgs(argv) {
       if (value !== undefined) opts.verbosity = value;
       i = next;
     }
-    // FEAT-084: meaningful only with --project; writeProfile falls back to strict.
+    // FEAT-084: with --project it sets the project and global profiles, without it the
+    // global profile only; an invalid value falls back to strict.
     else if (isProfileFlag(a)) {
       opts.profileGiven = true;
       const { value, next } = flagValue(argv, i);
@@ -133,6 +135,26 @@ function projectExtras(emit, { cwd, home, classify, offer }) {
 // timeout and the child's env, so no test can prompt or reach a real claude. The frontend
 // options (FEAT-037) do the same for the detector (classify) and the skills CLIs
 // (frontendSpawn, frontendTimeoutMs, frontendEnv, platform).
+// FEAT-084: an explicit profile choice is the parsed --profile flag, then CC_PROFILE.
+// An invalid flag value means strict; null means no choice was made at all.
+function explicitProfile(opts, env) {
+  const norm = (v) => (typeof v === 'string' ? v.trim().toLowerCase() : '');
+  if (opts.profileGiven) return PROFILES.includes(norm(opts.profile)) ? norm(opts.profile) : 'strict';
+  return PROFILES.includes(norm(env.CC_PROFILE)) ? norm(env.CC_PROFILE) : null;
+}
+
+// The global files are shared by every project, so a project's conductor.json never
+// decides them. Only an explicit choice changes the global profile, and it is recorded
+// in ~/.claude/conductor.json; without one, the recorded global choice stands.
+function recordGlobalProfile(home, opts, explicit, emit) {
+  if (explicit === null) return resolveProfile(home, {});
+  const g = writeProfile(home, opts.profileGiven ? opts.profile : explicit, true);
+  if (g.warn) emit('stderr', g.warn);
+  // A symlinked record is left alone (writeProfile returns null); the explicit choice
+  // still decides this install's text.
+  return g.profile ?? explicit;
+}
+
 export function run(argv, env = process.env, { cwd = process.cwd(), log, nodeVersion = process.versions.node, isInteractive = Boolean(process.stdin.isTTY && process.stdout.isTTY), ask, spawn, pluginTimeoutMs, pluginEnv = process.env, classify, frontendSpawn, frontendTimeoutMs, frontendEnv = process.env, platform = process.platform } = {}) {
   const emit = log || ((stream, msg) => process[stream].write(`${msg}\n`));
 
@@ -152,7 +174,7 @@ export function run(argv, env = process.env, { cwd = process.cwd(), log, nodeVer
   if (opts.opencode && !opts.project) emit('stderr', 'code-conductor: --opencode needs --project; no OpenCode files were written');
   if (opts.antigravity && !opts.project) emit('stderr', 'code-conductor: --antigravity needs --project; no Antigravity files were written');
   if (opts.codex && !opts.project) emit('stderr', 'code-conductor: --codex needs --project; no Codex files were written');
-  if (opts.profileGiven && !opts.project) emit('stderr', 'code-conductor: --profile needs --project; no profile was written');
+  if (opts.profileGiven && !opts.project) emit('stderr', 'code-conductor: --profile without --project sets the global profile only; no project profile was written');
 
   // --help and --version are explicit informational OUTPUT (not diagnostics), so they
   // go to STDOUT and exit 0 — this lets `code-conductor --version` be captured in a
@@ -178,8 +200,12 @@ export function run(argv, env = process.env, { cwd = process.cwd(), log, nodeVer
     assertAssets(assetRoot, ['global', 'skills', 'scripts', 'project-template']); // pre-flight
     assertMergeTargets(home, cwd, opts.project);                                  // pre-flight
     if (opts.project) assertNotSelfInstall(assetRoot, cwd);                       // pre-flight, BUG-052
+    // FEAT-084: resolved before any deploy, so a first run with --profile lean installs lean text.
+    const explicit = explicitProfile(opts, env);
+    const projectProfile = explicit ?? resolveProfile(cwd, {});
     writing = true;                                                    // copy phase begins
-    const claudeDir = deployGlobal(assetRoot, home, { warn: (m) => emit('stderr', m), report: (m) => emit('stdout', m) });
+    const globalProfile = recordGlobalProfile(home, opts, explicit, emit);
+    const claudeDir = deployGlobal(assetRoot, home, { warn: (m) => emit('stderr', m), report: (m) => emit('stdout', m), profile: globalProfile });
     chmodHooks(claudeDir);
     const v = writeVerbosity(home, assetRoot, opts.verbosity, opts.verbosityGiven);
     if (v.warn) emit('stderr', v.warn);
@@ -190,9 +216,14 @@ export function run(argv, env = process.env, { cwd = process.cwd(), log, nodeVer
     for (const line of heal.lines) emit('stderr', `code-conductor: ${line}`);
     writeVersionFile(home, pkgVersion(assetRoot));
     if (opts.project) {
-      deployProject(assetRoot, cwd, { warn: (m) => emit('stderr', m), report: (m) => emit('stdout', m), home, opencode: opts.opencode, antigravity: opts.antigravity, codex: opts.codex });
-      const p = writeProfile(cwd, opts.profile, opts.profileGiven);
-      if (p.warn) emit('stderr', p.warn);
+      deployProject(assetRoot, cwd, { warn: (m) => emit('stderr', m), report: (m) => emit('stdout', m), home, opencode: opts.opencode, antigravity: opts.antigravity, codex: opts.codex, profile: projectProfile });
+      // An explicit choice (flag or CC_PROFILE) is recorded for the project too, so a later
+      // session without the variable resolves to the profile its text was installed with.
+      // explicit is already validated, so the only warning left is a non-regular file.
+      if (explicit !== null) {
+        const p = writeProfile(cwd, explicit, true);
+        if (p.warn) emit('stderr', p.warn);
+      }
       const offer = { withFrontendSkills: opts.withFrontendSkills, isInteractive, ask, spawn: frontendSpawn, timeoutMs: frontendTimeoutMs, env: frontendEnv, platform, nodeVersion };
       projectExtras(emit, { cwd, home, classify: classify ?? ((dir) => classifyWithDetector(assetRoot, dir)), offer });
     }
