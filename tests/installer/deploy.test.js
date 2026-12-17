@@ -7,6 +7,7 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { assertAssets, deployGlobal, deployProject, chmodHooks, assertMergeTargets } from '../../lib/installer/deploy.mjs';
 import { SENTINEL_START, SENTINEL_END, GITIGNORE_HEADER } from '../../lib/installer/merge-md.mjs';
+import { PREAMBLE } from '../../lib/installer/harness-commands.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const LEGACY_STUB = readFileSync(join(ROOT, 'tests', 'fixtures', 'legacy-project-memory-stub.md'), 'utf8');
@@ -1120,7 +1121,7 @@ describe('deployProject: cc-* commands for Antigravity and Codex (FEAT-048)', ()
     deployProject(asset, home, { ...out.opts, codex: true });
     expect(readFileSync(join(home, SKILL), 'utf8')).toBe('skill\n');
     expect(existsSync(join(home, '.agents', 'workflows'))).toBe(false);
-    expect(out.said).toContain('code-conductor: installed the cc-* commands as Codex skills in .agents/skills/');
+    expect(out.said).toContain('code-conductor: installed the cc-* commands and the conductor-* skills as Codex skills in .agents/skills/');
   });
   it('keeps the host\'s own workflows and skills and overwrites ours', () => {
     mkdirSync(join(home, '.agents', 'workflows'), { recursive: true });
@@ -1132,6 +1133,63 @@ describe('deployProject: cc-* commands for Antigravity and Codex (FEAT-048)', ()
     expect(readFileSync(join(home, '.agents', 'workflows', 'mine.md'), 'utf8')).toBe('host');
     expect(readFileSync(join(home, '.agents', 'skills', 'mine', 'SKILL.md'), 'utf8')).toBe('host');
     expect(readFileSync(join(home, WORKFLOW), 'utf8')).toBe('workflow\n');
+  });
+
+  // BUG-117: an earlier install shipped cc-orchestrate and cc-metrics, which cannot run on Codex.
+  const oldRender = (name, eol = '\n') => ['---', `name: ${name}`, '---', '', PREAMBLE, '', 'body', ''].join(eol);
+  const writeSkill = (name, text) => {
+    mkdirSync(join(home, '.agents', 'skills', name), { recursive: true });
+    writeFileSync(join(home, '.agents', 'skills', name, 'SKILL.md'), text);
+  };
+  const skillDir = (name) => join(home, '.agents', 'skills', name);
+  const leftLine = (name) => `code-conductor: left .agents/skills/${name}/ in place: it is not an unchanged code-conductor render, and ${name} cannot run on Codex`;
+  it('removes an unchanged earlier cc-orchestrate render (BUG-117)', () => {
+    const out = capture();
+    writeSkill('cc-orchestrate', oldRender('cc-orchestrate'));
+    deployProject(asset, home, { ...out.opts, codex: true });
+    expect(existsSync(skillDir('cc-orchestrate'))).toBe(false);
+    expect(out.said).toContain('code-conductor: removed the cc-orchestrate Codex skill, which cannot run on Codex');
+  });
+  it('removes an unchanged earlier cc-metrics render with CRLF endings (BUG-117)', () => {
+    const out = capture();
+    writeSkill('cc-metrics', oldRender('cc-metrics', '\r\n'));
+    deployProject(asset, home, { ...out.opts, codex: true });
+    expect(existsSync(skillDir('cc-metrics'))).toBe(false);
+    expect(out.said).toContain('code-conductor: removed the cc-metrics Codex skill, which cannot run on Codex');
+  });
+  it('leaves an edited earlier render in place with a warning (BUG-117)', () => {
+    const out = capture();
+    writeSkill('cc-metrics', oldRender('cc-metrics'));
+    writeFileSync(join(skillDir('cc-metrics'), 'notes.md'), 'mine');
+    deployProject(asset, home, { ...out.opts, codex: true });
+    expect(existsSync(join(skillDir('cc-metrics'), 'SKILL.md'))).toBe(true);
+    expect(existsSync(join(skillDir('cc-metrics'), 'notes.md'))).toBe(true);
+    expect(out.warned).toContain(leftLine('cc-metrics'));
+  });
+  it('leaves a render without the old preamble in place with a warning (BUG-117)', () => {
+    const out = capture();
+    writeSkill('cc-orchestrate', 'my own\n');
+    deployProject(asset, home, { ...out.opts, codex: true });
+    expect(readFileSync(join(skillDir('cc-orchestrate'), 'SKILL.md'), 'utf8')).toBe('my own\n');
+    expect(out.warned).toContain(leftLine('cc-orchestrate'));
+  });
+  it('no earlier render: nothing removed or reported (BUG-117)', () => {
+    const out = capture();
+    deployProject(asset, home, { ...out.opts, codex: true });
+    for (const line of [...out.said, ...out.warned]) {
+      expect(line).not.toContain('removed the');
+      expect(line).not.toContain('left .agents/skills/');
+    }
+  });
+  it('leaves a host\'s own critical-review skill alone (BUG-117)', () => {
+    writeSkill('critical-review', 'host');
+    deployProject(asset, home, { ...capture().opts, codex: true });
+    expect(readFileSync(join(skillDir('critical-review'), 'SKILL.md'), 'utf8')).toBe('host');
+  });
+  it('removes nothing without the codex option (BUG-117)', () => {
+    writeSkill('cc-orchestrate', oldRender('cc-orchestrate'));
+    deployProject(asset, home, { ...capture().opts, antigravity: true });
+    expect(existsSync(join(skillDir('cc-orchestrate'), 'SKILL.md'))).toBe(true);
   });
 });
 
