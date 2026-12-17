@@ -1,6 +1,6 @@
 import { describe, it, expect, afterEach } from 'vitest'
 import { spawnSync } from 'child_process'
-import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, chmodSync, rmSync } from 'fs'
+import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, chmodSync, rmSync, symlinkSync, lstatSync, readdirSync } from 'fs'
 import { tmpdir } from 'os'
 import { join, resolve, dirname } from 'path'
 import { fileURLToPath } from 'url'
@@ -101,6 +101,59 @@ describe.skipIf(!BASH_AVAILABLE)('context-guard.sh', () => {
     expect(status).toBe(0)
     const val = readFileSync(join(d, '.claude', 'memory', 'turn-count.txt'), 'utf8').trim()
     expect(val).toBe('0')
+  })
+
+  // BUG-116: the hook must not write through a link it did not create.
+  function mkOutside() {
+    const o = mkdtempSync(join(tmpdir(), 'cg-out-'))
+    dirs.push(o)
+    return o
+  }
+
+  it.skipIf(WIN32)('post-compact.sh leaves a symlinked memory directory\'s target untouched (BUG-116)', () => {
+    const outside = mkOutside()
+    writeFileSync(join(outside, 'turn-count.txt'), '9\n')
+    const d = mkdtempSync(join(tmpdir(), 'cg-'))
+    dirs.push(d)
+    mkdirSync(join(d, '.claude'))
+    symlinkSync(outside, join(d, '.claude', 'memory'), 'dir')
+    expect(runPC(d)).toBe(0)
+    expect(readFileSync(join(outside, 'turn-count.txt'), 'utf8')).toBe('9\n')
+    expect(readdirSync(outside)).toEqual(['turn-count.txt'])
+  })
+
+  it.skipIf(WIN32)('post-compact.sh never opens a symlinked turn-count.txt.tmp (BUG-116)', () => {
+    const outside = mkOutside()
+    const secret = join(outside, 'secret.txt')
+    writeFileSync(secret, 'secret\n')
+    const d = mkTmp(25, 42)
+    const mem = join(d, '.claude', 'memory')
+    symlinkSync(secret, join(mem, 'turn-count.txt.tmp'))
+    expect(runPC(d)).toBe(0)
+    expect(readFileSync(secret, 'utf8')).toBe('secret\n')
+    expect(lstatSync(join(mem, 'turn-count.txt')).isFile()).toBe(true)
+    expect(readFileSync(join(mem, 'turn-count.txt'), 'utf8').trim()).toBe('0')
+    expect(lstatSync(join(mem, 'turn-count.txt.tmp')).isSymbolicLink()).toBe(true)
+  })
+
+  it.skipIf(WIN32)('post-compact.sh replaces a symlinked turn-count.txt without writing its target (BUG-116)', () => {
+    const outside = mkOutside()
+    const count = join(outside, 'count.txt')
+    writeFileSync(count, '7\n')
+    const d = mkTmp(25)
+    const mem = join(d, '.claude', 'memory')
+    symlinkSync(count, join(mem, 'turn-count.txt'))
+    expect(runPC(d)).toBe(0)
+    expect(readFileSync(count, 'utf8')).toBe('7\n')
+    expect(lstatSync(join(mem, 'turn-count.txt')).isFile()).toBe(true)
+    expect(readFileSync(join(mem, 'turn-count.txt'), 'utf8').trim()).toBe('0')
+  })
+
+  it('post-compact.sh leaves no turn-count temp file behind (BUG-116)', () => {
+    const d = mkTmp(25, 42)
+    expect(runPC(d)).toBe(0)
+    const left = readdirSync(join(d, '.claude', 'memory')).filter(n => n.startsWith('turn-count.'))
+    expect(left).toEqual(['turn-count.txt'])
   })
 
   // row 7: corrupt turn-count.txt (non-numeric)
@@ -314,7 +367,7 @@ describe.skipIf(!POWERSHELL_AVAILABLE)('context-guard.ps1 — session reset (BUG
 })
 
 describe('context-guard template copies (BUG-056)', () => {
-  it.each(['context-guard.sh', 'context-guard.ps1', 'post-compact.ps1'])('%s is byte-identical in project-template', name => {
+  it.each(['context-guard.sh', 'context-guard.ps1', 'post-compact.ps1', 'post-compact.sh'])('%s is byte-identical in project-template', name => {
     const live = readFileSync(resolve(REPO_ROOT, '.claude/hooks', name))
     const tpl = readFileSync(resolve(REPO_ROOT, 'project-template/.claude/hooks', name))
     expect(tpl.equals(live)).toBe(true)
