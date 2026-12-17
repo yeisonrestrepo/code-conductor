@@ -421,6 +421,7 @@ tests/.tmp/
 !/docs/superpowers/specs/2026-12-17-bug116-post-compact-hook-writes-through-a-symlinked-design.md
 !/docs/superpowers/specs/2026-12-17-bug117-codex-skills-call-claude-code-tools-skills-and-design.md
 !/docs/superpowers/specs/2026-12-17-bug119-claude-md-duplicate-design.md
+!/docs/superpowers/specs/2026-12-17-bug120-codex-guards-ignore-patches-subagents-and-design.md
 !/docs/superpowers/specs/2026-12-17-feat084-guards-follow-profile-design.md
 !/docs/superpowers/specs/2026-12-17-feat084-lean-instruction-text-design.md
 !/docs/superpowers/specs/2026-12-17-feat084-profile-setting-design.md
