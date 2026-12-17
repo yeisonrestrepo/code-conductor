@@ -78,6 +78,11 @@ The spec fixes the behavior; these are the technical choices it leaves to the pl
      contents (`''`, or an empty `Buffer`). Every caller reads `error` or `status` first (`ticket.mjs:71-73`,
      `release.mjs:627`, `orchestrate.mjs` `runScript`'s `JSON.parse` inside a `try`, `gitValue`'s `status === 0 &&`),
      and T-001-F re-reads each call site to confirm it.
+   - A second difference, for an output past `maxBuffer`: piped `spawnSync` kills the child with `SIGTERM` when a pipe
+     fills, but with files the child runs to its end and writes its whole output to the private file; the helper
+     then reports `signal: 'SIGTERM'` only to keep `spawnSync`'s ENOBUFS shape. That signal is synthetic, never a
+     real kill, and the header comment of `enobufs` says so. No caller passes `maxBuffer` today, so the file is bounded
+     by the child's own output, as the pipe's memory was before.
 2. **The callers.** Each file drops `import { spawnSync } from 'node:child_process';` and gains
    `import { runChild } from './child-process.mjs';`; every `spawnSync(` call becomes `runChild(` with the same
    arguments: `orchestrate.mjs:574, 655, 780, 856, 883, 1198, 1677`, `release.mjs:37, 626`, `docs-sync.mjs:32`,
@@ -201,6 +206,15 @@ The spec fixes the behavior; these are the technical choices it leaves to the pl
      `['.codex/agents', AGENT_NAME_PREFIX]`. The header comment names the Codex agents.
    - `CODEX_PREAMBLE`'s last sentence becomes
      `A band agent is the Codex agent conductor-<role> in .codex/agents/: a step that dispatches one says how.`
+     `renderCodexSkill` prepends `CODEX_PREAMBLE` to every `cc-*` skill (`harness-commands.mjs:242`), so the re-render
+     changes all 16 committed `project-template/.agents/skills/cc-*/SKILL.md`, not only the six that dispatch: the
+     ten others (`cc-checkpoint`, `cc-compact`, `cc-debug`, `cc-flow`, `cc-implement`, `cc-init`, `cc-lang`,
+     `cc-refactor`, `cc-resume`, `cc-stack`) change in that one sentence only. No existing test pins the preamble's
+     text (the tests read the `CODEX_PREAMBLE` export), so no count in T-003-C or T-003-F moves; the drift rows
+     compare each of the 16 with its committed copy, which is why all 16 are staged in T-003-H.
+   - `cc-review`'s step 2 keeps the source's "audit, which has no write tool and no shell, needs no envelope". On
+     Codex audit now has the bounded read through the shell; the sentence's conclusion (no envelope is needed) still
+     holds, because the allowance reads and never writes, so the plan adds no substitution for it (Identified risks).
    - Dispatches: `function codexDispatch(role, task)` returns
      ``Call `spawn_agent` with `agent_type` set to `"conductor-<role>"`, `fork_turns` set to `"none"`, `task_name` set to `"<task>"` and the brief as `message`. Running this skill is the user's request to spawn that agent: spawn it, and never without that `agent_type`, which is what confines it. Wait for its report. If `spawn_agent` fails, for example with `unknown agent_type`, show its answer as it is and never retry it another way.``
      and `dispatchEntry(role, description, lead = 'Dispatch ')` returns
@@ -426,7 +440,10 @@ outside the project, read more than the guard measured, or run anything. Each at
 **Files:**
 - Modify: `lib/installer/harness-commands.mjs`, `lib/installer/deploy.mjs` (line 455)
 - Create: `project-template/.codex/agents/conductor-<role>.toml` (13, rendered)
-- Modify: `project-template/.agents/skills/cc-{spec,plan,review,test,docs,release}/SKILL.md` (re-rendered)
+- Modify: `project-template/.agents/skills/cc-{spec,plan,review,test,docs,release}/SKILL.md` (re-rendered: the
+  dispatches and the preamble)
+- Modify: `project-template/.agents/skills/cc-{checkpoint,compact,debug,flow,implement,init,lang,refactor,resume,stack}/SKILL.md`
+  (re-rendered: the preamble's last sentence only)
 - Test: `tests/installer/harness-commands.test.js`, `tests/installer/cli.test.js`
 
 - [ ] [T-003] Tests first, then the render, the install and the re-render
@@ -434,10 +451,10 @@ outside the project, read more than the guard measured, or run anything. Each at
   - [ ] [T-003-B] Modify `tests/installer/cli.test.js`, after the Codex wiring test: `installs the band agents as Codex agents next to the host's own with --project --codex (FEAT-089, AC3)` — write `cwd/.codex/agents/mine.toml` (`name = "mine"\n`), run `['--project', '--codex']` (exit 0); `.codex/agents/` holds `mine.toml` and the 13 names of `project-template/.codex/agents/`, each byte-equal to its template file; `mine.toml` byte-equal to what was written; `.codex/hooks.json` byte-equal to the one a second `['--project', '--codex']` writes into a fresh temporary directory with no `.codex/agents/` (removed in a `finally`); `logs` contain `stdout:code-conductor: installed the band agents as Codex agents in .codex/agents/`. And `writes no .codex/agents/ for --project alone (FEAT-089, AC3)`.
   - [ ] [T-003-C] Run `npx vitest run tests/installer/harness-commands.test.js tests/installer/cli.test.js`. Expected red exactly as Test predictions (T-003-C). Any other result halts the task.
   - [ ] [T-003-D] Modify `lib/installer/harness-commands.mjs` per Decision 9, and `lib/installer/deploy.mjs` per Decision 11.
-  - [ ] [T-003-E] Run `node lib/installer/harness-commands.mjs --write`, then `git status --short project-template`. Expected: exactly the 13 new `project-template/.codex/agents/conductor-*.toml` and the six modified `project-template/.agents/skills/cc-{docs,plan,release,review,spec,test}/SKILL.md`; anything else halts the task.
+  - [ ] [T-003-E] Run `node lib/installer/harness-commands.mjs --write`, then `git status --short project-template`. Expected: exactly the 13 new `project-template/.codex/agents/conductor-*.toml` and the 16 modified `project-template/.agents/skills/cc-{checkpoint,compact,debug,docs,flow,implement,init,lang,plan,refactor,release,resume,review,spec,stack,test}/SKILL.md` (Decision 9: the preamble reaches every `cc-*` skill); anything else halts the task. Then `git diff --stat` on the ten non-dispatching skills shows one changed line each.
   - [ ] [T-003-F] Run `npx vitest run tests/installer tests/hooks/codex-guard.test.js`. Expected: all pass whole, `harness-commands` 316 and `cli` 90 passed.
   - [ ] [T-003-G] Check each new or changed function in the two installer files: none over 30 lines, flat. Fix and re-run T-003-F.
-  - [ ] [T-003-H] `git add -u lib/installer/harness-commands.mjs lib/installer/deploy.mjs project-template/.agents/skills/cc-docs/SKILL.md project-template/.agents/skills/cc-plan/SKILL.md project-template/.agents/skills/cc-release/SKILL.md project-template/.agents/skills/cc-review/SKILL.md project-template/.agents/skills/cc-spec/SKILL.md project-template/.agents/skills/cc-test/SKILL.md tests/installer/harness-commands.test.js tests/installer/cli.test.js docs/superpowers/plans/2026-12-17-feat089-band-agents-installed-on-codex-with-a-read-only.md`, then `git add project-template/.codex/agents`.
+  - [ ] [T-003-H] `git add -u lib/installer/harness-commands.mjs lib/installer/deploy.mjs project-template/.agents/skills/cc-checkpoint/SKILL.md project-template/.agents/skills/cc-compact/SKILL.md project-template/.agents/skills/cc-debug/SKILL.md project-template/.agents/skills/cc-docs/SKILL.md project-template/.agents/skills/cc-flow/SKILL.md project-template/.agents/skills/cc-implement/SKILL.md project-template/.agents/skills/cc-init/SKILL.md project-template/.agents/skills/cc-lang/SKILL.md project-template/.agents/skills/cc-plan/SKILL.md project-template/.agents/skills/cc-refactor/SKILL.md project-template/.agents/skills/cc-release/SKILL.md project-template/.agents/skills/cc-resume/SKILL.md project-template/.agents/skills/cc-review/SKILL.md project-template/.agents/skills/cc-spec/SKILL.md project-template/.agents/skills/cc-stack/SKILL.md project-template/.agents/skills/cc-test/SKILL.md tests/installer/harness-commands.test.js tests/installer/cli.test.js docs/superpowers/plans/2026-12-17-feat089-band-agents-installed-on-codex-with-a-read-only.md`, then `git add project-template/.codex/agents`.
   - [ ] [T-003-I] `git commit -m "feat: --codex installs the band agents as Codex agents and the skills dispatch them with spawn_agent [FEAT-089]"`
 
 ### Task 4: the wiki and README
@@ -513,6 +530,9 @@ The runner may fold these into one build commit; the order above is the order of
   baseline (T-005-C). `os.tmpdir()` reads `TEMP` and `TMP` on Windows, so the helper tests set all three variables.
 - **A host's `.codex/agents/` holds a file named `conductor-<role>.toml`.** The install replaces it, as it does a
   same-named skill; the prefix makes that a deliberate name, and the wiki says the prefix is ours.
-- **The re-render touches more than the six skills.** T-003-E halts on any other changed file.
+- **The re-render touches more than the 16 `cc-*` skills.** The preamble reaches all 16 by design (Decision 9);
+  T-003-E halts on any other changed file, and on a non-dispatching skill changed in more than its one line.
+- **`cc-review`'s step 2 on Codex still says audit has "no shell".** Imprecise once audit has the bounded read, but
+  its conclusion (no envelope) is true, and a substitution for it would add a render anchor for no behaviour change.
 - **The cli test spends time on two real installs.** Both are the existing `run()` path into temporary directories,
   as the other `--codex` tests do.
