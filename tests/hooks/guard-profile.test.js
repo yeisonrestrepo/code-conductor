@@ -97,6 +97,13 @@ describe('Guard 1 follows the profile', () => {
     expect(runHook(read(bigFile()), { CC_PROFILE: 'strict' }).decision.permissionDecision).toBe('deny');
   });
 
+  it('finds the project conductor.json from a session started in a subdirectory', () => {
+    setFileProfile('lean');
+    const sub = join(dir, 'packages', 'app');
+    mkdirSync(sub, { recursive: true });
+    expect(runHook({ ...read(bigFile()), cwd: sub }).decision.permissionDecision).toBe('ask');
+  });
+
   it('still allows a read with a limit under lean', () => {
     const r = runHook({ tool_name: 'Read', tool_input: { file_path: bigFile(), limit: 50 } }, { CC_PROFILE: 'lean' });
     expect(r.decision).toBeNull();
@@ -213,6 +220,23 @@ describe.skipIf(BASH === null)('verbosity-remind follows the profile', () => {
   it('lets CC_PROFILE=strict override a lean file', () => {
     setFileProfile('lean');
     expect(runVerbosity({ env: { CC_PROFILE: 'strict', CLAUDE_PROJECT_DIR: dir } })).toContain('[VERBOSITY:MIN]');
+  });
+
+  it('ignores a nested profile key when the top-level one is strict', () => {
+    put('.claude/conductor.json', JSON.stringify({ profile: 'strict', eval: { profile: 'lean' } }));
+    expect(runVerbosity({ env: { CLAUDE_PROJECT_DIR: dir } })).toContain('[VERBOSITY:MIN]');
+  });
+
+  it('reads "Lean" as lean, as the resolver does', () => {
+    setFileProfile('Lean');
+    expect(runVerbosity({ env: { CLAUDE_PROJECT_DIR: dir } })).toContain('[VERBOSITY:INFO]');
+  });
+
+  it('finds the project conductor.json from a subdirectory', () => {
+    setFileProfile('lean');
+    const sub = join(dir, 'packages', 'app');
+    mkdirSync(sub, { recursive: true });
+    expect(runVerbosity({ project: sub })).toContain('[VERBOSITY:INFO]');
   });
 
   it('keeps an explicit level under lean', () => {

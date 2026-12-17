@@ -32,17 +32,20 @@ The resolver is `project-template/.claude/hooks/profile.mjs`, with a byte-identi
   dynamic, with a fallback to strict, because the file also runs alone: `scripts/security-scan.mjs` copies only the
   base commit's hook to a temporary directory, and the harness adapter suites copy only `pre-tool-use.mjs`. A static
   import would crash the hook there, and a crashed hook is the failure this file is designed never to have.
-- The profile is resolved from the payload's `cwd` (the same `payloadCwd` the boundary guards use), and only when Guard
-  1 or Guard 3 is about to decide, so an allowed call reads no extra file.
+- The profile is resolved from the project root: the nearest ancestor of the payload's `cwd` that holds
+  `.claude/conductor.json`, found with the same `findRootHolding` walk the boundary guards use, so a session started
+  in a subdirectory still reads the project's choice. It is resolved only when Guard 1 or Guard 3 is about to decide,
+  so an allowed call reads no extra file.
 - Guard 7 already runs before Guard 3 on Bash, so a band role's shell deny still outranks a lean ask.
 - **G1 limit:** kept at 150 under lean. The issue allows raising it, but any number would need a measurement this item
   does not have; the strict-vs-lean eval (#475) is where a different limit can be justified. Under lean the guard
   already stops blocking, which removes the budget cost the epic names.
 - **Verbosity:** `project-template/.claude/hooks/verbosity-remind.sh` applies the profile only when no level was
-  extracted; an explicit level always wins, and an invalid level still falls back to MIN. It stays shell-only: the
-  same resolution order, with a `grep` for `"profile": "lean"` standing in for the JSON parse, reading
-  `${CLAUDE_PROJECT_DIR:-$PWD}/.claude/conductor.json`. The grep is looser than the parse on a malformed file; the
-  worst case is INFO instead of MIN, never a weaker guard. There is no `.ps1` variant of this hook, so there is
+  extracted; an explicit level always wins, and an invalid level still falls back to MIN. It asks `profile.mjs`, the
+  file beside it, through one `node -e` call, starting from `${CLAUDE_PROJECT_DIR:-$PWD}` and walking up to the
+  nearest `.claude/conductor.json` as the front door does, so the shell hook and `resolveProfile` never disagree
+  (nested keys, case, a BOM). Any failure, such as no `node` or no resolver, means strict. Node is already required:
+  every hook entry runs through `node`. There is no `.ps1` variant of this hook, so there is
   nothing else to keep in step. The global hook (`global/hooks/verbosity-remind.sh`) is unchanged: it runs only where
   no project hook exists, which is where no project profile exists either.
 

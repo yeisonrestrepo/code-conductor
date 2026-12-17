@@ -33,8 +33,14 @@ const ask = (reason, code = null) => makeDecision('ask', reason, code);
 
 // A budget guard (1 and 3) denies under strict and asks under lean, with the same reason.
 // The boundary guards (2, 4, 5, 6, 7) never call this. The profile is read only when a
-// budget guard is about to decide, so an allowed call costs no extra file read.
-const budgetDecision = (payload) => (resolveProfile(payloadCwd(payload)) === 'lean' ? ask : deny);
+// budget guard is about to decide, so an allowed call costs no extra file read. The
+// project root is found the way the boundary guards find theirs, so a session started in a
+// subdirectory still reads the project's .claude/conductor.json.
+const PROFILE_REL = ['.claude', 'conductor.json'];
+const budgetDecision = (payload) => {
+  const cwd = payloadCwd(payload);
+  return resolveProfile(findRootHolding(cwd, PROFILE_REL) ?? cwd) === 'lean' ? ask : deny;
+};
 
 let warning = '';
 
