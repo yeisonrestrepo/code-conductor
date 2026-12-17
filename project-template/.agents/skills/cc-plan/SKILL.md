@@ -52,7 +52,7 @@ Before doing anything else, structure the plan's format and sequencing strategy 
 Require an approved spec before starting. If no spec is in `.claude/memory/project.md` (its `Active spec:` line, or with no `## Current State` section its last `## Spec:` entry) or in the recent conversation, stop and say:
 "No approved spec found. Run `/cc-spec [name]` first."
 
-Read this project's `CLAUDE.md` and project memory before doing anything else. Read `.claude/memory/project.md` with `limit: 60` and stop at its `<!-- end current state -->` line: that `## Current State` digest is the bounded summary. For detail, Grep `project.md` with `-n` for the heading its `Active spec:` or `Last checkpoint:` line names, then Read that entry with `offset` and `limit: 60`. If the file has no `## Current State` section, Read it with `limit: 40` instead, then Grep `^## (Spec|Checkpoint)` with `-n` and Read the last match of each with `offset` and `limit: 60`. Never read the whole file: its history is append-only and grows with the project.
+Read this project's `AGENTS.md` and project memory before doing anything else. Read `.claude/memory/project.md` with `limit: 60` and stop at its `<!-- end current state -->` line: that `## Current State` digest is the bounded summary. For detail, Grep `project.md` with `-n` for the heading its `Active spec:` or `Last checkpoint:` line names, then Read that entry with `offset` and `limit: 60`. If the file has no `## Current State` section, Read it with `limit: 40` instead, then Grep `^## (Spec|Checkpoint)` with `-n` and Read the last match of each with `offset` and `limit: 60`. Never read the whole file: its history is append-only and grows with the project.
 
 **Map the codebase structure** before reading any file content:
 - List directories
@@ -117,7 +117,7 @@ Each step must include:
 
 ## Test List
 
-The test list is the handoff to the tests' author. In an orchestrated run the `test-writer` role writes every declared file inside the project's test surface, before `code` implements the task, and `code` writes the rest. The test surface is the globs of the `- Test files:` line in the project `CLAUDE.md`, `tests/**` when the line is absent. Declare each test file on a `- Test:` line in the `**Files:**` block of the task that needs it, and only a file inside the test surface: `approve plan` refuses a `Test:` line outside it (`ORCH_TEST_OUTSIDE_SURFACE`). A `- Create:` or `- Modify:` line inside the test surface, such as a fixture or a helper, belongs to `test-writer` too. Each row names its file and its task; add an E2E row when the UI is affected:
+The test list is the handoff to the tests' author. In an orchestrated run the `test-writer` role writes every declared file inside the project's test surface, before `code` implements the task, and `code` writes the rest. The test surface is the globs of the `- Test files:` line in the project `AGENTS.md`, `tests/**` when the line is absent. Declare each test file on a `- Test:` line in the `**Files:**` block of the task that needs it, and only a file inside the test surface: `approve plan` refuses a `Test:` line outside it (`ORCH_TEST_OUTSIDE_SURFACE`). A `- Create:` or `- Modify:` line inside the test surface, such as a fixture or a helper, belongs to `test-writer` too. Each row names its file and its task; add an E2E row when the UI is affected:
 
 - [ ] [T-NNN] <test path> (Task N): <cases>
 

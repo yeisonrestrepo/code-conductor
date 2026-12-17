@@ -31,6 +31,6 @@ Show current setting and list available codes:
 
 **Priority hierarchy:**
 1. Session setting (this command) — highest
-2. Project CLAUDE.md `language:` setting
+2. Project AGENTS.md `language:` setting
 3. `personal.md` `response_language:` value
 4. Default: English
