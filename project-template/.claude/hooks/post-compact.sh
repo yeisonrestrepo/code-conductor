@@ -2,11 +2,12 @@
 set +e
 main() {
   _mem="${CC_PROJECT_ROOT:-.}/.claude/memory"
+  if [ -L "$_mem" ]; then exit 0; fi
   if [ -e "$_mem" ] && [ ! -d "$_mem" ]; then exit 0; fi
   mkdir -p "$_mem" 2>/dev/null || exit 0
 
   _target="${_mem}/turn-count.txt"
-  _tmp="${_mem}/turn-count.txt.tmp"
+  _tmp=$(mktemp "${_mem}/turn-count.XXXXXX" 2>/dev/null) || exit 0
   printf '0\n' > "$_tmp" && mv -f "$_tmp" "$_target" \
     || { rm -f "$_tmp" 2>/dev/null; exit 0; }
 
