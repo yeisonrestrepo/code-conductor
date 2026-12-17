@@ -511,10 +511,11 @@ describe('--profile [FEAT-084]', () => {
     expect(existsSync(join(templateClaude, 'conductor.json'))).toBe(false);
     expect(hostOwnedFilter(templateClaude, PROJECT_HOST_OWNED)(join(templateClaude, 'conductor.json'))).toBe(false);
   });
-  it('warns and writes nothing without --project', () => {
+  it('without --project records only the global profile (FEAT-084)', () => {
     expect(run(['--profile', 'lean'], { HOME: home }, { cwd, log })).toBe(0);
     expect(existsSync(cpath())).toBe(false);
-    expect(logs).toContain('stderr:code-conductor: --profile needs --project; no profile was written');
+    expect(JSON.parse(readFileSync(join(home, '.claude', 'conductor.json'), 'utf8')).profile).toBe('lean');
+    expect(logs).toContain('stderr:code-conductor: --profile without --project sets the global profile only; no project profile was written');
   });
   it('installs the same file set with --profile strict, apart from conductor.json', () => {
     const plainCwd = mkdtempSync(join(tmpdir(), 'cc-run-plain-c-'));
