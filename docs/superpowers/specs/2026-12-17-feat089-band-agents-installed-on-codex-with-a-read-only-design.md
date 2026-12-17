@@ -126,10 +126,17 @@ The entry leaves three questions to the spec and fixes several constraints. Each
      no option or `-n` alone. `head`, `tail`, `sed` and the PowerShell readers keep the
      adapter's closed option sets (a count, `-n 'N,Mp'`, `-TotalCount`/`-Head`/`-First`/`-Tail`/
      `-Last`, `-Raw`, `-Encoding <name>`), so every option the allowance accepts is a known one;
-   - the command also has no `#`, `,`, `@` or `:` anywhere. `#` starts a comment and `,` builds a
-     list of paths in PowerShell (`gc a.txt,b.txt` reads two files). `@` splats a variable into
-     PowerShell parameters. `:` is a PowerShell provider or drive prefix (`Env:`, `Variable:`,
-     `HKLM:`, `C:`), which would read environment variables or the registry;
+   - the command also passes a character rule that depends on the shell. Under both shells it
+     has no `#`, which starts a comment. Under `powershell` it also has no `,`, `@` or `:`
+     anywhere: `,` builds a list of paths (`gc a.txt,b.txt` reads two files), `@` splats a
+     variable into parameters, and `:` is a provider or drive prefix (`Env:`, `Variable:`,
+     `HKLM:`, `C:`), which would read environment variables or the registry. Under `posix` the
+     three are ordinary characters: no list, splat or provider is built from them, braces and
+     `$` are already denied by the grammar, and `sed`'s script needs the `,` (`sed -n '1,150p'`,
+     which the grammar validates as `^[1-9][0-9]*(,[1-9][0-9]*)?p$`). So under `posix`
+     `sed -n '1,150p' big.txt` and `cat a:b.txt` pass this rule, and under `powershell` a `,`,
+     `@` or `:` anywhere fails it. The rule is the allowance's own check, applied after the
+     copied grammar; it is not part of the grammar the parity test compares (AC8);
    - the `Bash` payload's `tool_input` holds the key `command` and no other. Codex's shell takes
      its own working directory (`workdir`), and a read checked against the payload's `cwd` but
      run in another directory would read a file the check never saw; the repository closed the
@@ -146,7 +153,13 @@ The entry leaves three questions to the spec and fixes several constraints. Each
      is denied, and the operand resolved against `cwd` as `[FEAT-090]` Decision 7 does, with no
      filesystem access, must lie inside the project root (`CLAUDE_PROJECT_DIR`, which the adapter
      sets to its own root, `conductor-guard.mjs:34`). Only then is it passed through `realpath`
-     and checked again to be a regular file inside the root. So the guard never touches a path
+     and checked again to be a regular file inside the root. The root is compared in both forms:
+     the lexical step accepts an operand inside the root as given or inside the root's own
+     `realpath`, and the `realpath` step compares the file's `realpath` with the root's. So a
+     project reached through a symlink (`CLAUDE_PROJECT_DIR` or `cwd` naming the link, or both)
+     reads as it does from its real path; a `cwd` that reaches the project through a different
+     symlink than either form of the root is denied, which fails closed. Taking the root's
+     `realpath` touches only the project root itself. So the guard never touches a path
      outside the project, and `gc \\host\share\x` cannot make the guard itself open a
      connection to a remote host. A symlink out of the project, a directory, a device, a FIFO or
      a missing file is denied;
@@ -158,11 +171,15 @@ The entry leaves three questions to the spec and fixes several constraints. Each
    The grammar is copied into the guard, not imported: the guard runs on import and is installed
    in a different place from the adapter, as `BAND_ROLES` and `ROLE_SHELL_METACHARACTERS` are
    copied today (`pre-tool-use.mjs:355`). A parity test runs one corpus through the adapter's
-   `shellRead` and the guard's copy and asserts that every command the allowance accepts is one
-   the adapter recognises, with the same file token and range. Listing and search (`ls`, `grep`,
-   `git`) are not in the allowance. The entry asks for a small set, every addition widens the
-   surface under adversarial review, and a role works from the paths its brief, its envelope and
-   the plan name. A later item can add a bounded search once a role's need is measured.
+   `shellRead` and the guard's copy and asserts that every command the allowance's grammar accepts
+   is one the adapter recognises, with the same file token and range. The shell-dependent
+   character rule above is applied outside the copy and is not compared: the adapter recognises
+   `gc a.txt,b.txt`, `gc @p` and `gc Env:PATH` as reads (`conductor-guard.mjs:237`), the guard's
+   copy recognises them too, and the character rule then denies them (AC7). Listing and search
+   (`ls`, `grep`, `git`) are not in the allowance. The entry asks for a small set, every
+   addition widens the surface under adversarial review, and a role works from the paths its
+   brief, its envelope and the plan name. A later item can add a bounded search once a role's
+   need is measured.
 4. **The allowance is for every conductor role, on Codex only.** All 13 roles list `Read` in
    their Claude Code tools, and on Codex a read is a shell call, so the allowance applies to the
    four shell roles too: `qa` can read a failing test file, as on Claude Code. A shell role's
@@ -460,7 +477,11 @@ All deny, with a reason naming the rule:
   `sed -n '1,150p' big.txt` (400 lines) are allowed; `cat big.txt` is denied by Guard 1;
   `head -n 5 node_modules/x/index.js` is denied by Guard 4. The same reads with `conductor_shell`
   forced to `powershell` (`Get-Content small.txt`, `Get-Content big.txt -TotalCount 150`,
-  `Get-Content big.txt`) give the same verdicts.
+  `Get-Content big.txt`) give the same verdicts. Under `posix`, `sed -n '1,150p' big.txt` and
+  `cat a:b.txt` (a 40-line file whose name holds a `:`) also pass the character rule, which
+  denies `,`, `@` and `:` only under `powershell`. With the guard's `CLAUDE_PROJECT_DIR` naming a
+  symlink to the temporary project, `cat small.txt` is allowed with `cwd` set to the link and
+  with `cwd` set to the real path, and `cat ../outside.txt` is still denied.
 - [ ] **AC6 (nothing else).** From `conductor-audit` on Codex: `npm test`, `ls`, `grep x a.txt`,
   `less a.txt` and `git status` are denied by Guard 7; an `apply_patch` that adds a file and one
   that updates an existing file are denied with `ROLE_TOOL_DENIED`; `spawn_agent` and
@@ -484,11 +505,15 @@ All deny, with a reason naming the rule:
   (`cat -v a.txt`); and a plain `cat small.txt` whose `tool_input` also carries
   `workdir: "/tmp"`, `cwd: "/tmp"` or `timeout_ms: 1000`, each denied with
   `ROLE_SHELL_READ_DENIED` naming the extra key. Every row names its class in the test title.
+  The `,`, `@` and `:` rows are `powershell` rows; the corpus also carries their `posix`
+  counter-rows from AC5 (`sed -n '1,150p' big.txt`, `cat a:b.txt`), which are allowed.
 - [ ] **AC8 (grammar parity).** One corpus run through the adapter's `shellRead` and the guard's
   copy: every command the allowance accepts is recognised by the adapter with the same file token
   and range, and the only commands the adapter recognises that the allowance's grammar does not
   are the `less` and `more` forms and `cat` with an option other than `-n` (`cat -v a.txt`,
-  `cat -An a.txt`), each with a corpus row.
+  `cat -An a.txt`), each with a corpus row. The shell-dependent character rule is not part of
+  the compared grammar: `gc a.txt,b.txt`, `gc @p` and `gc Env:PATH` are corpus rows that both
+  sides recognise with the same file token, and AC7 shows the allowance then denies them.
 - [ ] **AC9 (masks, O5).** On Codex: `audit`, `define-review`, `proxy`, `ux`, `qa` and `security`
   (no `Write` or `Edit`) are denied every patch, `Add File`, `Update File` and `Delete File`, with
   and without an installed envelope; `docs` and `release` (`Edit` only) are denied `Add File`,
