@@ -95,6 +95,27 @@ describe('a CLAUDE.md left by an earlier --codex install [BUG-118]', () => {
     expect(lines).toContain('- Specs: design/specs');
   });
 
+  it('refreshes a stale managed block in the leftover CLAUDE.md, on the first run and on a re-run', () => {
+    const block = TEMPLATE.slice(TEMPLATE.indexOf(SENTINEL_START));
+    const stale = (text) => text.replace(block, `${SENTINEL_START}\n## Old rules\n<!-- cc:managed:end -->\n`);
+    writeFileSync(join(cwd, 'CLAUDE.md'), stale(filled));
+    deployProject(ROOT, cwd, { ...capture().opts, codex: true });
+    expect(read('CLAUDE.md')).toBe(`${filled}\n@AGENTS.md\n`);
+    writeFileSync(join(cwd, 'CLAUDE.md'), stale(read('CLAUDE.md')));
+    const out = capture();
+    deployProject(ROOT, cwd, { ...out.opts, codex: true });
+    expect(read('CLAUDE.md')).toBe(`${filled}\n@AGENTS.md\n`);
+    expect(read('CLAUDE.md')).not.toContain('## Old rules');
+    expect(out.said.some((l) => l.startsWith('code-conductor: backed up CLAUDE.md to ') && l.includes('before refreshing its managed block'))).toBe(true);
+  });
+
+  it('never gives a block-less leftover CLAUDE.md a managed block', () => {
+    writeFileSync(join(cwd, 'CLAUDE.md'), '# Rules\n\n- Name: acme\n');
+    deployProject(ROOT, cwd, { ...capture().opts, codex: true });
+    deployProject(ROOT, cwd, { ...capture().opts, codex: true });
+    expect(read('CLAUDE.md')).toBe('# Rules\n\n- Name: acme\n\n@AGENTS.md\n');
+  });
+
   it('keeps a CRLF CLAUDE.md CRLF when it adds the import', () => {
     const crlf = '# Rules\r\n\r\n- Name: acme\r\n';
     writeFileSync(join(cwd, 'CLAUDE.md'), crlf);

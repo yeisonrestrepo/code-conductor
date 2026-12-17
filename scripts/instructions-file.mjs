@@ -12,9 +12,13 @@ export const AGENTS_MD = 'AGENTS.md';
 // Pinned to lib/installer/merge-md.mjs's SENTINEL_START by tests/scripts/instructions-file.test.js.
 export const MANAGED_START = '<!-- cc:managed:start -->';
 
+// A whole trimmed line, as the installer's merge engine reads it: an AGENTS.md that only quotes
+// the sentinel in a sentence has no managed block and must not take over.
+const hasBlock = (text) => text.split('\n').some((line) => line.trim() === MANAGED_START);
+
 export function instructionsFileName(root) {
   try {
-    if (readFileSync(join(root, AGENTS_MD), 'utf8').includes(MANAGED_START)) return AGENTS_MD;
+    if (hasBlock(readFileSync(join(root, AGENTS_MD), 'utf8'))) return AGENTS_MD;
   } catch { /* absent or unreadable: CLAUDE.md, as before BUG-118 */ }
   return CLAUDE_MD;
 }

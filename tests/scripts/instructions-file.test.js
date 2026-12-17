@@ -32,6 +32,15 @@ describe('instructionsFileName [BUG-118]', () => {
     put('AGENTS.md', '# Other tool\n');
     expect(instructionsFileName(root)).toBe('CLAUDE.md');
   });
+  it('is CLAUDE.md when AGENTS.md only quotes the sentinel inside a sentence', () => {
+    put('CLAUDE.md', BLOCK);
+    put('AGENTS.md', `# Other tool\n\ncode-conductor marks its block with ${SENTINEL_START} on its own line.\n`);
+    expect(instructionsFileName(root)).toBe('CLAUDE.md');
+  });
+  it('is AGENTS.md when the sentinel line is indented or ends in CRLF', () => {
+    put('AGENTS.md', `# P\r\n  ${SENTINEL_START}\r\n${SENTINEL_END}\r\n`);
+    expect(instructionsFileName(root)).toBe('AGENTS.md');
+  });
   it('is AGENTS.md when AGENTS.md carries the managed block, whether or not CLAUDE.md exists', () => {
     put('AGENTS.md', BLOCK);
     expect(instructionsFileName(root)).toBe('AGENTS.md');

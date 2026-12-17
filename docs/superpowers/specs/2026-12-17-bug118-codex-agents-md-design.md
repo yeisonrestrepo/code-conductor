@@ -1,6 +1,6 @@
 # BUG-118: The Codex install writes CLAUDE.md instead of AGENTS.md
 
-**Status:** Draft 2026-12-17, pre-approved flow by the contributor; the choices under "Needs owner OK" wait for the owner on the PR
+**Status:** Approved 2026-12-17; the owner gave OK to the five choices under "Needs owner OK", and independent review round 1 approved with fixes
 
 **Item:** `[BUG-118]` (issue #484). Pillar 5: infrastructure, ecosystem and QA. Part 1 of 3; the `.claude/` runtime folder (#485) and the rest of the skill text (#486) are out of scope.
 
@@ -54,6 +54,23 @@ Causes: `MERGED_ROOT_FILES` in `lib/installer/deploy.mjs` maps `CLAUDE.md` to `C
    constraint; `scripts/instructions-file.mjs` joins the router modules listed in `CONTROL_PLANE`.
 5. **The `AGENTS.md` content is the `CLAUDE.md` template as it is**, including its title and the "Extends global
    CLAUDE.md" line; rewording the text for Codex belongs to #486.
+
+### Review round 1
+
+- **The resolver matches the sentinel as a whole trimmed line**, as the installer's merge engine does; an `AGENTS.md`
+  that quotes `<!-- cc:managed:start -->` inside a sentence does not take over.
+- **A leftover `CLAUDE.md` that still carries a managed block has that block's interior refreshed** on every
+  `--codex` run, backed up and reported, so Claude Code never reads stale rules beside the imported `AGENTS.md`. A
+  `CLAUDE.md` without a block is never given one. This narrows the duplicate noted under choice 3 to the field lines
+  above the block.
+- **Deferred to #485: the Claude Code commands still write `CLAUDE.md`.** In a project with both harnesses,
+  `/cc-stack` run from Claude Code (and `/cc-init`, `/cc-resume`) writes `- Specs:`, `- Plans:` and the command
+  fields to `CLAUDE.md`, which the resolver ignores once `AGENTS.md` carries the block. Not fixed here because
+  `/cc-stack` ships from `global/commands/` into `~/.claude/commands/`, shared by every project, so it cannot be
+  rendered per project; making the command text call the resolver changes the bytes of every Claude Code install,
+  which this item's hard constraint forbids. #485 already moves the Codex runtime surfaces, and settles how the
+  commands find the rules file there. Until then, a field written to `CLAUDE.md` by a Claude Code command in a
+  `--codex` project must be copied to `AGENTS.md` by hand.
 
 ## Acceptance criteria
 
