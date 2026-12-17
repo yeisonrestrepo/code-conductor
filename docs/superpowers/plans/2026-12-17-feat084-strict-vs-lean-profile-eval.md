@@ -22,7 +22,7 @@ rendering in a new `tools/orch-eval/profile-report.mjs`; the committed report te
 ## Tasks
 
 - [x] **Task 1: tests.** `tests/tools/orch-eval-profiles.test.js`: the `--profiles` flag (plan, dry run, usage
-  errors), per-run measurements, `countGuardDenials`, `parseSessionOutput`, `summarizeProfiles`, `decideDefault`
+  errors), per-run measurements, `countGuardVerdicts`, `parseSessionOutput`, `summarizeProfiles`, `decideDefault`
   (three verdicts), `renderReport`, the report CLI and the committed template.
 - [x] **Task 2: harness.** `tools/orch-eval.mjs`: `--profiles`, the profile loop in `buildPlan`, `CC_PROFILE` and
   `--output-format json` in the default dispatch, `tokens`, `wall_ms`, `guard_denials`, `guard_asks`, `guard_blocked` on each row, the profile
