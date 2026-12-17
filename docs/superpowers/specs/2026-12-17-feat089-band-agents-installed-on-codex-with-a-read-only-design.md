@@ -135,12 +135,12 @@ The entry leaves three questions to the spec and fixes several constraints. Each
      run in another directory would read a file the check never saw; the repository closed the
      same vector on OpenCode (`[BUG-071]`, `tests/hooks/opencode-guard.test.js:417`). Any other
      key (`workdir`, `cwd`, `timeout_ms`, anything Codex adds later) gets
-     `ROLE_SHELL_READ_DENIED` naming the keys. With only `command`, the spec takes as given that
-     Codex runs the command in the payload's `cwd`; the fixture rows trim the payload to the
-     fields the adapter reads, so this is not measured, and it is a `[FEAT-091]` row (O1): a
-     plain read from a conductor role carries only `command` and runs in `cwd`. If Codex turns
-     out to send another key on every shell call, the allowance denies every read (it fails
-     closed), and the live row catches it;
+     `ROLE_SHELL_READ_DENIED` naming the keys. Measured on `codex-cli` 0.178.0 on Linux (O7):
+     `tool_input` holds only `command`, for the main session and for a conductor role, and a
+     `workdir` in the shell call arrives as the payload's `cwd`, where the command runs. So the
+     check against `cwd` is the check of the directory the read runs in. The rule denying any
+     other key stays, so a later Codex that sends one fails closed, and the `[FEAT-091]` row
+     (O1) stays: a plain read from a conductor role carries only `command` and runs in `cwd`;
    - the payload's `cwd` is an absolute path, and the file operand is checked in two steps, in
      this order. First lexically: an operand starting with `\\` or `//` (a UNC or network path)
      is denied, and the operand resolved against `cwd` as `[FEAT-090]` Decision 7 does, with no
@@ -286,8 +286,8 @@ The entry leaves three questions to the spec and fixes several constraints. Each
     base commit's `security-scan.mjs` with `git show` (`:1198`, a `git` call, so it goes through
     `runChild`), writes it to a temporary directory, imports it and calls `scanChanges`, whose
     `spawnSync` calls (`security-scan.mjs:50`, `:139`, `:197`, `:219`, `:274`) start `git` and
-    `node`. That copy stays on `spawnSync` in this item, a deviation from O2's "any script they
-    call" stated for the owner to confirm (O2):
+    `node`. That copy stays on `spawnSync` in this item and stays in `[FEAT-088]`, as the owner
+    decided (O2, option (a)), for these reasons:
     - what runs is the base commit's copy, not the branch's, on purpose (C17: the diff under scan
       may change the work-tree scanner), so a change to `security-scan.mjs` here reaches no
       `baseScan` until it is committed into a later base;
@@ -300,6 +300,10 @@ The entry leaves three questions to the spec and fixes several constraints. Each
       `envelope` verb, reach it.
     `security-scan.mjs` therefore stays with the other four in `[FEAT-088]` (`conductor-db`,
     `resume-read`, `session-id`, `session-metrics`), which brings `cc-orchestrate` to Codex.
+    `[FEAT-088]` gains an acceptance criterion for it (O6): `orchestrate.mjs handback security`
+    completes in Codex's default sandbox, with the base commit's scanner still the one that runs.
+    The criterion notes that the scanner is imported alone from a temporary directory, so a
+    relative import of `child-process.mjs` does not resolve there.
     A test asserts that the four scripts import nothing from `node:child_process`.
 
 ## Owner decisions
@@ -318,16 +322,24 @@ These were decided by the owner on this spec and are part of it:
   removed, used by `orchestrate.mjs`, `release.mjs` and `docs-sync.mjs` and by any script they call
   that starts a child process. The other scripts stay in `[FEAT-088]`. Output and exit codes stay
   the same on every harness (Decision 12, AC16, AC17).
-  **Deviation for the owner to confirm:** the base commit's `security-scan.mjs`, which
-  `orchestrate.mjs`'s `baseScan` imports and runs inside a `cc-orchestrate` security handback,
-  keeps `spawnSync` and stays in `[FEAT-088]`; the reasons are in Decision 12. If the owner
-  declines, the plan routes the scanner through the helper and changes how `baseScan` loads it.
+  **Decided, option (a):** the base commit's `security-scan.mjs`, which `orchestrate.mjs`'s
+  `baseScan` imports and runs inside a `cc-orchestrate` security handback, keeps `spawnSync` and
+  stays in `[FEAT-088]`; the reasons are in Decision 12.
 - **O3. Tool mask: deny by default.** For the 13 conductor roles on Codex, any tool that does not
   map to one in the role's `tools:` line is denied with `ROLE_TOOL_DENIED`, `mcp__*` and
   `view_image` included (Decision 5, AC6, AC10, AC13).
 - **O4. Every rewritten dispatch sets `fork_turns` to `"none"`** (Decision 2, AC4).
 - **O5. An untrusted project was measured:** on Codex 0.178.0 on Linux the agents are not loaded
   and `spawn_agent` answers `unknown agent_type 'conductor-audit'` (Decision 9, AC14).
+- **O6. `[FEAT-088]` gains an acceptance criterion:** `orchestrate.mjs handback security`
+  completes in Codex's default sandbox, with the base commit's scanner still the one that runs.
+  The criterion notes that the scanner is imported alone from a temporary directory, so a relative
+  import of `child-process.mjs` does not resolve (Decision 12). The backlog amendment is a record,
+  written at release.
+- **O7. The shell payload was measured:** on Codex 0.178.0 on Linux, `tool_input` holds only
+  `command`, for the main session and for a conductor role, and a `workdir` in the call arrives as
+  the payload's `cwd`, where the command runs. The rule that denies any other key stays, and so
+  does the `[FEAT-091]` row (Decision 3, Decision 10).
 
 ## Open questions
 
@@ -526,7 +538,7 @@ All deny, with a reason naming the rule:
   (a source test). Their existing suites pass unchanged, which pins their output, halt codes and
   exit codes on Claude Code. `envelope audit`, `envelope qa` and `envelope --clear` in Codex's
   default sandbox are `[FEAT-091]` rows (O1). The base commit's `security-scan.mjs` that
-  `baseScan` imports is not one of the four and keeps `spawnSync` (Decision 12, O2's deviation).
+  `baseScan` imports is not one of the four and keeps `spawnSync` (Decision 12, O2).
 
 ## Out of Scope
 
@@ -534,8 +546,7 @@ All deny, with a reason naming the rule:
   resolver that accepts `CODEX_SESSION_ID`, and the helper's use in `conductor-db`, `resume-read`,
   `security-scan`, `session-id` and `session-metrics` (`[FEAT-088]`, O2). `security-scan`
   includes the base commit's copy that `orchestrate.mjs`'s `baseScan` runs in a
-  `cc-orchestrate` security handback, a deviation from O2's wording that the owner confirms
-  (Decision 12).
+  `cc-orchestrate` security handback, as the owner decided (O2, O6, Decision 12).
 - The live Codex suite and its CI job (`[FEAT-091]`, a workflow change); this item supplies the
   fixture rows (Decision 10).
 - Search and listing for roles on Codex (`grep`, `ls`, `git`): not in the allowance (Decision 3).
@@ -550,8 +561,10 @@ All deny, with a reason naming the rule:
 
 - `.claude/hooks/pre-tool-use.mjs` and `project-template/.claude/hooks/pre-tool-use.mjs` (kept
   identical) — Guard 7's Codex path: the conductor role tool table, the read-allowance grammar
-  copy, the confinement and the built `Read` through Guards 4 and 1, and the mask on `Write`,
-  `Edit`, `Agent` and `SendMessage` ahead of Guards 5, 6 and 2. Protected surface (hooks).
+  copy, the confinement and the built `Read` through Guards 4 and 1, and the deny-by-default
+  tool mask of Decision 5 ahead of Guards 5, 6 and 2: any tool that does not map to one in the
+  role's `tools:` line, `mcp__*` and `view_image` included, gets `ROLE_TOOL_DENIED`. Protected
+  surface (hooks).
 - `project-template/.codex/hooks/conductor-guard.mjs` — `unmappedCollab` widened to the 13 roles
   (Decision 6). Protected surface (hooks).
 - `lib/installer/harness-commands.mjs` — `renderCodexAgent`, the Codex agent preamble and
@@ -565,7 +578,7 @@ All deny, with a reason naming the rule:
   `spawnCheck`), `scripts/docs-sync.mjs` (`git`), `scripts/ticket.mjs` (`gh`) — `spawnSync`
   replaced by `runChild`, no change in output or exit codes. In `orchestrate.mjs` that includes
   `baseScan`'s `git show` (line 1198); the base scanner it imports keeps `spawnSync`
-  (Decision 12, O2's deviation).
+  (Decision 12, O2).
 - `project-template/.codex/agents/*.toml` (new, rendered) and `project-template/.agents/skills/cc-*/SKILL.md`
   (re-rendered).
 - Tests: `tests/installer/harness-commands.test.js` (AC1, AC2, AC4; its `not dispatched`
