@@ -1,8 +1,9 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
-import { mkdtempSync, rmSync, mkdirSync, writeFileSync, readFileSync, existsSync } from 'node:fs';
+import { mkdtempSync, rmSync, mkdirSync, writeFileSync, readFileSync, existsSync, lstatSync, symlinkSync } from 'node:fs';
+import { CAN_SYMLINK } from '../helpers/can-symlink.js';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { normalizeVerbosity, writeVerbosity, writeVersionFile } from '../../lib/installer/config.mjs';
+import { normalizeVerbosity, writeVerbosity, writeVersionFile, writeProfile } from '../../lib/installer/config.mjs';
 
 let home, asset;
 beforeEach(() => {
@@ -69,5 +70,62 @@ describe('writeVersionFile', () => {
     expect(existsSync(join(home, '.claude', 'memory'))).toBe(false);
     writeVersionFile(home, '1.22.0');
     expect(readFileSync(join(home, '.claude', 'memory', 'conductor-version.md'), 'utf8')).toBe('1.22.0\n');
+  });
+});
+
+describe('writeProfile [FEAT-084]', () => {
+  const cpath = () => join(home, '.claude', 'conductor.json');
+  const written = () => JSON.parse(readFileSync(cpath(), 'utf8'));
+  it('writes nothing when the flag was not given', () => {
+    expect(writeProfile(home, undefined, false)).toEqual({ profile: null, warn: null });
+    expect(existsSync(cpath())).toBe(false);
+  });
+  it('writes a valid profile, trimmed and case-insensitive', () => {
+    expect(writeProfile(home, ' Lean ', true)).toEqual({ profile: 'lean', warn: null });
+    expect(written()).toEqual({ profile: 'lean' });
+  });
+  it('writes strict and warns on an invalid value', () => {
+    const r = writeProfile(home, 'turbo', true);
+    expect(r.profile).toBe('strict');
+    expect(r.warn).toMatch(/invalid --profile 'turbo', using strict/);
+    expect(written()).toEqual({ profile: 'strict' });
+  });
+  it('writes strict and warns on a missing value', () => {
+    const r = writeProfile(home, undefined, true);
+    expect(r.profile).toBe('strict');
+    expect(r.warn).toMatch(/invalid --profile/);
+  });
+  it('keeps the other keys of an existing file', () => {
+    mkdirSync(join(home, '.claude'), { recursive: true });
+    writeFileSync(cpath(), JSON.stringify({ profile: 'strict', note: 'mine' }));
+    writeProfile(home, 'lean', true);
+    expect(written()).toEqual({ profile: 'lean', note: 'mine' });
+  });
+  it('keeps the other keys of an existing file that starts with a UTF-8 BOM', () => {
+    mkdirSync(join(home, '.claude'), { recursive: true });
+    writeFileSync(cpath(), '\uFEFF' + JSON.stringify({ profile: 'strict', note: 'mine' }));
+    writeProfile(home, 'lean', true);
+    expect(written()).toEqual({ profile: 'lean', note: 'mine' });
+  });
+  it.skipIf(!CAN_SYMLINK)('never writes through a symlinked conductor.json', () => {
+    const victim = join(asset, 'victim-rc');
+    writeFileSync(victim, 'export PATH=/usr/bin\n');
+    mkdirSync(join(home, '.claude'), { recursive: true });
+    symlinkSync(victim, cpath());
+    const r = writeProfile(home, 'lean', true);
+    expect(readFileSync(victim, 'utf8')).toBe('export PATH=/usr/bin\n');
+    expect(lstatSync(cpath()).isSymbolicLink()).toBe(true);
+    expect(r).toEqual({ profile: null, warn: 'code-conductor: .claude/conductor.json is not a regular file; no profile was written' });
+  });
+  it('writes nothing when conductor.json is a directory (runs where symlinks cannot)', () => {
+    mkdirSync(cpath(), { recursive: true });
+    expect(writeProfile(home, 'lean', true).warn).toMatch(/is not a regular file; no profile was written/);
+    expect(lstatSync(cpath()).isDirectory()).toBe(true);
+  });
+  it('replaces an unreadable existing file', () => {
+    mkdirSync(join(home, '.claude'), { recursive: true });
+    writeFileSync(cpath(), '{ not json');
+    writeProfile(home, 'lean', true);
+    expect(written()).toEqual({ profile: 'lean' });
   });
 });
