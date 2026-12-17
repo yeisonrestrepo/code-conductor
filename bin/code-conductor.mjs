@@ -162,7 +162,7 @@ export function run(argv, env = process.env, { cwd = process.cwd(), log, nodeVer
   let writing = false;
   try {
     assertAssets(assetRoot, ['global', 'skills', 'scripts', 'project-template']); // pre-flight
-    assertMergeTargets(home, cwd, opts.project);                                  // pre-flight
+    assertMergeTargets(home, cwd, opts.project, { codex: opts.codex });                                  // pre-flight
     if (opts.project) assertNotSelfInstall(assetRoot, cwd);                       // pre-flight, BUG-052
     writing = true;                                                    // copy phase begins
     const claudeDir = deployGlobal(assetRoot, home, { warn: (m) => emit('stderr', m), report: (m) => emit('stdout', m) });

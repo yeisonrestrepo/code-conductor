@@ -11,6 +11,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { FIELDS, FIELD_KEYS, fieldByKey, canonicalLine, unresolvedReason } from './claude-md-fields.mjs';
+import { instructionsFile } from './instructions-file.mjs';
 
 const USAGE = `usage:
   node scripts/init-wizard.mjs report
@@ -121,11 +122,11 @@ function readValue() {
 }
 
 function readClaudeMd(root) {
-  const path = join(root, 'CLAUDE.md');
+  const path = instructionsFile(root);
   try {
     return { path, text: readFileSync(path, 'utf8') };
   } catch (err) {
-    // A missing CLAUDE.md is a broken init, not an unresolved field.
+    // A missing rules file is a broken init, not an unresolved field.
     fail(`cannot read ${path}: ${err.message}`, 1);
   }
 }
