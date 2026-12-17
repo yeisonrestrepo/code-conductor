@@ -119,7 +119,7 @@ Claude Code is the primary coding agent: everything in this README runs there. T
 | Claude Code | none, the default | Guards 1–7 | Slash commands | Installed |
 | OpenCode | `--opencode` | Guards 1–4 enforced; Guards 5–7 enforced for subagents | Slash commands in `.opencode/command/` | Installed as `conductor-<role>` subagents |
 | Antigravity CLI | `--antigravity` | Guards 1–4 enforced; Guards 5 and 7 enforced for a band agent dispatched by a phase command; Guard 6 not in effect, because `/cc-orchestrate` cannot start a run there | Workflows in `.agents/workflows/` | Installed as a project plugin |
-| Codex CLI | `--codex` | Guard 3 on shell commands, after hook trust; the other guards are not reached or not available | Skills in `.agents/skills/` | Not installed |
+| Codex CLI | `--codex` | Guards 2, 3, 5, 6 and 7 enforced after hook trust (5–7 for a conductor-<role> subagent); Guards 1 and 4 not reached; a guard question is a block | Skills in `.agents/skills/` | Not installed |
 
 ```bash
 npx @yeison.restrepo.r/code-conductor@latest --project --opencode
