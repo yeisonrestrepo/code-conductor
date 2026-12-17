@@ -467,3 +467,59 @@ describe('run: host-owned state across a re-run', () => {
     expect(readFileSync(sp, 'utf8')).toBe(first);
   });
 });
+
+describe('--profile [FEAT-085]', () => {
+  const cpath = () => join(cwd, '.claude', 'conductor.json');
+  const profileOf = () => JSON.parse(readFileSync(cpath(), 'utf8')).profile;
+  it('writes no conductor.json without the flag, and ships the resolver', () => {
+    expect(run(['--project'], { HOME: home }, { cwd, log })).toBe(0);
+    expect(existsSync(cpath())).toBe(false);
+    expect(existsSync(join(cwd, '.claude', 'hooks', 'profile.mjs'))).toBe(true);
+  });
+  it('writes the space-separated form', () => {
+    expect(run(['--project', '--profile', 'lean'], { HOME: home }, { cwd, log })).toBe(0);
+    expect(profileOf()).toBe('lean');
+  });
+  it('writes the inline --profile=lean form', () => {
+    expect(run(['--project', '--profile=lean'], { HOME: home }, { cwd, log })).toBe(0);
+    expect(profileOf()).toBe('lean');
+    expect(logs.some(l => /unrecognized/.test(l))).toBe(false);
+  });
+  it('resolves repeated flags last-wins', () => {
+    run(['--project', '--profile', 'lean', '--profile=strict'], { HOME: home }, { cwd, log });
+    expect(profileOf()).toBe('strict');
+  });
+  it('does not consume a following flag as the value', () => {
+    expect(run(['--profile', '--project'], { HOME: home }, { cwd, log })).toBe(0);
+    expect(profileOf()).toBe('strict');
+    expect(logs.some(l => l.startsWith('stderr:') && /invalid --profile/.test(l))).toBe(true);
+  });
+  it('warns and falls back to strict on an invalid value', () => {
+    expect(run(['--project', '--profile', 'turbo'], { HOME: home }, { cwd, log })).toBe(0);
+    expect(profileOf()).toBe('strict');
+    expect(logs.some(l => l.startsWith('stderr:') && /invalid --profile 'turbo'/.test(l))).toBe(true);
+  });
+  it('keeps the recorded profile on a re-run without the flag', () => {
+    run(['--project', '--profile', 'lean'], { HOME: home }, { cwd, log });
+    run(['--project'], { HOME: home }, { cwd, log });
+    expect(profileOf()).toBe('lean');
+  });
+  it('warns and writes nothing without --project', () => {
+    expect(run(['--profile', 'lean'], { HOME: home }, { cwd, log })).toBe(0);
+    expect(existsSync(cpath())).toBe(false);
+    expect(logs).toContain('stderr:code-conductor: --profile needs --project; no profile was written');
+  });
+  it('installs the same file set with --profile strict, apart from conductor.json', () => {
+    const plainCwd = mkdtempSync(join(tmpdir(), 'cc-run-plain-c-'));
+    try {
+      run(['--project'], { HOME: home }, { cwd: plainCwd, log });
+      run(['--project', '--profile', 'strict'], { HOME: home }, { cwd, log });
+      const list = (root) => readdirSync(join(root, '.claude'), { recursive: true }).map(String).sort();
+      expect(list(cwd).filter(p => p !== 'conductor.json')).toEqual(list(plainCwd));
+    } finally { rmSync(plainCwd, { recursive: true, force: true }); }
+  });
+  it('names the flag in the usage text', () => {
+    run(['--help'], { HOME: home }, { cwd, log });
+    expect(logs.some(l => l.startsWith('stdout:') && l.includes('[--profile strict|lean]'))).toBe(true);
+  });
+});

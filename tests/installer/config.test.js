@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { mkdtempSync, rmSync, mkdirSync, writeFileSync, readFileSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { normalizeVerbosity, writeVerbosity, writeVersionFile } from '../../lib/installer/config.mjs';
+import { normalizeVerbosity, writeVerbosity, writeVersionFile, writeProfile } from '../../lib/installer/config.mjs';
 
 let home, asset;
 beforeEach(() => {
@@ -69,5 +69,41 @@ describe('writeVersionFile', () => {
     expect(existsSync(join(home, '.claude', 'memory'))).toBe(false);
     writeVersionFile(home, '1.22.0');
     expect(readFileSync(join(home, '.claude', 'memory', 'conductor-version.md'), 'utf8')).toBe('1.22.0\n');
+  });
+});
+
+describe('writeProfile [FEAT-085]', () => {
+  const cpath = () => join(home, '.claude', 'conductor.json');
+  const written = () => JSON.parse(readFileSync(cpath(), 'utf8'));
+  it('writes nothing when the flag was not given', () => {
+    expect(writeProfile(home, undefined, false)).toEqual({ profile: null, warn: null });
+    expect(existsSync(cpath())).toBe(false);
+  });
+  it('writes a valid profile, trimmed and case-insensitive', () => {
+    expect(writeProfile(home, ' Lean ', true)).toEqual({ profile: 'lean', warn: null });
+    expect(written()).toEqual({ profile: 'lean' });
+  });
+  it('writes strict and warns on an invalid value', () => {
+    const r = writeProfile(home, 'turbo', true);
+    expect(r.profile).toBe('strict');
+    expect(r.warn).toMatch(/invalid --profile 'turbo', using strict/);
+    expect(written()).toEqual({ profile: 'strict' });
+  });
+  it('writes strict and warns on a missing value', () => {
+    const r = writeProfile(home, undefined, true);
+    expect(r.profile).toBe('strict');
+    expect(r.warn).toMatch(/invalid --profile/);
+  });
+  it('keeps the other keys of an existing file', () => {
+    mkdirSync(join(home, '.claude'), { recursive: true });
+    writeFileSync(cpath(), JSON.stringify({ profile: 'strict', note: 'mine' }));
+    writeProfile(home, 'lean', true);
+    expect(written()).toEqual({ profile: 'lean', note: 'mine' });
+  });
+  it('replaces an unreadable existing file', () => {
+    mkdirSync(join(home, '.claude'), { recursive: true });
+    writeFileSync(cpath(), '{ not json');
+    writeProfile(home, 'lean', true);
+    expect(written()).toEqual({ profile: 'lean' });
   });
 });
