@@ -366,6 +366,19 @@ describe('renderCodexAgent', () => {
   it("throws when the body holds ''', which a TOML literal string cannot", () => {
     expect(() => renderCodexAgent('odd', `${AGENT('Read')}x '''\n`)).toThrow("odd: the body contains '''");
   });
+  it.each([['NUL', '\u0000'], ['BEL', '\u0007'], ['ESC', '\u001b'], ['DEL', '\u007f'], ['lone CR', 'a\rb'], ['form feed', '\f']])('throws when the body holds a %s, which a TOML literal string cannot', (_, ch) => {
+    expect(() => renderCodexAgent('odd', `${AGENT('Read')}x${ch}y\n`)).toThrow('odd: the body contains a control character');
+  });
+  it('keeps a tab and newlines in the body', () => {
+    expect(renderCodexAgent('ok', `${AGENT('Read')}a\tb\n\nc\n`)).toContain('a\tb\n\nc\n');
+  });
+  it.each([['high', '\ud800'], ['low', '\udc00']])('throws on a lone %s surrogate in the description or the body', (_, ch) => {
+    expect(() => renderCodexAgent('odd', `---\ndescription: "x${ch}"\ntools: Read\n---\n\nbody\n`)).toThrow('odd: the description contains a lone surrogate');
+    expect(() => renderCodexAgent('odd', `${AGENT('Read')}x${ch}\n`)).toThrow('odd: the body contains a lone surrogate');
+  });
+  it('keeps a surrogate pair (an emoji) in the description and the body', () => {
+    expect(() => renderCodexAgent('ok', `---\ndescription: "x \ud83d\ude00"\ntools: Read\n---\n\n\ud83d\ude00\n`)).not.toThrow();
+  });
   it('throws naming the agent and the tool when a tool has no Codex mapping', () => {
     expect(() => renderCodexAgent('odd', AGENT('Read, WebFetch'))).toThrow('odd: tool "WebFetch" has no Codex mapping');
   });
