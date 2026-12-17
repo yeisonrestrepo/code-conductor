@@ -209,6 +209,14 @@ describe('CLI', () => {
     expect(JSON.parse(readFileSync(join(home2, '.claude', 'conductor.json'), 'utf8')).profile).toBe('lean');
   });
 
+  it('records an explicit CC_PROFILE in the project too, so later sessions match the installed text', () => {
+    const [home, cwd] = dirs('home', 'cwd');
+    expect(cli([], { HOME: home, CC_PROFILE: 'lean' }, cwd)).toBe(0);
+    expect(projectText(cwd)).toBe(src('lean', 'project-template', 'CLAUDE.md'));
+    expect(JSON.parse(readFileSync(join(cwd, '.claude', 'conductor.json'), 'utf8')).profile).toBe('lean');
+    expect(resolveProfile(cwd, {})).toBe('lean');
+  });
+
   it('a project whose conductor.json says lean gets lean project text and leaves the global text alone', () => {
     const [home, cwd] = dirs('home', 'cwd');
     projectConfig(cwd, 'lean');

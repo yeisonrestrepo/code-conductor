@@ -40,6 +40,10 @@ choice is the parsed `--profile` flag (#472), then `CC_PROFILE`. The project tex
 skills) are shared by every project, so a project's `conductor.json` never decides them: an explicit choice is
 recorded in `~/.claude/conductor.json`, and an install without one keeps the variant that file records
 (`resolveProfile(home)`, strict when absent). `--profile` without `--project` therefore sets the global profile only.
+This supersedes the "warns and writes nothing" rule for `--profile` without `--project` in the profile-setting spec
+(#490, `2026-12-17-feat084-profile-setting-design.md`). An explicit choice is also written to the project's
+`.claude/conductor.json` on a `--project` install, so a later session without `CC_PROFILE` resolves to the profile
+its text was installed with.
 
 The lean project template sets `- Proxy: off`, because routing every request through the `proxy` agent is the
 article's forced-delegation pattern, and its Response Tags describe each tag by when it is useful.
