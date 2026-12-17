@@ -1,15 +1,15 @@
-# FEAT-088: strict vs lean profile eval, implementation plan
+# FEAT-084: strict vs lean profile eval, implementation plan
 
 **Goal:** the FEAT-080 harness runs the same items under `strict` and `lean` and produces a per-profile table of pass
-rate, tokens, wall time and guard denials, with the default-change rule stated.
+rate, tokens, wall time and guard denials and asks, with the default-change rule stated.
 
 **Architecture:** a `--profiles` flag and per-run measurements in `tools/orch-eval.mjs`; the comparison and markdown
 rendering in a new `tools/orch-eval/profile-report.mjs`; the committed report template in
-`docs/evals/feat088-strict-vs-lean.md`.
+`docs/evals/feat084-strict-vs-lean.md`.
 
 **Tech stack:** Node ESM, vitest. No new dependency.
 
-**Spec:** `docs/superpowers/specs/2026-12-17-feat088-strict-vs-lean-profile-eval-design.md` (approved).
+**Spec:** `docs/superpowers/specs/2026-12-17-feat084-strict-vs-lean-profile-eval-design.md` (approved).
 
 ## Global constraints
 
@@ -25,10 +25,10 @@ rendering in a new `tools/orch-eval/profile-report.mjs`; the committed report te
   errors), per-run measurements, `countGuardDenials`, `parseSessionOutput`, `summarizeProfiles`, `decideDefault`
   (three verdicts), `renderReport`, the report CLI and the committed template.
 - [x] **Task 2: harness.** `tools/orch-eval.mjs`: `--profiles`, the profile loop in `buildPlan`, `CC_PROFILE` and
-  `--output-format json` in the default dispatch, `tokens`, `wall_ms`, `guard_denials` on each row, the profile
+  `--output-format json` in the default dispatch, `tokens`, `wall_ms`, `guard_denials`, `guard_asks`, `guard_blocked` on each row, the profile
   report beside the results.
 - [x] **Task 3: report module.** `tools/orch-eval/profile-report.mjs` with its CLI.
-- [x] **Task 4: docs.** `docs/evals/feat088-strict-vs-lean.md`, the `tools/README.md` registry row, the wiki
+- [x] **Task 4: docs.** `docs/evals/feat084-strict-vs-lean.md`, the `tools/README.md` registry row, the wiki
   `Orchestration-Eval.md` flag line, the `.gitignore` leaves.
 - [x] **Task 5: verify.** `npx vitest run tests/tools/orch-eval-profiles.test.js tests/tools/orch-eval.test.js
   tests/unit/gitignore-block-parity.test.js tests/wiki/wiki-gen.test.js`.

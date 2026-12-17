@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// tools/orch-eval/profile-report.mjs — FEAT-088: the strict vs lean comparison over
+// tools/orch-eval/profile-report.mjs — FEAT-084: the strict vs lean comparison over
 // the JSONL rows tools/orch-eval.mjs writes when run with --profiles.
 //
 // REPO-ONLY, like the harness itself: it reads a results file and writes markdown,
@@ -13,15 +13,20 @@ import { pathToFileURL } from 'node:url';
 
 export const PROFILES = ['strict', 'lean'];
 
-export const REPORT_HEADER = '| Profile | Runs | Pass rate | Mean tokens per run | Mean wall time (s) | Guard denials |';
+export const REPORT_HEADER = '| Profile | Runs | Pass rate | Mean tokens per run (n) | Mean wall time (s) (n) | Guard denials | Guard asks | Blocked (deny + ask) |';
+const REPORT_RULE_LINE = '|---|---|---|---|---|---|---|---|';
 
 // The gate the epic (#471) sets: lean must not become the default on reasoning alone.
-export const DEFAULT_RULE = "The default profile may change from strict to lean only if lean matches strict's pass rate at lower cost (mean tokens per run). Otherwise strict stays the default.";
+export const DEFAULT_RULE = "The default profile may change from strict to lean only if lean matches strict's pass rate (a higher lean pass rate counts as matching) at lower cost (mean tokens per run), with a token figure for every lean run. Otherwise strict stays the default.";
+
+// Means cover only the runs that reported a figure; n says how many. A run
+// without usage (a timeout, a failed dispatch) is never counted as zero tokens.
+export const MEAN_NOTE = 'Each mean covers only the runs that reported the figure, shown as n = measured/runs; a run without usage (a timeout or a failed dispatch) is left out, never counted as zero. A lean run with no token figure could hide cost, so lean is eligible only when every lean run reported one.';
 
 // Kept in every generated report, so a report written over the committed
-// template (docs/evals/feat088-strict-vs-lean.md) still says how to reproduce it.
+// template (docs/evals/feat084-strict-vs-lean.md) still says how to reproduce it.
 export const RUN_COMMAND = 'node tools/orch-eval.mjs --profiles strict,lean --arms on --reps 3 --yes';
-export const REPORT_COMMAND = 'node tools/orch-eval/profile-report.mjs <results.jsonl> --out docs/evals/feat088-strict-vs-lean.md';
+export const REPORT_COMMAND = 'node tools/orch-eval/profile-report.mjs <results.jsonl> --out docs/evals/feat084-strict-vs-lean.md';
 
 // A run passes when it completed without a recorded error and every layer-1 check passed.
 function runPassed(row) {
@@ -29,6 +34,8 @@ function runPassed(row) {
 }
 
 const mean = (xs) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null);
+
+const total = (rows, field) => rows.reduce((sum, r) => sum + (typeof r[field] === 'number' ? r[field] : 0), 0);
 
 function summarize(rows) {
   const passed = rows.filter(runPassed).length;
@@ -42,7 +49,10 @@ function summarize(rows) {
     tokensMean: mean(tokens),
     tokensMeasured: tokens.length,
     wallMsMean: mean(walls),
-    guardDenials: rows.reduce((sum, r) => sum + (typeof r.guard_denials === 'number' ? r.guard_denials : 0), 0),
+    wallMeasured: walls.length,
+    guardDenials: total(rows, 'guard_denials'),
+    guardAsks: total(rows, 'guard_asks'),
+    guardBlocked: total(rows, 'guard_denials') + total(rows, 'guard_asks'),
     items: [...new Set(rows.map((r) => r.item))].sort(),
   };
 }
@@ -58,6 +68,7 @@ export function decideDefault(summary) {
   if (strict.items.join(',') !== lean.items.join(',')) return insufficient('the profiles did not run the same items');
   if (strict.tokensMean === null || lean.tokensMean === null) return insufficient('a profile has no token figures, so cost cannot be compared');
   if (lean.passRate < strict.passRate) return { verdict: 'keep-strict', reason: 'lean has a lower pass rate than strict' };
+  if (lean.tokensMeasured < lean.runs) return insufficient(`${lean.runs - lean.tokensMeasured} lean run(s) reported no token figure, so lean's cost is not fully measured`);
   if (lean.tokensMean >= strict.tokensMean) return { verdict: 'keep-strict', reason: 'lean matches the pass rate but does not cost less' };
   return { verdict: 'lean-eligible', reason: 'lean matches the strict pass rate at lower cost' };
 }
@@ -65,24 +76,29 @@ export function decideDefault(summary) {
 function tableRow(profile, s) {
   const na = (v, fmt) => (v === null ? 'n/a' : fmt(v));
   const pass = na(s.passRate, (r) => `${s.passed}/${s.runs} (${(r * 100).toFixed(1)}%)`);
-  return `| ${profile} | ${s.runs} | ${pass} | ${na(s.tokensMean, Math.round)} | ${na(s.wallMsMean, (ms) => (ms / 1000).toFixed(1))} | ${s.guardDenials} |`;
+  const n = (measured) => ` (n=${measured}/${s.runs})`;
+  const tokens = na(s.tokensMean, (v) => `${Math.round(v)}${n(s.tokensMeasured)}`);
+  const wall = na(s.wallMsMean, (ms) => `${(ms / 1000).toFixed(1)}${n(s.wallMeasured)}`);
+  return `| ${profile} | ${s.runs} | ${pass} | ${tokens} | ${wall} | ${s.guardDenials} | ${s.guardAsks} | ${s.guardBlocked} |`;
 }
 
 export function renderReport(summary, decision, meta = {}) {
   return [
-    '# FEAT-088: strict vs lean profile eval',
+    '# FEAT-084: strict vs lean profile eval',
     '',
     meta.source ? `Source: \`${meta.source}\`` : 'Source: not recorded',
     '',
     REPORT_HEADER,
-    '|---|---|---|---|---|---|',
+    REPORT_RULE_LINE,
     ...PROFILES.map((p) => tableRow(p, summary[p])),
     '',
     `Verdict: **${decision.verdict}**: ${decision.reason}.`,
     '',
     DEFAULT_RULE,
     '',
-    'Pass rate: runs with no recorded error and every layer-1 check passed. Tokens: all usage fields of the task session, judge excluded; runs without a figure are left out of the mean. Guard denials: deny verdicts in the workspace flow log.',
+    MEAN_NOTE,
+    '',
+    'Pass rate: runs with no recorded error and every layer-1 check passed. Tokens: all usage fields of the task session, judge excluded. Guard denials and asks: deny and ask verdicts in the workspace flow log; in a headless session an ask blocks the tool too, so Blocked is their sum.',
     '',
     'Reproduce (bills the runner\'s own Claude account):',
     '',

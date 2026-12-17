@@ -1,8 +1,8 @@
-# FEAT-088: strict vs lean profile eval on the FEAT-080 harness
+# FEAT-084: strict vs lean profile eval on the FEAT-080 harness
 
 **Status:** Approved 2026-12-17 (the user pre-approved the specs of the lean-profile epic, #471)
 
-**Item:** `[FEAT-088]` (issue #475), sub-issue of the lean-profile epic `[FEAT-084]` (#471). Pillar 5: infrastructure,
+**Item:** `[FEAT-084]`, the lean-profile epic (#471); this is its eval sub-issue, #475. Scope: tooling only; #475 stays open until a billed run fills the table and the decision is posted in #471. Pillar 5: infrastructure,
 ecosystem and quality assurance.
 
 ## Problem
@@ -27,13 +27,16 @@ time nor guard denials.
      the session's final text (`result`), so the layer-1 transcript checks are unchanged. Unparseable output records
      `tokens: null`, never 0.
    - `wall_ms`: the time from dispatching the task session to its return.
-   - `guard_denials`: `deny` verdicts in the workspace's `.claude/.flow-events.jsonl` (the pre-tool-use hook's flow
-     log) after the session; `ask` is not a denial.
+   - `guard_denials`, `guard_asks`, `guard_blocked`: `deny` and `ask` verdicts in the workspace's
+     `.claude/.flow-events.jsonl` (the pre-tool-use hook's flow log) after the session, and their sum. Lean turns some
+     denials into asks, and in headless `claude -p` an ask still blocks the tool, so blocked is the comparable figure.
+   - Tokens are taken whenever `usage` is present, error results such as `error_max_turns` included. Every mean
+     reports n (measured/runs); lean is eligible only when every lean run reported tokens.
 3. **`tools/orch-eval/profile-report.mjs`**: summarizes the rows per profile (pass rate, mean tokens, mean wall time,
    total denials), decides the default-change verdict and renders the markdown table. A run passes when it has no
    recorded error and every layer-1 check passed. The harness writes `profile-report-<stamp>.md` beside the results
    file; the same module is a CLI that turns any results file into the committed report.
-4. **`docs/evals/feat088-strict-vs-lean.md`**: the committed report, a template with pending figures until a real run.
+4. **`docs/evals/feat084-strict-vs-lean.md`**: the committed report, a template with pending figures until a real run.
 
 ### Decision rule (stated in every report)
 
@@ -53,7 +56,7 @@ With the ten reference items this plans 60 task runs and 60 judge calls (120 dis
 
 ```sh
 node tools/orch-eval.mjs --profiles strict,lean --arms on --reps 3 --yes
-node tools/orch-eval/profile-report.mjs tools/orch-eval/results/results-<stamp>.jsonl --out docs/evals/feat088-strict-vs-lean.md
+node tools/orch-eval/profile-report.mjs tools/orch-eval/results/results-<stamp>.jsonl --out docs/evals/feat084-strict-vs-lean.md
 ```
 
 `--arms on` keeps the installed default (proxy on), so the only difference between the two groups of runs is the
@@ -65,7 +68,8 @@ profile. The run is only meaningful once #472, #473 and #474 are on the measured
    dispatches.
 2. With `--profiles strict,lean` every selected item runs under both profiles, and each task dispatch carries its
    profile.
-3. Each row records `profile`, `tokens`, `wall_ms` and `guard_denials`.
+3. Each row records `profile`, `tokens`, `wall_ms`, `guard_denials`, `guard_asks` and `guard_blocked`; the A/B
+   summary and the failed-run list are keyed by profile.
 4. The comparison and the report are unit-tested with fixture rows, including the three verdicts.
 5. The committed report states the decision rule and the run command.
 6. The test suite never invokes `claude -p`.

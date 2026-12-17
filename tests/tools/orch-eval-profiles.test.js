@@ -3,13 +3,14 @@ import { mkdtempSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSyn
 import { tmpdir } from 'node:os';
 import { join, resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-// FEAT-088: the strict vs lean profile dimension on the FEAT-080 harness. Like
+// FEAT-084: the strict vs lean profile dimension on the FEAT-080 harness. Like
 // tests/tools/orch-eval.test.js, this suite never invokes claude -p and never
 // bills anyone: every dispatch is a stub and every report is built from fixtures.
-import { main, countGuardDenials, parseSessionOutput } from '../../tools/orch-eval.mjs';
+import { main, countGuardVerdicts, parseSessionOutput, defaultDispatch } from '../../tools/orch-eval.mjs';
 import {
   REPORT_HEADER,
   DEFAULT_RULE,
+  MEAN_NOTE,
   RUN_COMMAND,
   summarizeProfiles,
   decideDefault,
@@ -19,7 +20,7 @@ import {
 } from '../../tools/orch-eval/profile-report.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
-const REPORT_DOC = join(ROOT, 'docs', 'evals', 'feat088-strict-vs-lean.md');
+const REPORT_DOC = join(ROOT, 'docs', 'evals', 'feat084-strict-vs-lean.md');
 
 const madeDirs = [];
 afterEach(() => {
@@ -140,6 +141,7 @@ describe('per-run measurements', () => {
         { verdict: 'deny', guard: 'G3' },
         { verdict: 'allow', guard: null },
         { verdict: 'deny', guard: 'G1' },
+        { verdict: 'ask', guard: 'G3' },
       ].map((e) => JSON.stringify(e)).join('\n');
       mkdirSync(join(call.workspace, '.claude'), { recursive: true });
       writeFileSync(join(call.workspace, '.claude', '.flow-events.jsonl'), `\n${flow}`);
@@ -150,6 +152,8 @@ describe('per-run measurements', () => {
     expect(rows.length).toBe(4);
     for (const row of rows) {
       expect(row.guard_denials).toBe(2);
+      expect(row.guard_asks).toBe(1);
+      expect(row.guard_blocked).toBe(3);
       expect(row.wall_ms).toBe(1000);
       expect(row.tokens).toBe(row.profile === 'lean' ? 900 : 1500);
     }
@@ -169,15 +173,34 @@ describe('per-run measurements', () => {
   });
 });
 
-describe('countGuardDenials', () => {
-  it('counts deny verdicts in the flow log, skipping blank and torn lines', () => {
-    const log = '\n{"verdict":"deny"}\n{"verdict":"ask"}\n{"verdict":"allow"}\n{"verd\n{"verdict":"deny"}';
-    expect(countGuardDenials({ '.claude/.flow-events.jsonl': log })).toBe(2);
+describe('A/B summary keyed by profile', () => {
+  it('prints the on/off delta once per item and profile, never mixing strict with lean', async () => {
+    const { out } = await runEval(['--reps', '2', '--profiles', 'strict,lean'], { items: [validItem('c01-a')] });
+    expect(out).toMatch(/c01-a \[strict\]: on: .* \| off: .* \| delta \(on - off\)/);
+    expect(out).toMatch(/c01-a \[lean\]: on: .* \| off: .* \| delta \(on - off\)/);
   });
 
-  it('is 0 when the flow log is absent', () => {
-    expect(countGuardDenials({})).toBe(0);
-    expect(countGuardDenials(null)).toBe(0);
+  it('names the profile in the failed-run list', async () => {
+    const onTask = (call) => {
+      if (call.profile === 'lean') throw new Error('boom');
+      return { exitCode: 0, transcript: 'done' };
+    };
+    const { code, out } = await runEval(['--arms', 'on', '--reps', '2', '--profiles', 'strict,lean'], { items: [validItem('c01-a')], onTask });
+    expect(code).toBe(1);
+    expect(out).toContain('c01-a/lean/on/rep1, c01-a/lean/on/rep2');
+    expect(out).not.toContain('c01-a/strict/on/rep1');
+  });
+});
+
+describe('countGuardVerdicts', () => {
+  it('counts deny and ask apart, with blocked as their sum, skipping blank and torn lines', () => {
+    const log = '\n{"verdict":"deny"}\n{"verdict":"ask"}\n{"verdict":"allow"}\n{"verd\n{"verdict":"deny"}';
+    expect(countGuardVerdicts({ '.claude/.flow-events.jsonl': log })).toEqual({ deny: 2, ask: 1, blocked: 3 });
+  });
+
+  it('is all zeros when the flow log is absent', () => {
+    expect(countGuardVerdicts({})).toEqual({ deny: 0, ask: 0, blocked: 0 });
+    expect(countGuardVerdicts(null)).toEqual({ deny: 0, ask: 0, blocked: 0 });
   });
 });
 
@@ -194,15 +217,76 @@ describe('parseSessionOutput', () => {
   it('falls back to the raw text with tokens null when stdout is not JSON', () => {
     expect(parseSessionOutput('plain text')).toEqual({ text: 'plain text', tokens: null });
     expect(parseSessionOutput(JSON.stringify({ result: 'x' }))).toEqual({ text: 'x', tokens: null });
+    expect(parseSessionOutput('[1,2]')).toEqual({ text: '[1,2]', tokens: null });
+  });
+
+  it('takes tokens from an error result with usage and no result string, keeping the transcript clean', () => {
+    const stdout = JSON.stringify({ type: 'result', subtype: 'error_max_turns', is_error: true, usage: { input_tokens: 700, output_tokens: 50 } });
+    const parsed = parseSessionOutput(stdout);
+    expect(parsed.tokens).toBe(750);
+    expect(parsed.text).toBe('orch-eval: session ended without a result (error_max_turns)');
+    expect(parsed.text).not.toContain('{');
+  });
+});
+
+describe('defaultDispatch (spawn stubbed)', () => {
+  const stubSpawn = (stdout) => {
+    const seen = [];
+    const spawn = (cmd, args, opts) => {
+      seen.push({ cmd, args, opts });
+      return { status: 0, stdout, stderr: '' };
+    };
+    return { seen, spawn };
+  };
+  const findClaude = () => '/stub/bin/claude';
+
+  it('a task call runs with --output-format json, CC_PROFILE set, and returns the parsed tokens', async () => {
+    const stdout = JSON.stringify({ result: 'ok', usage: { input_tokens: 5, output_tokens: 6 } });
+    const { seen, spawn } = stubSpawn(stdout);
+    const ws = tempDir('orch-eval-ws-');
+    const res = await defaultDispatch({ kind: 'task', profile: 'lean', workspace: ws, prompt: 'p', timeoutMs: 1000 }, { spawn, findClaude });
+    expect(seen.length).toBe(1);
+    const { args, opts } = seen[0];
+    expect(args.slice(args.indexOf('--output-format'), args.indexOf('--output-format') + 2)).toEqual(['--output-format', 'json']);
+    expect(opts.env.CC_PROFILE).toBe('lean');
+    expect(opts.cwd).toBe(ws);
+    expect(res).toEqual({ exitCode: 0, transcript: 'ok', tokens: 11 });
+  });
+
+  it('a task call without a profile passes the environment through untouched', async () => {
+    const { seen, spawn } = stubSpawn(JSON.stringify({ result: 'ok' }));
+    const saved = process.env.CC_PROFILE;
+    delete process.env.CC_PROFILE;
+    try {
+      await defaultDispatch({ kind: 'task', profile: null, workspace: tempDir('orch-eval-ws-'), prompt: 'p' }, { spawn, findClaude });
+    } finally {
+      if (saved !== undefined) process.env.CC_PROFILE = saved;
+    }
+    expect(seen[0].opts.env.CC_PROFILE).toBeUndefined();
+  });
+
+  it('a judge call gets neither the JSON output format nor CC_PROFILE', async () => {
+    const { seen, spawn } = stubSpawn('SCORE: 7\nREASON: ok');
+    const saved = process.env.CC_PROFILE;
+    delete process.env.CC_PROFILE;
+    let res;
+    try {
+      res = await defaultDispatch({ kind: 'judge', profile: 'lean', prompt: 'judge' }, { spawn, findClaude });
+    } finally {
+      if (saved !== undefined) process.env.CC_PROFILE = saved;
+    }
+    expect(seen[0].args).not.toContain('--output-format');
+    expect(seen[0].opts.env.CC_PROFILE).toBeUndefined();
+    expect(res.transcript).toBe('SCORE: 7\nREASON: ok');
   });
 });
 
 // Fixture rows in the shape tools/orch-eval.mjs writes.
-function row(profile, item, rep, { pass = true, tokens = 1000, wall = 60000, denials = 0, score = 7, error = null } = {}) {
+function row(profile, item, rep, { pass = true, tokens = 1000, wall = 60000, denials = 0, asks = 0, score = 7, error = null } = {}) {
   return {
     item, arm: 'on', rep, profile, score, error,
     layer1: [{ pass: true }, pass ? { pass: true } : { pass: false, reason: 'x' }],
-    tokens, wall_ms: wall, guard_denials: denials,
+    tokens, wall_ms: wall, guard_denials: denials, guard_asks: asks,
   };
 }
 
@@ -238,6 +322,11 @@ describe('summarizeProfiles', () => {
     expect(s.strict).toMatchObject({ runs: 2, passed: 1, errors: 1, tokensMean: 500, tokensMeasured: 1 });
   });
 
+  it('totals guard asks apart from denials, with blocked as their sum', () => {
+    const s = summarizeProfiles([row('lean', 'c01', 1, { denials: 1, asks: 2 }), row('lean', 'c01', 2, { asks: 1 })]);
+    expect(s.lean).toMatchObject({ guardDenials: 1, guardAsks: 3, guardBlocked: 4 });
+  });
+
   it('ignores rows without a profile', () => {
     const s = summarizeProfiles([row(null, 'c01', 1), row('strict', 'c01', 1)]);
     expect(s.strict.runs).toBe(1);
@@ -249,6 +338,28 @@ describe('decideDefault', () => {
   it('lean is eligible only when it matches the strict pass rate at lower token cost', () => {
     const rows = fixture(() => ({ tokens: 2000 }), () => ({ tokens: 1200 }));
     expect(decideDefault(summarizeProfiles(rows)).verdict).toBe('lean-eligible');
+  });
+
+  it('a higher lean pass rate counts as matching strict', () => {
+    const rows = fixture((item) => ({ tokens: 2000, pass: item !== 'c01' }), () => ({ tokens: 1200 }));
+    const s = summarizeProfiles(rows);
+    expect(s.lean.passRate).toBeGreaterThan(s.strict.passRate);
+    expect(decideDefault(s).verdict).toBe('lean-eligible');
+    expect(DEFAULT_RULE).toMatch(/higher lean pass rate counts as matching/);
+  });
+
+  it('a lean run with no token figure (a timeout) blocks eligibility instead of shrinking the mean', () => {
+    const rows = fixture(() => ({ tokens: 2000 }), (item, rep) => ({ tokens: item === 'c01' && rep === 1 ? null : 1200 }));
+    const d = decideDefault(summarizeProfiles(rows));
+    expect(d.verdict).toBe('insufficient-data');
+    expect(d.reason).toMatch(/1 lean run/);
+  });
+
+  it('a strict run with no token figure only makes strict look cheaper, so the verdict still stands', () => {
+    const rows = fixture((item, rep) => ({ tokens: item === 'c01' && rep === 1 ? null : 2000 }), () => ({ tokens: 1200 }));
+    const s = summarizeProfiles(rows);
+    expect(s.strict).toMatchObject({ tokensMeasured: 3, tokensMean: 2000 });
+    expect(decideDefault(s).verdict).toBe('lean-eligible');
   });
 
   it('keeps strict when lean passes less often, however cheap it is', () => {
@@ -277,21 +388,24 @@ describe('decideDefault', () => {
 
 describe('renderReport', () => {
   it('renders the results table, the verdict and the default-change rule', () => {
-    const rows = fixture(() => ({ tokens: 2000, wall: 90000, denials: 1 }), () => ({ tokens: 1200, wall: 45000 }));
+    const rows = fixture(() => ({ tokens: 2000, wall: 90000, denials: 1 }), () => ({ tokens: 1200, wall: 45000, asks: 1 }));
     const s = summarizeProfiles(rows);
     const md = renderReport(s, decideDefault(s), { source: 'results-x.jsonl' });
     expect(md).toContain(REPORT_HEADER);
-    expect(md).toContain('| strict | 4 | 4/4 (100.0%) | 2000 | 90.0 | 4 |');
-    expect(md).toContain('| lean | 4 | 4/4 (100.0%) | 1200 | 45.0 | 0 |');
+    expect(md).toContain('| strict | 4 | 4/4 (100.0%) | 2000 (n=4/4) | 90.0 (n=4/4) | 4 | 0 | 4 |');
+    expect(md).toContain('| lean | 4 | 4/4 (100.0%) | 1200 (n=4/4) | 45.0 (n=4/4) | 0 | 4 | 4 |');
+    expect(md).toContain(MEAN_NOTE);
     expect(md).toContain('lean-eligible');
     expect(md).toContain(DEFAULT_RULE);
     expect(md).toContain('results-x.jsonl');
     expect(md).toContain(RUN_COMMAND);
   });
 
-  it('prints n/a for a profile with no measured figures', () => {
-    const s = summarizeProfiles([row('strict', 'c01', 1, { tokens: null })]);
-    expect(renderReport(s, decideDefault(s), {})).toContain('| lean | 0 | n/a | n/a | n/a | 0 |');
+  it('prints n/a for a profile with no measured figures, and n per mean for a partial one', () => {
+    const s = summarizeProfiles([row('strict', 'c01', 1, { tokens: null }), row('strict', 'c01', 2, { tokens: 800 })]);
+    const md = renderReport(s, decideDefault(s), {});
+    expect(md).toContain('| lean | 0 | n/a | n/a | n/a | 0 | 0 | 0 |');
+    expect(md).toContain('| strict | 2 | 2/2 (100.0%) | 800 (n=1/2) |');
   });
 });
 
@@ -320,7 +434,9 @@ describe('committed report template', () => {
     const doc = readFileSync(REPORT_DOC, 'utf8');
     expect(doc).toContain(REPORT_HEADER);
     expect(doc).toContain(DEFAULT_RULE);
+    expect(doc).toContain(MEAN_NOTE);
     expect(doc).toContain(RUN_COMMAND);
+    expect(doc).toMatch(/stays open until a billed run/);
     expect(doc).toContain('node tools/orch-eval/profile-report.mjs');
   });
 });
