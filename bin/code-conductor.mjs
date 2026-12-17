@@ -150,7 +150,9 @@ function recordGlobalProfile(home, opts, explicit, emit) {
   if (explicit === null) return resolveProfile(home, {});
   const g = writeProfile(home, opts.profileGiven ? opts.profile : explicit, true);
   if (g.warn) emit('stderr', g.warn);
-  return g.profile;
+  // A symlinked record is left alone (writeProfile returns null); the explicit choice
+  // still decides this install's text.
+  return g.profile ?? explicit;
 }
 
 export function run(argv, env = process.env, { cwd = process.cwd(), log, nodeVersion = process.versions.node, isInteractive = Boolean(process.stdin.isTTY && process.stdout.isTTY), ask, spawn, pluginTimeoutMs, pluginEnv = process.env, classify, frontendSpawn, frontendTimeoutMs, frontendEnv = process.env, platform = process.platform } = {}) {
@@ -217,8 +219,11 @@ export function run(argv, env = process.env, { cwd = process.cwd(), log, nodeVer
       deployProject(assetRoot, cwd, { warn: (m) => emit('stderr', m), report: (m) => emit('stdout', m), home, opencode: opts.opencode, antigravity: opts.antigravity, codex: opts.codex, profile: projectProfile });
       // An explicit choice (flag or CC_PROFILE) is recorded for the project too, so a later
       // session without the variable resolves to the profile its text was installed with.
-      // explicit is already validated, and the global record reported an invalid flag.
-      if (explicit !== null) writeProfile(cwd, explicit, true);
+      // explicit is already validated, so the only warning left is a non-regular file.
+      if (explicit !== null) {
+        const p = writeProfile(cwd, explicit, true);
+        if (p.warn) emit('stderr', p.warn);
+      }
       const offer = { withFrontendSkills: opts.withFrontendSkills, isInteractive, ask, spawn: frontendSpawn, timeoutMs: frontendTimeoutMs, env: frontendEnv, platform, nodeVersion };
       projectExtras(emit, { cwd, home, classify: classify ?? ((dir) => classifyWithDetector(assetRoot, dir)), offer });
     }

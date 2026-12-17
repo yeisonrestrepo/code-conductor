@@ -2,7 +2,8 @@
 // shipped sources, and a lean install must swap in the lean text without ever
 // duplicating a section on re-run.
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
-import { mkdtempSync, rmSync, readFileSync, readdirSync, writeFileSync, mkdirSync } from 'node:fs';
+import { mkdtempSync, rmSync, readFileSync, readdirSync, writeFileSync, mkdirSync, symlinkSync } from 'node:fs';
+import { CAN_SYMLINK } from '../helpers/can-symlink.js';
 import { tmpdir } from 'node:os';
 import { join, dirname, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -233,6 +234,17 @@ describe('CLI', () => {
     expect(globalText(home)).toBe(src('lean', 'global', 'CLAUDE.md'));
     expect(readFileSync(join(home, '.claude', 'skills', 'agent-delegation', 'SKILL.md'), 'utf8')).toBe(src('lean', 'skills', 'agent-delegation', 'SKILL.md'));
     expect(projectText(other)).toBe(src('project-template', 'CLAUDE.md'));
+  });
+
+  it.skipIf(!CAN_SYMLINK)('never writes the global record through a symlink, and still installs the explicit choice', () => {
+    const [home, cwd, outside] = dirs('home', 'cwd', 'outside');
+    const target = join(outside, 'rc');
+    writeFileSync(target, 'keep me\n');
+    mkdirSync(join(home, '.claude'));
+    symlinkSync(target, join(home, '.claude', 'conductor.json'));
+    expect(cli(['--profile', 'lean'], { HOME: home }, cwd)).toBe(0);
+    expect(readFileSync(target, 'utf8')).toBe('keep me\n');
+    expect(globalText(home)).toBe(src('lean', 'global', 'CLAUDE.md'));
   });
 
   it('installs strict text everywhere with no choice at all', () => {
