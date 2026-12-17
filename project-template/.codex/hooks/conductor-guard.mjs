@@ -102,7 +102,8 @@ function parseSections(text, cwd) {
   let cur = null;
   for (const raw of text.split('\n')) {
     const line = raw.replace(/\r$/, '');
-    if (!line.trim().startsWith('***')) {
+    // Unicode whitespace (NEL included) before `***` must reach the strict marker check: Codex's parser trims it.
+    if (!/^\p{White_Space}*\*\*\*/u.test(line)) {
       if (line.startsWith('+') && cur) cur.added.push(line.slice(1));
       else if (line.startsWith('-') && cur) cur.removed.push(line.slice(1));
       continue;

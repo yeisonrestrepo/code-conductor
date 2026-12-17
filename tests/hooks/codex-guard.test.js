@@ -425,6 +425,7 @@ describe('Codex adapter: the patch fails closed (BUG-120, AC9)', () => {
     ['an unknown marker', (d) => plain(d, '*** Frobnicate: x'), 'not an exact marker'],
     ['two spaces after the colon', (d) => plain(d, '*** Add File:  a.txt', '+x'), 'not an exact marker'],
     ['Move to with no Update File', (d) => plain(d, '*** Move to: b.txt'), 'must directly follow'],
+    ['a NEL-prefixed marker after a valid section', (d) => plain(d, '*** Add File: docs/ok.md', '+ok', '\u0085' + '*** Add File: src/evil.js', '+x'), 'not an exact marker'],
     ['no file named', (d) => plain(d, '+x'), 'names no file'],
     ['an absolute path', (d) => plain(d, '*** Add File: /etc/passwd', '+x'), 'is absolute; use a path relative to the working directory'],
     ['a drive-letter path', (d) => plain(d, '*** Add File: C:/x', '+x'), 'is absolute; use a path relative to the working directory'],
