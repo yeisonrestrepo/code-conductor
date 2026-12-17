@@ -153,6 +153,22 @@ case "$LEVEL" in
     [Vv][Ee][Rr][Bb][Oo][Ss][Ee])          LEVEL="VERBOSE" ;;
 esac
 
+# ── Profile default (FEAT-084) ───────────────────────────────────────────────
+# With no level set, the lean profile means INFO rather than MIN. Same order as
+# .claude/hooks/profile.mjs: CC_PROFILE, then the project's .claude/conductor.json,
+# then strict. A grep stands in for the JSON parse so this hook stays shell-only.
+if [ -z "$LEVEL" ]; then
+    case "${CC_PROFILE:-}" in
+        strict|lean) _profile="$CC_PROFILE" ;;
+        *)
+            _profile="strict"
+            _conf="${CLAUDE_PROJECT_DIR:-$_start}/.claude/conductor.json"
+            [ -f "$_conf" ] && grep -Eq '"profile"[[:space:]]*:[[:space:]]*"lean"' "$_conf" 2>/dev/null && _profile="lean"
+            ;;
+    esac
+    [ "$_profile" = "lean" ] && LEVEL="INFO"
+fi
+
 # ── Stage 3: sanity guard + emit ─────────────────────────────────────────────
 case "$LEVEL" in
     MIN|INFO|VERBOSE) ;;
