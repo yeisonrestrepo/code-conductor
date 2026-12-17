@@ -280,6 +280,12 @@ describe('run', () => {
     expect(readdirSync(home)).toEqual([]);
     expect(logs).toContain('stderr:code-conductor: a Codex-only install writes nothing to the home folder, so --verbosity, --with-plugins, --with-frontend-skills were not applied; add --claude to install Claude Code too');
   });
+  it('uses --profile for the project text but writes no .claude/conductor.json on a Codex-only install (FEAT-085)', () => {
+    expect(run(['--project', '--codex', '--profile', 'lean'], { HOME: home }, { cwd, log })).toBe(0);
+    expect(existsSync(join(cwd, '.claude'))).toBe(false);
+    expect(readdirSync(home)).toEqual([]);
+    expect(logs).toContain('stderr:code-conductor: a Codex-only install used the lean profile for the project text but did not record it, since the record lives in .claude/conductor.json');
+  });
   it('keeps the Claude Code install with --project --codex --claude and lists --claude in --help (FEAT-085)', () => {
     expect(run(['--project', '--codex', '--claude'], { HOME: home }, { cwd, log })).toBe(0);
     expect(existsSync(join(cwd, '.claude', 'hooks', 'pre-tool-use.mjs'))).toBe(true);

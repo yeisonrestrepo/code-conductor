@@ -46,7 +46,7 @@ describe('Codex-only install layout (FEAT-085)', () => {
     expect(deployProject(ROOT, project, { ...out.opts, codex: true })).toBe(join(project, '.codex'));
     expect(existsSync(join(project, '.claude'))).toBe(false);
     for (const rel of ['hooks/pre-tool-use.mjs', 'hooks/context-guard.sh', 'hooks/verbosity-remind.sh', 'hooks/conductor-guard.mjs',
-      'hooks/conductor-context.mjs', 'hooks.json', 'scripts/orchestrate.mjs', 'lib/installer/merge-md.mjs', 'bash-scan-allowlist.txt']) {
+      'hooks/conductor-context.mjs', 'hooks.json', 'flow-status.mjs', 'scripts/orchestrate.mjs', 'lib/installer/merge-md.mjs', 'bash-scan-allowlist.txt']) {
       expect(existsSync(join(project, '.codex', ...rel.split('/'))), rel).toBe(true);
     }
     expect(existsSync(join(project, '.conductor', 'memory', 'project.md'))).toBe(true);
@@ -76,6 +76,31 @@ describe('Codex-only install layout (FEAT-085)', () => {
     expect(git(['check-ignore', '-q', '.conductor/cache.db']).status).toBe(0);
   });
 
+  it('rewrites the managed .conductor/ line left by a Claude Code install, and warns on no re-run', () => {
+    deployProject(ROOT, project, capture().opts);
+    expect(read('.gitignore').replace(/\r/g, '').split('\n')).toContain('.conductor/');
+    const first = capture();
+    deployProject(ROOT, project, { ...first.opts, codex: true });
+    const lines = read('.gitignore').replace(/\r/g, '').split('\n');
+    expect(lines).not.toContain('.conductor/');
+    expect(lines.indexOf('!.conductor/memory/')).toBe(lines.indexOf('.conductor/*') + 1);
+    const second = capture();
+    deployProject(ROOT, project, { ...second.opts, codex: true });
+    for (const out of [first, second]) expect(out.warned.some((m) => m.includes('hides .conductor/memory/project.md'))).toBe(false);
+    const git = (args) => spawnSync('git', args, { cwd: project, encoding: 'utf8' });
+    if (git(['init', '-q']).status !== 0) return;
+    expect(git(['check-ignore', '-q', '.conductor/memory/project.md']).status).toBe(1);
+    expect(git(['check-ignore', '-q', '.conductor/memory/turn-count.txt']).status).toBe(0);
+  });
+
+  it('keeps the CRLF line endings of a host .gitignore when it rewrites the managed line', () => {
+    writeFileSync(join(project, '.gitignore'), 'node_modules/\r\n\r\n# Code Conductor (added by the installer; safe to keep)\r\n.conductor/\r\n');
+    deployProject(ROOT, project, { ...capture().opts, codex: true });
+    const text = read('.gitignore');
+    expect(text).toContain('.conductor/*\r\n!.conductor/memory/\r\n');
+    expect(text.replace(/\r\n/g, '')).not.toContain('\n');
+  });
+
   it('warns when a host .gitignore still ignores .conductor/ whole', () => {
     writeFileSync(join(project, '.gitignore'), 'node_modules/\n.conductor/\n');
     const out = capture();
@@ -96,7 +121,7 @@ describe('Codex-only install layout (FEAT-085)', () => {
     expect(read('.conductor', 'memory', 'project.md')).toBe('MY PROJECT MEMORY\n');
     expect(read('.codex', 'bash-scan-allowlist.txt')).toBe('MY ALLOWLIST\n');
     expect(existsSync(join(project, '.conductor', 'memory', 'turn-count.txt'))).toBe(false);
-    expect(out.said).toContain('code-conductor: copied .claude/memory/project.md to .conductor/memory/project.md for Codex; the original is kept');
+    expect(out.said).toContain('code-conductor: copied .claude/memory/project.md to .conductor/memory/project.md for Codex as is, so any .claude/ path written inside it is not rewritten; the original is kept');
     expect(out.said.some((m) => m.startsWith('code-conductor: Codex no longer uses .claude/ (hooks/, memory/)'))).toBe(true);
     writeFileSync(join(project, '.conductor', 'memory', 'project.md'), 'EDITED UNDER CODEX\n');
     deployProject(ROOT, project, { ...capture().opts, codex: true });

@@ -1,7 +1,7 @@
 # FEAT-085: Codex install without a .claude/ folder
 
-**Status:** Draft 2026-12-17, decisions pre-approved by the contributor's flow; every choice the issue left open is
-listed under "Needs owner OK" for confirmation on the PR.
+**Status:** Approved 2026-12-17: the owner accepted every item under "Needs owner OK"; revised after the independent
+review of `0d63745`.
 
 **Item:** `[FEAT-085]` (issue #485, part 2 of 3 of the Codex install report). Pillar 5: infrastructure, ecosystem and
 QA. Labelled `security`.
@@ -42,8 +42,22 @@ project-relative paths move: `~/.claude/...`, `$HOME/.claude/memory/verbosity.md
 `project-template/.claude/...` are left alone.
 
 The render is a derived copy in the way the Codex skills are a derived copy of the commands, not a fork: there is no
-second source to edit. A test lists every `.claude` occurrence left in each rendered file and pins that list, so a
-later source change that adds a `.claude/` runtime path fails the suite until the table covers it.
+second source to edit. A test lists every `.claude` occurrence left in every file a Codex-only install renders (runtime, adapters, skills,
+root files, memory seeds) and pins that list, so a later source change that adds a `.claude` reference fails the
+suite until the table covers it or the pin names it. `flow-status.mjs` is rendered to `.codex/flow-status.mjs`, since
+`cc-flow` runs it; `.claude/settings.json` becomes `.codex/hooks.json` in skill text; the `.claude/specs` discovery
+candidate of `doc-locations.mjs` is dropped, since a Codex project keeps no documents under `.claude/`.
+
+### The rules file in the skills (#484's deferred item)
+
+#484 (PR #499) moves the Codex rules to `AGENTS.md` and deferred one case to this issue: the shared Claude Code
+commands such as `/cc-stack` ship from `global/commands/` to `~/.claude/commands/` and write `- Specs:` and
+`- Plans:` to `CLAUDE.md`, which a Codex project ignores once `AGENTS.md` holds the block. A Codex-only install
+installs no shared commands, so its skill renders are the only writers, and the Codex-only skill render maps every
+`CLAUDE.md` to `AGENTS.md` (`toCodexSkill`); a test pins that no rendered skill names `CLAUDE.md` and that `cc-stack`
+writes both lines to `AGENTS.md`. Once #499 is merged, its own render already says `AGENTS.md` and this rule is a
+no-op; its `installAgentsMd` is then ported into `deployCodexProject`, which until then still writes the root rules
+file as `CLAUDE.md`. Scripts keep their own lookup, which #484 owns.
 
 The rendered adapter `.codex/hooks/conductor-guard.mjs` points only at `.codex/hooks/pre-tool-use.mjs`. There is no
 fallback to `.claude/hooks/`: a fallback to a writable folder would let an agent plant a guard of its own after the
@@ -67,7 +81,8 @@ saying they were not applied.
 
 A project that already has `.claude/` keeps it untouched. Each regular file directly in `.claude/memory/` is copied
 to its Codex place when that place is still empty (the allowlist to `.codex/`, the rest to `.conductor/memory/`);
-nothing is deleted. The installer then lists the `.claude/` entries Codex no longer needs.
+nothing is deleted. A copy is byte for byte, so a `.claude/` path written inside it is not rewritten, and the report
+line says so. The installer then lists the `.claude/` entries Codex no longer needs.
 
 ### .gitignore
 
@@ -76,6 +91,11 @@ replaces that line with `.conductor/*` followed by `!.conductor/memory/`, so the
 the run files inside it stay ignored by their own lines. A host `.gitignore` that already carries the plain
 `.conductor/` line (a Claude Code install before) still hides the folder; the installer says so and names the line
 to change rather than editing a host line.
+
+The managed block's own `.conductor/` line, left there by an earlier Claude Code install, is rewritten in place to
+the two lines above (line endings kept), because `mergeGitignoreText` only appends and an appended `!` line cannot
+re-include a folder git never descends into. A re-run finds nothing to rewrite and prints nothing. A plain
+`.conductor/` line outside the block is the host's: it is reported, never edited.
 
 ### Symlinks
 
@@ -123,11 +143,15 @@ memory copy skips a source that is a symlink.
 9. The hook log moves from `~/.claude/logs/` to `.conductor/logs/` in the Codex render; the global verbosity
    fallback `~/.claude/memory/verbosity.md` is still read when present, never written.
 10. The release profile `.claude/release-profile.json` renders to `.conductor/memory/release-profile.json`.
-11. An existing plain `.conductor/` ignore line is reported, not edited.
+11. An existing plain `.conductor/` ignore line outside the managed block is reported, not edited; the block's own
+    line is rewritten in place.
 12. The `.claude/` paths inside the merged instructions file are rendered too; its file name stays `CLAUDE.md` until
     #484 lands.
 13. `.claude/agents`, `.claude/skills`, `.claude/settings.json` and `.claude/flow-status.mjs` mentions in the skills
     and scripts are left for #486: Codex has no band agents or Claude Code settings to point them at.
+
+14. `--profile` on a Codex-only install selects the project text but is not recorded, since the record lives in
+    `.claude/conductor.json` (FEAT-084 landed after this spec was approved).
 
 ## Open risks
 

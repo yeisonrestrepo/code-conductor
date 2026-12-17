@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { toCodexPaths, isCodexOnly, codexRuntimeFiles } from '../../lib/installer/codex-runtime.mjs';
+import { toCodexPaths, toCodexSkill, isCodexOnly, codexRuntimeFiles } from '../../lib/installer/codex-runtime.mjs';
 
 // FEAT-085 (#485): a Codex-only install renders the shipped sources into the Codex layout.
 // Code goes to .codex/ (read-only under Codex), state to .conductor/memory/ (writable).
@@ -16,6 +16,9 @@ describe('toCodexPaths: the rule table (FEAT-085)', () => {
     ["import '../.claude/lib/x'", "import '../.claude/lib/x'"],
     ['.claude/.flow-events.jsonl', '.conductor/.flow-events.jsonl'],
     ['.claude/release-profile.json', '.conductor/memory/release-profile.json'],
+    ['node .claude/flow-status.mjs --detail', 'node .codex/flow-status.mjs --detail'],
+    ['the PreToolUse command in `.claude/settings.json`', 'the PreToolUse command in `.codex/hooks.json`'],
+    ['where the project ignores `.claude/`.', 'where the project ignores `.conductor/memory/`.'],
     ['.claude/memory/bash-scan-allowlist.txt', '.codex/bash-scan-allowlist.txt'],
     ["['.claude', 'memory', 'bash-scan-allowlist.txt']", "['.codex', 'bash-scan-allowlist.txt']"],
     ["['.claude', 'memory', 'band-envelope.json']", "['.conductor', 'memory', 'band-envelope.json']"],
@@ -76,45 +79,86 @@ describe('isCodexOnly (FEAT-085)', () => {
   });
 });
 
-// The rendered runtime keeps a .claude reference only where it is pinned below: a later source
-// change that adds a project .claude/ path fails here until the rule table covers it.
+// Every file a Codex-only install renders keeps a .claude reference only where it is pinned
+// below, so a later source change that adds one fails here until the rule table covers it.
 const LEFTOVER = /[\w.~$/-]*\.claude\b[\w./*-]*/g;
-const leftovers = (text) => [...new Set(toCodexPaths(text).match(LEFTOVER) ?? [])].sort();
+const walk = (dir) => readdirSync(join(ROOT, dir), { withFileTypes: true })
+  .flatMap((e) => (e.isDirectory() ? walk(`${dir}/${e.name}`) : [`${dir}/${e.name}`]));
+const SKILL_FILES = walk('project-template/.agents/skills');
+const RENDERED = [
+  ...codexRuntimeFiles(ROOT).map((f) => f.source),
+  ...walk('project-template/.codex'),
+  ...SKILL_FILES,
+  'project-template/CLAUDE.md', 'lean/project-template/CLAUDE.md', 'project-template/gitignore',
+  ...['project.md', 'context-threshold.txt', 'bash-scan-allowlist.txt'].map((n) => `project-template/.claude/memory/${n}`),
+];
+const render = (rel) => (SKILL_FILES.includes(rel) ? toCodexSkill : toCodexPaths)(readFileSync(join(ROOT, rel), 'utf8'));
+const leftovers = (rel) => [...new Set(render(rel).match(LEFTOVER) ?? [])].sort();
 
+// Each one is a home path, a path inside project-template/, a comment, or a Claude Code surface
+// (agents, skills, settings) that Codex does not have and #486 rewords.
 const PINNED_LEFTOVERS = {
-  // A comment ("with no .claude/ the append throws") and the hooks docs URL.
   'project-template/.claude/hooks/pre-tool-use.mjs': ['.claude/', '//code.claude.com/docs/en/hooks'],
-  'project-template/.claude/hooks/context-guard.sh': [],
   'project-template/.claude/hooks/verbosity-remind.sh': ['$HOME/.claude/memory/verbosity.md'],
-  'project-template/.codex/hooks/conductor-guard.mjs': [],
-  'project-template/.codex/hooks/conductor-context.mjs': [],
-  'lib/installer/merge-md.mjs': [],
+  'scripts/conductor-db.mjs': ['/.claude/scripts/conductor-db.mjs'],
+  'scripts/doc-locations.mjs': ['.claude', '.claude/agents', '.claude/commands', '.claude/plans', '.claude/specs'],
+  'scripts/orchestrate.mjs': [
+    '.claude', '.claude/.', '.claude/agents/', '.claude/agents/**', '.claude/claude.md', '.claude/commands/**',
+    '.claude/review-loop.settings.json', '.claude/settings.local.json', '.claude/skills/', '.claude/skills/**',
+    'project-template/.claude/agents/**', 'project-template/.claude/commands/**', 'project-template/.claude/flow-status.mjs',
+    'project-template/.claude/hooks/**', 'project-template/.claude/memory/bash-scan-allowlist.txt',
+    'project-template/.claude/review-loop.settings.json', 'project-template/.claude/settings.json',
+    'project-template/.claude/settings.local.json', 'project-template/.claude/skills/**', '~/.claude/agents/',
+  ],
+  'scripts/resume-read.mjs': ['/.claude/scripts/resume-read.mjs'],
+  'scripts/session-id.mjs': ['/.claude/scripts/session-id.mjs'],
+  'scripts/session-metrics.mjs': ['.claude'],
+  'scripts/ticket.mjs': ['.claude/'],
+  'project-template/.agents/skills/cc-orchestrate/SKILL.md': ['~/.claude/skills/critical-review/SKILL.md'],
+  'project-template/.agents/skills/cc-resume/SKILL.md': ['~/.claude/memory/conductor-version.md'],
 };
 
-describe('rendered runtime: pinned .claude leftovers (FEAT-085)', () => {
-  it('pins the runtime file list', () => {
-    expect(codexRuntimeFiles(ROOT).map((f) => f.source)).toEqual(expect.arrayContaining(Object.keys(PINNED_LEFTOVERS).filter((k) => !k.includes('.codex/'))));
+describe('every rendered file: pinned .claude leftovers (FEAT-085)', () => {
+  it('renders flow-status.mjs for cc-flow', () => {
+    expect(codexRuntimeFiles(ROOT)).toContainEqual({ source: 'project-template/.claude/flow-status.mjs', target: '.codex/flow-status.mjs' });
   });
-  it.each(Object.entries(PINNED_LEFTOVERS))('%s', (rel, expected) => {
-    expect(leftovers(readFileSync(join(ROOT, rel), 'utf8'))).toEqual(expected);
+  it.each(RENDERED)('%s', (rel) => {
+    expect(leftovers(rel)).toEqual(PINNED_LEFTOVERS[rel] ?? []);
   });
-  it.each(readdirSync(join(ROOT, 'scripts')).filter((n) => n.endsWith('.mjs')))('scripts/%s keeps no project .claude/memory, scripts, hooks or lib path', (name) => {
-    const rendered = toCodexPaths(readFileSync(join(ROOT, 'scripts', name), 'utf8'));
-    expect(rendered).not.toMatch(/(?<![\w/.~$-])\.claude\/(memory|scripts|hooks|lib)\b/);
-    expect(rendered).not.toMatch(/'\.claude', '(memory|scripts|hooks)'/);
-    expect(rendered).not.toMatch(/basename\(parent\) === '\.claude'/);
+  it('pins only files that are rendered', () => {
+    for (const rel of Object.keys(PINNED_LEFTOVERS)) expect(RENDERED).toContain(rel);
   });
 });
 
 describe('rendered Codex skills (FEAT-085)', () => {
-  const skillsDir = join(ROOT, 'project-template', '.agents', 'skills');
-  it.each(readdirSync(skillsDir))('%s names no project .claude/memory, scripts, hooks or lib path', (name) => {
-    const rendered = toCodexPaths(readFileSync(join(skillsDir, name, 'SKILL.md'), 'utf8'));
-    expect(rendered).not.toMatch(/(?<![\w/.~$-])\.claude\/(memory|scripts|hooks|lib|\.flow-events|release-profile)/);
-  });
   it('points memory at .conductor/memory/, outside .codex/ and .agents/', () => {
-    const rendered = toCodexPaths(readFileSync(join(skillsDir, 'cc-checkpoint', 'SKILL.md'), 'utf8'));
+    const rendered = render('project-template/.agents/skills/cc-checkpoint/SKILL.md');
     expect(rendered).toContain('.conductor/memory/project.md');
     expect(rendered).not.toMatch(/\.(codex|agents)\/memory/);
+  });
+  it('runs the shipped flow-status.mjs from .codex/', () => {
+    expect(render('project-template/.agents/skills/cc-flow/SKILL.md')).toContain('node .codex/flow-status.mjs --detail');
+  });
+  it('tells cc-init where the guard is wired and how to reinstall it', () => {
+    const rendered = render('project-template/.agents/skills/cc-init/SKILL.md');
+    expect(rendered).toContain('PreToolUse command in `.codex/hooks.json`');
+    expect(rendered).toContain('npx code-conductor --project --codex');
+  });
+  // #484 deferred this: the shared commands write CLAUDE.md, which Codex ignores once AGENTS.md
+  // holds the rules; a Codex-only install has no shared commands, only these renders.
+  it.each(SKILL_FILES)('%s names AGENTS.md, never CLAUDE.md', (rel) => {
+    expect(render(rel)).not.toContain('CLAUDE.md');
+  });
+  it('writes - Specs: and - Plans: to AGENTS.md in cc-stack', () => {
+    const rendered = render('project-template/.agents/skills/cc-stack/SKILL.md');
+    expect(rendered).toMatch(/Act only when both `- Specs:` and `- Plans:` are absent/);
+    expect(rendered).toContain('AGENTS.md records - Specs: but not - Plans:');
+  });
+});
+
+describe('doc-locations in the Codex render (FEAT-085)', () => {
+  it('drops .claude/specs from the discovery candidates', () => {
+    const rendered = render('scripts/doc-locations.mjs').replace(/\r/g, '');
+    expect(rendered).toContain("export const CANDIDATE_PAIRS = [\n  { specs: 'docs/specs', plans: 'docs/plans' },");
   });
 });
