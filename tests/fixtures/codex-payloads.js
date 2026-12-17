@@ -42,14 +42,14 @@ export function writeEnvelope(dir, role, scope) {
   });
 }
 
-export function writeRunFile(dir, sessionId) {
+export function writeRunFile(dir, sessionId, testCommand = 'npm test') {
   writeUnder(dir, ['.claude', 'memory', 'orchestrator-run.json'], {
     v: 1,
     session_id: sessionId,
     item: 'BUG-120',
     started: '2026-12-17T00:00:00.000Z',
     gate: 'define_approved',
-    test_command: 'npm test',
+    test_command: testCommand,
     test_surface: ['tests/**'],
   });
 }
@@ -105,4 +105,31 @@ export const ROWS = [
     expect: 'BASH SCAN BLOCKED',
     asks: true,
   },
+];
+
+// FEAT-090: creates the parent directories and writes `count` lines, `line 1` to `line <count>`.
+export function writeLines(dir, rel, count) {
+  const file = join(dir, ...rel.split('/'));
+  mkdirSync(dirname(file), { recursive: true });
+  writeFileSync(file, Array.from({ length: count }, (_, i) => `line ${i + 1}\n`).join(''));
+}
+
+const writeShellFiles = (dir) => {
+  writeLines(dir, 'big.txt', 400);
+  writeLines(dir, 'node_modules/x/index.js', 3);
+};
+
+// FEAT-090: the measured shell rows. `shell` is the shell the adapter is told it runs in, `command`
+// the Bash call, `expect` text the denial must contain, `ids` the Guard 3 pattern ids it names.
+// [FEAT-091]'s live suite runs these rows too.
+export const SHELL_ROWS = [
+  { id: 'S1', title: 'cat of a 400-line file', shell: 'posix', command: 'cat big.txt', setup: writeShellFiles, expect: 'LARGE FILE READ BLOCKED' },
+  { id: 'S2', title: 'sed over 400 lines of it', shell: 'posix', command: "sed -n '1,400p' big.txt", setup: writeShellFiles, expect: 'LARGE FILE READ BLOCKED' },
+  { id: 'S3', title: 'cat of a file under node_modules', shell: 'posix', command: 'cat node_modules/x/index.js', setup: writeShellFiles, expect: 'Guard 4: direct reads of node_modules/' },
+  { id: 'W1', title: 'Get-Content with a wildcard', shell: 'powershell', command: 'Get-Content *.log', setup: writeShellFiles, expect: 'BASH SCAN BLOCKED', ids: ['PS1'] },
+  { id: 'W2', title: 'gc with a wildcard', shell: 'powershell', command: 'gc *.ts', setup: writeShellFiles, expect: 'BASH SCAN BLOCKED', ids: ['PS1'] },
+  { id: 'W3', title: 'type with a wildcard', shell: 'powershell', command: 'type *.log', setup: writeShellFiles, expect: 'BASH SCAN BLOCKED', ids: ['PS1'] },
+  { id: 'W4', title: 'a recursive listing piped into Get-Content', shell: 'powershell', command: 'Get-ChildItem -Recurse | Get-Content', setup: writeShellFiles, expect: 'BASH SCAN BLOCKED', ids: ['PS2'] },
+  { id: 'W5', title: 'Get-Content over a computed listing', shell: 'powershell', command: 'Get-Content (Get-ChildItem -Recurse -Filter *.js)', setup: writeShellFiles, expect: 'BASH SCAN BLOCKED', ids: ['PS3'] },
+  { id: 'W6', title: 'PowerShell inside PowerShell', shell: 'powershell', command: 'powershell -Command "Get-Content *.log"', setup: writeShellFiles, expect: 'BASH SCAN BLOCKED', ids: ['PS4'] },
 ];

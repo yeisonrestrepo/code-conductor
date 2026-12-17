@@ -16,6 +16,11 @@ const LINE_LIMIT = 150;
 const BINARY_SNIFF_BYTES = 8000;
 const BLOCKED_COMPONENTS = new Set(['node_modules']);
 
+// The Codex adapter, and only it, adds conductor_shell to the payload so the guards can run that
+// shell's checks and name its bounded forms (FEAT-090). Any other value is treated as absent.
+const CONDUCTOR_SHELLS = ['posix', 'powershell'];
+const conductorShell = (payload) => (CONDUCTOR_SHELLS.includes(payload.conductor_shell) ? payload.conductor_shell : null);
+
 let emitted = false;
 
 function debug(msg) {
@@ -89,18 +94,28 @@ function stamp(ms) {
 // Guard 4: reads of node_modules/ (BUG-017; FEAT-021 narrowed it to this one component). Runs before Guard 1 for
 // Read: a forbidden path is forbidden whatever its size, and deciding here spares a stat
 // and a full file read on a path that is about to be denied anyway.
-function guard4BlockedRead(input) {
+function guard4BlockedRead(input, payload) {
   const path = targetPath(input);
   if (!path) return null; // Case A: nothing to verify
   const normalized = posix.normalize(path.replace(/\\/g, '/'));
   const parts = normalized.split('/').filter(p => p && p !== '.');
   if (isFlowEventsPath(parts)) return deny(FLOW_EVENTS_DENIAL, 'FLOW_EVENTS_READ');
   if (!parts.some(p => BLOCKED_COMPONENTS.has(p.toLowerCase()))) return null;
-  return deny(
-    'Guard 4: direct reads of node_modules/ are forbidden. Use Glob for existence checks.',
-    'NODE_MODULES'
-  );
+  return deny(g4Reason(path, conductorShell(payload)), 'NODE_MODULES');
 }
+
+// Without the field the sentence names Glob, as before. With it, a form that works in that shell.
+const G4_EXISTENCE = { posix: (q) => `ls ${q}`, powershell: (q) => `Test-Path ${q}` };
+
+function g4Reason(path, shell) {
+  const base = 'Guard 4: direct reads of node_modules/ are forbidden.';
+  if (!shell) return `${base} Use Glob for existence checks.`;
+  return `${base} Check existence with ${G4_EXISTENCE[shell](shellQuote(shell, path))}, without reading the file.`;
+}
+
+// The path inside a denial is quoted for the shell, so a path with a space is still one
+// argument when the model copies the form.
+const shellQuote = (shell, p) => `'${p.replace(/'/g, shell === 'powershell' ? "''" : "'\\''")}'`;
 
 // FEAT-044 D8: the agent must not pull its own audit log into context. The status line and
 // /cc-flow read it from Node, never through the Read tool, so they are unaffected.
@@ -130,22 +145,47 @@ function hasUtf16Bom(buffer) {
 // Guard 1: a large-file Read with no limit. A path that cannot be stat'd has no size to
 // exceed the threshold, so it allows.
 function guard1LargeRead(input, payload) {
-  if (input.limit !== undefined) return null;
+  const shell = conductorShell(payload);
+  if (isBoundedRead(input, shell)) return null;
   const path = targetPath(input);
-  if (!path || !isRegularFile(path)) return null;
+  if (!path || (shell && isSkillFile(path)) || !isRegularFile(path)) return null;
   let buffer;
   try { buffer = readFileSync(path); }
   catch (e) { debug(`guard 1 could not read ${path}: ${e.message}`); return null; }
   if (isBinary(buffer)) return null;
   const lines = countLines(buffer.toString('utf8'));
   if (lines <= LINE_LIMIT) return null;
-  return budgetDecision(payload)(
-    `Guard 1: LARGE FILE READ BLOCKED. File: ${path}. Lines: ${lines} ` +
-    `(>${LINE_LIMIT}, no limit specified). Follow the orchestrator lookup chain: ` +
-    '1. Check .claude/memory/project.md  2. Use Grep/Glob for pattern searches  ' +
-    '3. Read with explicit offset + limit.',
-    'LARGE_FILE_READ'
-  );
+  return budgetDecision(payload)(g1Reason(path, lines, shell), 'LARGE_FILE_READ');
+}
+
+// Claude Code's Read passes on any limit. A shell read carries its whole range as the limit,
+// so with the field only a limit of LINE_LIMIT or fewer counts: sed -n '1,400p' is a whole read.
+const isBoundedRead = (input, shell) => (shell
+  ? typeof input.limit === 'number' && input.limit <= LINE_LIMIT
+  : input.limit !== undefined);
+
+// On Codex the model loads a skill by reading its SKILL.md whole, and shipped skills run past
+// the limit. Exact names, case included, so a lower-case skill.md is not exempt (FEAT-090).
+function isSkillFile(path) {
+  const parts = path.split(/[\\/]/);
+  return parts[parts.length - 1] === 'SKILL.md' && parts.slice(0, -1).includes('skills');
+}
+
+const G1_BOUNDED = {
+  posix: (q) => `sed -n '1,${LINE_LIMIT}p' ${q} or head -n ${LINE_LIMIT} ${q}. grep -n <pattern> ${q} for targeted content.`,
+  powershell: (q) => `Get-Content ${q} -TotalCount ${LINE_LIMIT}, or Get-Content ${q} | Select-Object -Skip <start> -First ${LINE_LIMIT}. ` +
+    `Select-String -Pattern <pattern> -Path ${q} for targeted content.`,
+};
+
+function g1Reason(path, lines, shell) {
+  const head = `Guard 1: LARGE FILE READ BLOCKED. File: ${path}. Lines: ${lines} `;
+  if (!shell) {
+    return `${head}(>${LINE_LIMIT}, no limit specified). Follow the orchestrator lookup chain: ` +
+      '1. Check .claude/memory/project.md  2. Use Grep/Glob for pattern searches  ' +
+      '3. Read with explicit offset + limit.';
+  }
+  return `${head}(>${LINE_LIMIT}, no limit of ${LINE_LIMIT} lines or fewer). Read at most ${LINE_LIMIT} lines at a time: ` +
+    G1_BOUNDED[shell](shellQuote(shell, path));
 }
 
 // Guard 2: writing over a file that already exists. "ask" rather than "deny" because the
@@ -719,6 +759,121 @@ function g3Obfuscation(s) {
   return false;
 }
 
+// ── Guard 3, PowerShell checks (FEAT-090) ────────────────────────────────────
+// Codex on Windows runs PowerShell, whose readers and listers the Unix patterns do not know.
+// They run only when the call says conductor_shell "powershell". The reference cannot judge
+// them, so their authority is the POWERSHELL corpus in tests/fixtures/guard3-corpus.js. Each
+// check reads the mask for structure (quoted text is x) and the stripped string, same length,
+// for argument text, so a quoted wildcard stays visible. All matching is case-insensitive.
+const PS_POS = '(^|[;|({]|&&|\\$\\(|&' + SP + ')' + SP + '*';
+const PS_READERS = '(get-content|gc|cat|type)';
+const PS_LISTERS = '(get-childitem|gci|ls|dir)';
+// A name must end at a boundary, so gcc, gcloud, typeperf, lsof and dirname are neither.
+const PS_END = '(?=' + SP + '|$|[;|)}(])';
+const PS_PIPE = '(?<!\\|)\\|(?!\\|)' + SP + '*';
+const PS_TO_READER = new RegExp(PS_PIPE + PS_READERS + PS_END, 'i');
+const PS_FOREACH = new RegExp(PS_PIPE + '(foreach-object|foreach|%)(' + SP + '+-process)?' + SP + '*\\{', 'gi');
+const PS_SUBEXPR = new RegExp('\\$?\\(' + SP + '*(get-childitem|gci|ls|dir|resolve-path)' + PS_END, 'i');
+// An option before -Command may carry one value, a word that does not start with a dash.
+const PS_NESTED = new RegExp(
+  PS_POS + '(powershell|pwsh)(\\.exe)?(' + SP + '+-' + NSP + '*(' + SP + '+[^- \\t\\n\\r\\f\\v]' + NSP + '*)?)*?' +
+  SP + '+-c(o(m(m(a(n(d)?)?)?)?)?)?(' + SP + '+|$)', 'i');
+
+// End offsets of every name in command position.
+function psNameAt(masked, names) {
+  const re = new RegExp(PS_POS + names + PS_END, 'gi');
+  return [...masked.matchAll(re)].map((m) => m.index + m[0].length);
+}
+
+// A reader's arguments end at the first unquoted | ; ) } or &&, where another command starts.
+function psArgsEnd(masked, from) {
+  const stop = masked.slice(from).search(/[|;)}]|&&/);
+  return stop === -1 ? masked.length : from + stop;
+}
+
+function psArgs(pre, masked, from) {
+  const tokens = [];
+  for (const m of masked.slice(from, psArgsEnd(masked, from)).matchAll(new RegExp(NSP + '+', 'g'))) {
+    tokens.push(pre.slice(from + m.index, from + m.index + m[0].length));
+  }
+  return tokens;
+}
+
+// PS1: a reader with a wildcard, quoted or not, since PowerShell expands -Path wildcards inside
+// quotes. -LiteralPath takes its value as written.
+function g3PsReaderWildcard(pre, masked) {
+  return psNameAt(masked, PS_READERS).some((from) => {
+    const tokens = psArgs(pre, masked, from);
+    return tokens.some((t, i) => /[*?]/.test(t) && (tokens[i - 1] ?? '').toLowerCase() !== '-literalpath');
+  });
+}
+
+// The pipeline a lister starts: it ends at ; && || at depth 0, or where the group it sits in closes.
+function psPipeline(masked, from) {
+  let depth = 0;
+  for (let i = from; i < masked.length; i++) {
+    const ch = masked[i];
+    if (ch === '{' || ch === '(') depth++;
+    else if (ch === '}' || ch === ')') depth--;
+    if (depth < 0) return masked.slice(from, i);
+    const pair = masked.slice(i, i + 2);
+    if (depth === 0 && (ch === ';' || pair === '&&' || pair === '||')) return masked.slice(from, i);
+  }
+  return masked.slice(from);
+}
+
+function psBlockBody(text, open) {
+  let depth = 0;
+  for (let i = open; i < text.length; i++) {
+    if (text[i] === '{' || text[i] === '(') depth++;
+    else if (text[i] === '}' || text[i] === ')') depth--;
+    if (depth === 0) return text.slice(open, i);
+  }
+  return text.slice(open);
+}
+
+// A reader anywhere in a ForEach-Object block counts, not only as its first command.
+function psForEachReads(pipeline) {
+  return [...pipeline.matchAll(PS_FOREACH)].some((m) => {
+    const body = psBlockBody(pipeline, m.index + m[0].length - 1);
+    return psNameAt(body, PS_READERS).length > 0;
+  });
+}
+
+// PS2: a listing piped into a reader, directly or through ForEach-Object. A listing alone stays allowed.
+function g3PsListingPiped(pre, masked) {
+  return psNameAt(masked, PS_LISTERS).some((from) => {
+    const pipeline = psPipeline(masked, from);
+    return PS_TO_READER.test(pipeline) || psForEachReads(pipeline);
+  });
+}
+
+// PS3: a reader over a ( ) or $( ) that lists. A subexpression that lists nothing is not matched.
+function g3PsComputedListing(pre, masked) {
+  return psNameAt(masked, PS_READERS).some((from) => PS_SUBEXPR.test(masked.slice(from, psArgsEnd(masked, from))));
+}
+
+// PS4: PowerShell inside PowerShell. The rest of the line, one quote pair removed, goes through
+// PS1 to PS3 again. An inner string that does not close is scanned unmasked, never skipped.
+function g3PsNested(pre, masked) {
+  const m = PS_NESTED.exec(masked);
+  if (!m) return false;
+  let inner = pre.slice(m.index + m[0].length).trim();
+  if (inner.length > 1 && /^['"]/.test(inner) && inner.endsWith(inner[0])) inner = inner.slice(1, -1);
+  const scan = g3Scan('mask', inner);
+  const innerMasked = scan.malformed ? inner : scan.result.split('\n').join(';');
+  return G3_PS_CHECKS.slice(0, 3).some(({ check }) => check(inner, innerMasked));
+}
+
+const G3_PS_CHECKS = [
+  { id: 'PS1', check: g3PsReaderWildcard },
+  { id: 'PS2', check: g3PsListingPiped },
+  { id: 'PS3', check: g3PsComputedListing },
+  { id: 'PS4', check: g3PsNested },
+];
+
+const g3PsIds = (pre, masked) => G3_PS_CHECKS.filter(({ check }) => check(pre, masked)).map(({ id }) => id);
+
 // All thirteen in one place, in the authority's order. A reviewer reads this table,
 // not the call sites.
 const G3_CHECKS = [
@@ -816,6 +971,18 @@ const G3_ALTERNATIVES =
   'Authorized alternatives: 1. Grep for targeted content search with file and pattern scope. ' +
   '2. Glob for path listing without file content. 3. Read with an explicit offset and limit.';
 
+// With conductor_shell the alternatives are that shell's bounded forms, each one allowed by this
+// guard in that shell, so a host without Grep, Glob and Read can follow the denial.
+const G3_SHELL_ALTERNATIVES = {
+  posix: 'Bounded alternatives in this shell: 1. grep -n <pattern> <file> for targeted content. ' +
+    "2. git ls-files '<glob>' or ls <dir> for a path listing. " +
+    "3. sed -n '<start>,<end>p' <file> or head -n <count> <file>, at most 150 lines.",
+  powershell: 'Bounded alternatives in this shell: 1. Select-String -Pattern <pattern> -Path <file> for targeted content. ' +
+    "2. Get-ChildItem <dir> -Name for one directory's listing. " +
+    '3. Get-Content <file> -TotalCount <count>, or Get-Content <file> | Select-Object -Skip <start> -First <count>, at most 150 lines.',
+};
+const g3Alternatives = (payload) => G3_SHELL_ALTERNATIVES[conductorShell(payload)] ?? G3_ALTERNATIVES;
+
 // Per-pattern remedies, appended only for the ids that matched. Each sentence names
 // the accepted form of the denied command plus Bash fallbacks THIS guard allows, so
 // the denial alone is enough to succeed on the next attempt even on a host that does
@@ -843,7 +1010,7 @@ const G3_OPERATOR_POLICY =
 function g3Blocked(payload, detail, code, { allowlistApplies = false } = {}) {
   const decide = process.env.CC_GUARD3_WARN ? ask : budgetDecision(payload);
   const policy = allowlistApplies ? ` ${G3_OPERATOR_POLICY}` : '';
-  return decide(`BASH SCAN BLOCKED. ${detail} ${G3_ALTERNATIVES}${policy}`, code);
+  return decide(`BASH SCAN BLOCKED. ${detail} ${g3Alternatives(payload)}${policy}`, code);
 }
 
 // Guard 3: the bash command scanner, ported from tests/fixtures/guard3-reference.sh.
@@ -872,8 +1039,13 @@ function guard3BashScan(input, payload) {
   const UNMASKED_CHECKS = new Set(['P6', 'P12']);
   const ids = [];
   for (const { id, check } of G3_CHECKS) if (check(UNMASKED_CHECKS.has(id) ? pre : masked)) ids.push(id);
+  if (conductorShell(payload) === 'powershell') ids.push(...g3PsIds(pre, masked));
   if (ids.length === 0) return null;
   if (g3AllowlistCovers(pre, g3ReadAllowlist())) return null;
+  return g3PatternDenial(payload, ids);
+}
+
+function g3PatternDenial(payload, ids) {
   const remedies = ids.map(id => G3_REMEDIES[id]).filter(Boolean);
   const detail = [`The command triggered a mass content-dump pattern. Pattern ids: ${ids.join(' ')}.`, ...remedies].join(' ');
   return g3Blocked(payload, detail, ids.join(' '), { allowlistApplies: true });

@@ -423,6 +423,85 @@ export const DIALECT = [
   { label: 'dialect extent P7: path-invoked pager', command: '/usr/bin/less *.ts', verdict: 'deny' },
 ];
 
+// The PowerShell checks PS1 to PS4 (FEAT-090). The Unix reference cannot judge them,
+// so this corpus, with its expected verdicts, is their authority (owner ruling Q1,
+// [FEAT-090]). Rows are judged with conductor_shell: "powershell". ids, when present,
+// must all appear in the denial's "Pattern ids:" list.
+export const POWERSHELL = [
+  // the six measured rows
+  { label: 'W1 Get-Content *.log', command: 'Get-Content *.log', verdict: 'deny', ids: ['PS1'] },
+  { label: 'W2 gc *.ts', command: 'gc *.ts', verdict: 'deny', ids: ['PS1'] },
+  { label: 'W3 type *.log', command: 'type *.log', verdict: 'deny', ids: ['PS1'] },
+  { label: 'W4 Get-ChildItem -Recurse | Get-Content', command: 'Get-ChildItem -Recurse | Get-Content', verdict: 'deny', ids: ['PS2'] },
+  { label: 'W5 Get-Content (Get-ChildItem -Recurse -Filter *.js)', command: 'Get-Content (Get-ChildItem -Recurse -Filter *.js)', verdict: 'deny', ids: ['PS3'] },
+  { label: 'W6 powershell -Command "Get-Content *.log"', command: 'powershell -Command "Get-Content *.log"', verdict: 'deny', ids: ['PS4'] },
+
+  // PS1: reader with a wildcard
+  { label: 'GET-CONTENT *.log', command: 'GET-CONTENT *.log', verdict: 'deny', ids: ['PS1'] },
+  { label: 'Gc *.ts', command: 'Gc *.ts', verdict: 'deny', ids: ['PS1'] },
+  { label: '& gc *.log', command: '& gc *.log', verdict: 'deny', ids: ['PS1'] },
+  { label: "Get-Content '*.log'", command: "Get-Content '*.log'", verdict: 'deny', ids: ['PS1'] },
+  { label: 'Get-Content -Path "*.log"', command: 'Get-Content -Path "*.log"', verdict: 'deny', ids: ['PS1'] },
+  { label: 'Get-Content *.log -TotalCount 5', command: 'Get-Content *.log -TotalCount 5', verdict: 'deny', ids: ['PS1'] },
+  { label: 'Set-Location src; gc *.log', command: 'Set-Location src; gc *.log', verdict: 'deny', ids: ['PS1'] },
+  { label: 'Unix form still denied: cat *.log', command: 'cat *.log', verdict: 'deny', ids: ['P4', 'PS1'] },
+
+  // PS2: listing piped into a reader
+  { label: 'Get-ChildItem *.log | Get-Content', command: 'Get-ChildItem *.log | Get-Content', verdict: 'deny', ids: ['PS2'] },
+  { label: 'gci src | gc', command: 'gci src | gc', verdict: 'deny', ids: ['PS2'] },
+  { label: 'dir *.ts | % { gc $_ }', command: 'dir *.ts | % { gc $_ }', verdict: 'deny', ids: ['PS2'] },
+  { label: 'Get-ChildItem | ForEach-Object { Get-Content $_ }', command: 'Get-ChildItem | ForEach-Object { Get-Content $_ }', verdict: 'deny', ids: ['PS2'] },
+  { label: 'Get-ChildItem *.ts | % { Write-Host $_.Name; Get-Content $_ }', command: 'Get-ChildItem *.ts | % { Write-Host $_.Name; Get-Content $_ }', verdict: 'deny', ids: ['PS2'] },
+  { label: 'Get-ChildItem src -File | ForEach-Object { "== $($_.Name)"; Get-Content $_.FullName }', command: 'Get-ChildItem src -File | ForEach-Object { "== $($_.Name)"; Get-Content $_.FullName }', verdict: 'deny', ids: ['PS2'] },
+  { label: 'Get-ChildItem *.ts | foreach { gc $_ }', command: 'Get-ChildItem *.ts | foreach { gc $_ }', verdict: 'deny', ids: ['PS2'] },
+  { label: 'Get-ChildItem *.ts | ForEach-Object -Process { gc $_ }', command: 'Get-ChildItem *.ts | ForEach-Object -Process { gc $_ }', verdict: 'deny', ids: ['PS2'] },
+
+  // PS3: reader over a computed listing
+  { label: 'Get-Content $(gci -Recurse)', command: 'Get-Content $(gci -Recurse)', verdict: 'deny', ids: ['PS3'] },
+  { label: 'gc (Resolve-Path *.md)', command: 'gc (Resolve-Path *.md)', verdict: 'deny', ids: ['PS3'] },
+  { label: 'Get-Content(Get-ChildItem -Recurse)', command: 'Get-Content(Get-ChildItem -Recurse)', verdict: 'deny', ids: ['PS3'] },
+
+  // PS4: PowerShell inside PowerShell
+  { label: "pwsh -c 'gc *.log'", command: "pwsh -c 'gc *.log'", verdict: 'deny', ids: ['PS4'] },
+  { label: 'powershell.exe -NoProfile -Command "Get-ChildItem -Recurse | Get-Content"', command: 'powershell.exe -NoProfile -Command "Get-ChildItem -Recurse | Get-Content"', verdict: 'deny', ids: ['PS4'] },
+  { label: 'powershell -ExecutionPolicy Bypass -Command "Get-Content *.log"', command: 'powershell -ExecutionPolicy Bypass -Command "Get-Content *.log"', verdict: 'deny', ids: ['PS4'] },
+  { label: 'powershell -NoProfile -ExecutionPolicy Bypass -Command "Get-ChildItem -Recurse | Get-Content"', command: 'powershell -NoProfile -ExecutionPolicy Bypass -Command "Get-ChildItem -Recurse | Get-Content"', verdict: 'deny', ids: ['PS4'] },
+
+  // bounded forms and shapes that must stay allowed
+  { label: 'Get-Content big.txt -TotalCount 100', command: 'Get-Content big.txt -TotalCount 100', verdict: 'allow' },
+  { label: 'Get-Content big.txt -Head 100', command: 'Get-Content big.txt -Head 100', verdict: 'allow' },
+  { label: 'Get-Content big.txt | Select-Object -First 50', command: 'Get-Content big.txt | Select-Object -First 50', verdict: 'allow' },
+  { label: 'Select-String -Pattern x -Path big.txt', command: 'Select-String -Pattern x -Path big.txt', verdict: 'allow' },
+  { label: "Get-Content -LiteralPath '*.log'", command: "Get-Content -LiteralPath '*.log'", verdict: 'allow' },
+  { label: 'Get-Content -LiteralPath *.log', command: 'Get-Content -LiteralPath *.log', verdict: 'allow' },
+  { label: "Write-Output 'gc *.log'", command: "Write-Output 'gc *.log'", verdict: 'allow' },
+  { label: 'echo "Get-Content *.log"', command: 'echo "Get-Content *.log"', verdict: 'allow' },
+  { label: 'Get-ChildItem -Recurse', command: 'Get-ChildItem -Recurse', verdict: 'allow' },
+  { label: 'Get-ChildItem -Recurse | Select-String x', command: 'Get-ChildItem -Recurse | Select-String x', verdict: 'allow' },
+  { label: 'Get-ChildItem src -Name', command: 'Get-ChildItem src -Name', verdict: 'allow' },
+  { label: "Get-Content (Join-Path $d 'a.txt')", command: "Get-Content (Join-Path $d 'a.txt')", verdict: 'allow' },
+  { label: "gc a.txt | ? { $_ -match 'x' }", command: "gc a.txt | ? { $_ -match 'x' }", verdict: 'allow' },
+  { label: 'Test-Path node_modules\\x\\index.js', command: 'Test-Path node_modules\\x\\index.js', verdict: 'allow' },
+  { label: 'Get-Content big.txt', command: 'Get-Content big.txt', verdict: 'allow' },
+  { label: 'Get-ChildItem *.log', command: 'Get-ChildItem *.log', verdict: 'allow' },
+  { label: 'gcc *.c -o app', command: 'gcc *.c -o app', verdict: 'allow' },
+  { label: 'gcloud storage ls gs://b/*.log', command: 'gcloud storage ls gs://b/*.log', verdict: 'allow' },
+  { label: 'typeperf "*" -sc 1', command: 'typeperf "*" -sc 1', verdict: 'allow' },
+  { label: 'lsof -i | cat', command: 'lsof -i | cat', verdict: 'allow' },
+  { label: 'dirname src/a.ts | cat', command: 'dirname src/a.ts | cat', verdict: 'allow' },
+  { label: 'gci src | % { $_.Name }; gc a.txt -Head 5', command: 'gci src | % { $_.Name }; gc a.txt -Head 5', verdict: 'allow' },
+  { label: '(gci src).Count; gc a.txt -Head 5', command: '(gci src).Count; gc a.txt -Head 5', verdict: 'allow' },
+];
+
+// Allow rows of CORPUS and DIALECT that turn deny under conductor_shell "powershell":
+// PowerShell expands a wildcard inside quotes and treats a backslash as no escape.
+export const POWERSHELL_FLIPS = [
+  { label: "cat '*.md' (quoted passes)", id: 'PS1' },
+  { label: 'cat "*.ts" (quoted passes)', id: 'PS1' },
+  { label: 'cat \\*.ts (escaped passes)', id: 'PS1' },
+  { label: 'single-backslash-star safe', id: 'PS1' },
+];
+
 // The ONE sanctioned divergence between the two subjects, recorded in
 // docs/superpowers/specs/2026-09-25-bug037-guard3-port-and-first-ship-design.md.
 // The authority interpolates allowlist entries raw into an ERE, so entry file.ts

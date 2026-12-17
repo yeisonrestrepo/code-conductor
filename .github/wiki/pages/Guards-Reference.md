@@ -21,6 +21,7 @@ The guards run per tool, in this order, and the first decision wins:
 | **Fires on** | `Read` |
 | **Enforces** | A file over 150 lines needs an explicit `limit`; otherwise denied |
 | **Redirect** | Memory → grep → bounded read |
+| **On Codex** | A recognised shell read of one file reaches Guard 1 as a `Read`. There a `limit` over 150 lines counts as none, and a `SKILL.md` below a `skills` directory is exempt. The denial names that shell's bounded forms |
 
 ## Guard 2: Duplicate Write
 
@@ -59,9 +60,22 @@ A denial names the ids that matched, for example `Pattern ids: P7`. The ids are 
 
 `P6` and `P12` read quoted text by design (the grep pattern, the alias value); every other check reads the command with quoted regions masked.
 
+### PowerShell checks
+
+The Codex adapter, and only it, adds the payload field `conductor_shell` (`posix` or `powershell`; `powershell` on Windows, where Codex runs PowerShell). With `powershell`, Guard 3 runs the Unix checks above unchanged and then these four, all case-insensitive. Any other value of the field is treated as absent.
+
+| Id | Pattern |
+|---|---|
+| `PS1` | `Get-Content`, `gc`, `cat` or `type` with a wildcard (`*` or `?`) in an argument, quoted or not; `-LiteralPath` takes its value as written |
+| `PS2` | `Get-ChildItem`, `gci`, `ls` or `dir` piped into a reader, directly or inside `ForEach-Object`, `foreach` or `%` |
+| `PS3` | A reader whose argument is a `( )` or `$( )` subexpression that lists with `Get-ChildItem`, `gci`, `ls`, `dir` or `Resolve-Path` |
+| `PS4` | `powershell` or `pwsh` with `-Command`, `-c` or a prefix of it, whose command text trips `PS1` to `PS3` |
+
+The Unix checks still run, so one denial can list both sets of ids. A listing with no reader after it stays allowed. The authority for these four checks is the `POWERSHELL` corpus in `tests/fixtures/guard3-corpus.js`, not the Unix reference.
+
 ### The denial message
 
-Every denial carries the constant alternatives (the `Grep`, `Glob` and `Read` tools) and, on a pattern denial, the operator-policy sentence about the allowlist. Patterns with a mechanical accepted form add their own sentence, so the message alone is enough to succeed on the next attempt even on a host that does not expose the `Grep` and `Glob` tools:
+Every denial carries the constant alternatives (the `Grep`, `Glob` and `Read` tools; with `conductor_shell`, that shell's bounded forms instead) and, on a pattern denial, the operator-policy sentence about the allowlist. Patterns with a mechanical accepted form add their own sentence, so the message alone is enough to succeed on the next attempt even on a host that does not expose the `Grep` and `Glob` tools:
 
 - `P1` states that `find` passes only with `-maxdepth 0` or `-maxdepth 1`, and names Bash fallbacks the guard accepts: `git ls-files '<glob>'`, `ls <dir>`, and a bounded `grep -rn <pattern> <dir>`.
 - `P8` states that `ls` passes without `-R` or `--recursive`, one directory per call.
@@ -111,6 +125,7 @@ The population in row 1 grew from 41 to 43 *mid-measurement, because two of the 
 | **Fires on** | `Read` |
 | **Enforces** | Paths containing `node_modules` as exact path component denied |
 | **Note** | Backslashes and `..` resolved first. Use Glob for existence checks |
+| **On Codex** | A recognised shell read of one file reaches Guard 4 as a `Read`, whatever its extent. The denial names `ls <path>` or `Test-Path <path>` for the existence check |
 
 ## Guard 5: Band Scope
 
