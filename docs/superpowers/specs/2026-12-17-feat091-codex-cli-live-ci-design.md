@@ -1,6 +1,8 @@
 # FEAT-091: run the real Codex CLI in CI against an installed project
 
-**Status:** Approved 2026-12-17 by the contributor (pre-approved for the Codex support set, #502 to #508)
+**Status:** Approved 2026-12-17. The owner's OK on all five Needs-owner-OK items (triggers, Ubuntu and Windows on
+Node 22, Codex pinned at 0.178.0, the Linux sysctl step, not a required check) is recorded in PR #511 comment
+7813662167, posted by the contributor.
 
 **Item:** `[FEAT-091]` (issue #502, intake in PR #510). Pillar 5: infrastructure, ecosystem and quality assurance.
 
@@ -46,6 +48,11 @@ answer. Four defects were found only by running the real CLI.
 - A code-mode `exec` reaches PreToolUse as `Bash` with the inner command.
 - On Windows `sandbox_mode = "workspace-write"` was downgraded to read-only and every command was rejected "by policy"
   until `[windows] sandbox = "unelevated"` was set; the harness writes that block on Windows only.
+- On the `windows-latest` runner (PR #511, run 50106304998) that sandbox refused every command: "cannot enforce split
+  writable root sets directly; refusing to run unsandboxed". A local machine did not reproduce it. On Windows the
+  harness therefore also sets `[sandbox_workspace_write] exclude_tmpdir_env_var = true` and `exclude_slash_tmp = true`,
+  so the project is the only writable root, and resolves the temp root with `realpathSync.native` so an 8.3 short name
+  (`RUNNER~1`) never gives the project a second spelling. This narrows the sandbox; nothing runs unsandboxed.
 - The mock provider must run in the same process as an asynchronous `spawn`; `spawnSync` blocks it.
 
 ## Acceptance Criteria
