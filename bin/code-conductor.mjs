@@ -10,8 +10,9 @@ import { writeVerbosity, writeVersionFile } from '../lib/installer/config.mjs';
 import { offerSuperpowers, NOTICES } from '../lib/installer/plugins.mjs';
 import { offerFrontendSkills, classifyWithDetector, isOfferedType } from '../lib/installer/frontend-skills.mjs';
 import { sweepStaleUipro } from '../lib/installer/stale-uipro.mjs';
+import { isCodexOnly } from '../lib/installer/codex-runtime.mjs';
 
-const USAGE = `Usage: code-conductor [--project|-Project] [--no-deps|-NoDeps] [--verbosity|-Verbosity MIN|INFO|VERBOSE] [--opencode] [--antigravity] [--codex] [--with-plugins] [--with-frontend-skills] [--version] [--help]`;
+const USAGE = `Usage: code-conductor [--project|-Project] [--no-deps|-NoDeps] [--verbosity|-Verbosity MIN|INFO|VERBOSE] [--opencode] [--antigravity] [--codex] [--claude] [--with-plugins] [--with-frontend-skills] [--version] [--help]`;
 
 // -Verbosity is the spelling the retired install.ps1 documented. Both spellings share
 // every form (space-separated, inline `=`, missing value) and last-wins across them.
@@ -26,7 +27,7 @@ const isVerbosityFlag = (a) => VERBOSITY_FLAGS.some((f) => a === f || a.startsWi
 // is idempotent. No "conflicting flags" error is raised — last-wins is the least
 // surprising CLI convention and keeps the parser branchless.
 function parseArgs(argv) {
-  const opts = { project: false, opencode: false, antigravity: false, codex: false, noDeps: false, withPlugins: false, withFrontendSkills: false, verbosity: undefined, verbosityGiven: false, version: false, help: false, unknown: [] };
+  const opts = { project: false, opencode: false, antigravity: false, codex: false, claude: false, noDeps: false, withPlugins: false, withFrontendSkills: false, verbosity: undefined, verbosityGiven: false, version: false, help: false, unknown: [] };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     // -Project is the spelling the retired install.ps1 documented; matched exact-case
@@ -43,6 +44,8 @@ function parseArgs(argv) {
     else if (a === '--antigravity') opts.antigravity = true;
     // FEAT-048 slice 2: also wire the Codex CLI hook to the guard; meaningful only with --project.
     else if (a === '--codex') opts.codex = true;
+    // FEAT-085: with --codex, also install Claude Code; --codex alone is a Codex-only install.
+    else if (a === '--claude') opts.claude = true;
     // FEAT-039: consent to install the superpowers plugin without asking; the only way a
     // non-interactive run installs it. Matched exact-case like every other flag.
     else if (a === '--with-plugins') opts.withPlugins = true;
@@ -115,6 +118,28 @@ function projectExtras(emit, { cwd, home, classify, offer }) {
   }
 }
 
+// FEAT-085: the home-folder steps a Codex-only install skips, said once when a flag asked for one.
+function reportCodexOnlySkips(emit, opts) {
+  const asked = [[opts.verbosityGiven, '--verbosity'], [opts.withPlugins, '--with-plugins'], [opts.withFrontendSkills, '--with-frontend-skills']]
+    .filter(([given]) => given).map(([, flag]) => flag);
+  if (!asked.length) return;
+  emit('stderr', `code-conductor: a Codex-only install writes nothing to the home folder, so ${asked.join(', ')} were not applied; add --claude to install Claude Code too`);
+}
+
+// The Claude Code half in the home folder: ~/.claude, the verbosity hook and the version file.
+function deployHome(assetRoot, home, opts, emit) {
+  const claudeDir = deployGlobal(assetRoot, home, { warn: (m) => emit('stderr', m), report: (m) => emit('stdout', m) });
+  chmodHooks(claudeDir);
+  const v = writeVerbosity(home, assetRoot, opts.verbosity, opts.verbosityGiven);
+  if (v.warn) emit('stderr', v.warn);
+  mergeVerbosityHook(join(claudeDir, 'settings.json'), verbosityHookCommand(home));
+  // Never throws and never changes the exit code: see healGraphifyHook.
+  const heal = healGraphifyHook(home);
+  if (heal.status === 'removed') emit('stdout', 'code-conductor: removed the retired graphify-ast-refresh hook from settings.json (backup written beside it)');
+  for (const line of heal.lines) emit('stderr', `code-conductor: ${line}`);
+  writeVersionFile(home, pkgVersion(assetRoot));
+}
+
 // log(stream, msg) is injected so tests capture output without spawning a process. The
 // plugin options (FEAT-039) let tests replace the TTY check, the prompt, the spawn, the
 // timeout and the child's env, so no test can prompt or reach a real claude. The frontend
@@ -165,22 +190,16 @@ export function run(argv, env = process.env, { cwd = process.cwd(), log, nodeVer
     assertMergeTargets(home, cwd, opts.project);                                  // pre-flight
     if (opts.project) assertNotSelfInstall(assetRoot, cwd);                       // pre-flight, BUG-052
     writing = true;                                                    // copy phase begins
-    const claudeDir = deployGlobal(assetRoot, home, { warn: (m) => emit('stderr', m), report: (m) => emit('stdout', m) });
-    chmodHooks(claudeDir);
-    const v = writeVerbosity(home, assetRoot, opts.verbosity, opts.verbosityGiven);
-    if (v.warn) emit('stderr', v.warn);
-    mergeVerbosityHook(join(claudeDir, 'settings.json'), verbosityHookCommand(home));
-    // Never throws and never changes the exit code: see healGraphifyHook.
-    const heal = healGraphifyHook(home);
-    if (heal.status === 'removed') emit('stdout', 'code-conductor: removed the retired graphify-ast-refresh hook from settings.json (backup written beside it)');
-    for (const line of heal.lines) emit('stderr', `code-conductor: ${line}`);
-    writeVersionFile(home, pkgVersion(assetRoot));
+    // FEAT-085: --project --codex alone touches neither ~/.claude nor Claude Code's offers.
+    const codexOnly = opts.project && isCodexOnly(opts);
+    if (codexOnly) reportCodexOnlySkips(emit, opts);
+    else deployHome(assetRoot, home, opts, emit);
     if (opts.project) {
-      deployProject(assetRoot, cwd, { warn: (m) => emit('stderr', m), report: (m) => emit('stdout', m), home, opencode: opts.opencode, antigravity: opts.antigravity, codex: opts.codex });
+      deployProject(assetRoot, cwd, { warn: (m) => emit('stderr', m), report: (m) => emit('stdout', m), home, opencode: opts.opencode, antigravity: opts.antigravity, codex: opts.codex, claude: opts.claude });
       const offer = { withFrontendSkills: opts.withFrontendSkills, isInteractive, ask, spawn: frontendSpawn, timeoutMs: frontendTimeoutMs, env: frontendEnv, platform, nodeVersion };
-      projectExtras(emit, { cwd, home, classify: classify ?? ((dir) => classifyWithDetector(assetRoot, dir)), offer });
+      if (!codexOnly) projectExtras(emit, { cwd, home, classify: classify ?? ((dir) => classifyWithDetector(assetRoot, dir)), offer });
     }
-    offerPlugins(emit, { home, withPlugins: opts.withPlugins, isInteractive, ask, spawn, timeoutMs: pluginTimeoutMs, env: pluginEnv });
+    if (!codexOnly) offerPlugins(emit, { home, withPlugins: opts.withPlugins, isInteractive, ask, spawn, timeoutMs: pluginTimeoutMs, env: pluginEnv });
     return 0;
   } catch (err) {
     // Pre-flight failures (nothing written yet) → exit 1.

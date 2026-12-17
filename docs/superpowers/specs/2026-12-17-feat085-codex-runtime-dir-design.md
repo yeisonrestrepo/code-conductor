@@ -80,9 +80,12 @@ to change rather than editing a host line.
 ### Symlinks
 
 Every path this feature writes is checked with `lstatSync` first, the pattern of `writeProfile` on the FEAT-084
-profile branch: a symlink at the file or at any folder between the project root and the file is never written
-through. The file is skipped with a warning. If that file is the guard, the adapter keeps denying, so the result
-fails closed. The memory copy also skips a source that is a symlink.
+profile branch: nothing is written through a symlink. A symlink at a managed file itself (guard, script, skill) is
+removed and the shipped file written in its place, as BUG-087 does for the plugins, so a planted link can never stand
+in for the guard; the file it pointed to is not touched. A symlink at any folder between the project root and the
+file skips the file with a warning; if that file is the guard, the adapter keeps denying, so the result fails
+closed, and a symlinked `.codex/hooks/` wires no hook at all. Memory is written only to an absent path, and the
+memory copy skips a source that is a symlink.
 
 ## Acceptance criteria
 
@@ -123,6 +126,8 @@ fails closed. The memory copy also skips a source that is a symlink.
 11. An existing plain `.conductor/` ignore line is reported, not edited.
 12. The `.claude/` paths inside the merged instructions file are rendered too; its file name stays `CLAUDE.md` until
     #484 lands.
+13. `.claude/agents`, `.claude/skills`, `.claude/settings.json` and `.claude/flow-status.mjs` mentions in the skills
+    and scripts are left for #486: Codex has no band agents or Claude Code settings to point them at.
 
 ## Open risks
 

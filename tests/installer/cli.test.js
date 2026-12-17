@@ -266,6 +266,28 @@ describe('run', () => {
     run(['--help'], { HOME: home }, { cwd, log });
     expect(logs.some(l => l.startsWith('stdout:') && l.includes('[--codex]'))).toBe(true);
   });
+  it('writes nothing under .claude/ in the project or the home folder with --project --codex alone (FEAT-085)', () => {
+    expect(run(['--project', '--codex'], { HOME: home }, { cwd, log })).toBe(0);
+    expect(existsSync(join(cwd, '.claude'))).toBe(false);
+    expect(readdirSync(home)).toEqual([]);
+    expect(existsSync(join(cwd, '.codex', 'hooks', 'pre-tool-use.mjs'))).toBe(true);
+    expect(existsSync(join(cwd, '.conductor', 'memory', 'project.md'))).toBe(true);
+    expect(logs.some(l => /superpowers/i.test(l))).toBe(false);
+  });
+  it('says which home-folder flags a Codex-only install does not apply (FEAT-085)', () => {
+    expect(run(['--project', '--codex', '--verbosity', 'INFO', '--with-plugins', '--with-frontend-skills'], { HOME: home }, { cwd, log })).toBe(0);
+    expect(readdirSync(home)).toEqual([]);
+    expect(logs).toContain('stderr:code-conductor: a Codex-only install writes nothing to the home folder, so --verbosity, --with-plugins, --with-frontend-skills were not applied; add --claude to install Claude Code too');
+  });
+  it('keeps the Claude Code install with --project --codex --claude and lists --claude in --help (FEAT-085)', () => {
+    expect(run(['--project', '--codex', '--claude'], { HOME: home }, { cwd, log })).toBe(0);
+    expect(existsSync(join(cwd, '.claude', 'hooks', 'pre-tool-use.mjs'))).toBe(true);
+    expect(existsSync(join(home, '.claude', 'CLAUDE.md'))).toBe(true);
+    expect(existsSync(join(cwd, '.codex', 'hooks.json'))).toBe(true);
+    expect(logs.some(l => /unrecognized/.test(l))).toBe(false);
+    run(['--help'], { HOME: home }, { cwd, log });
+    expect(logs.some(l => l.startsWith('stdout:') && l.includes('[--claude]'))).toBe(true);
+  });
   it('warns and writes nothing for Codex when --codex comes without --project (FEAT-048)', () => {
     expect(run(['--codex'], { HOME: home }, { cwd, log })).toBe(0);
     expect(existsSync(join(cwd, '.codex'))).toBe(false);

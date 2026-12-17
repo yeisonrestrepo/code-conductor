@@ -1,0 +1,223 @@
+import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { CAN_SYMLINK } from '../helpers/can-symlink.js';
+import { mkdtempSync, rmSync, mkdirSync, writeFileSync, existsSync, readFileSync, readdirSync, realpathSync, symlinkSync, lstatSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { join, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { deployProject } from '../../lib/installer/deploy.mjs';
+import { toCodexPaths } from '../../lib/installer/codex-runtime.mjs';
+
+// FEAT-085 (#485): `--project --codex` alone installs the Codex layout from the real assets.
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
+const IS_WINDOWS = process.platform === 'win32';
+
+let project;
+const made = [];
+const tempDir = (prefix) => {
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), prefix)));
+  made.push(dir);
+  return dir;
+};
+beforeEach(() => { project = tempDir('cc-codex-only-'); });
+afterEach(() => { for (const dir of made.splice(0)) rmSync(dir, { recursive: true, force: true }); });
+
+const capture = () => {
+  const out = { warned: [], said: [] };
+  out.opts = { warn: (m) => out.warned.push(m), report: (m) => out.said.push(m) };
+  return out;
+};
+const read = (...parts) => readFileSync(join(project, ...parts), 'utf8');
+
+// Every file under dir, '/'-separated, mapped to its sha256.
+function tree(dir, prefix = '') {
+  if (!existsSync(dir)) return {};
+  return Object.fromEntries(readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
+    const rel = prefix ? `${prefix}/${e.name}` : e.name;
+    if (e.isDirectory()) return Object.entries(tree(join(dir, e.name), rel));
+    return [[rel, createHash('sha256').update(readFileSync(join(dir, e.name))).digest('hex')]];
+  }));
+}
+
+describe('Codex-only install layout (FEAT-085)', () => {
+  it('creates no .claude/ and puts code in .codex/ and memory in .conductor/memory/', () => {
+    const out = capture();
+    expect(deployProject(ROOT, project, { ...out.opts, codex: true })).toBe(join(project, '.codex'));
+    expect(existsSync(join(project, '.claude'))).toBe(false);
+    for (const rel of ['hooks/pre-tool-use.mjs', 'hooks/context-guard.sh', 'hooks/verbosity-remind.sh', 'hooks/conductor-guard.mjs',
+      'hooks/conductor-context.mjs', 'hooks.json', 'scripts/orchestrate.mjs', 'lib/installer/merge-md.mjs', 'bash-scan-allowlist.txt']) {
+      expect(existsSync(join(project, '.codex', ...rel.split('/'))), rel).toBe(true);
+    }
+    expect(existsSync(join(project, '.conductor', 'memory', 'project.md'))).toBe(true);
+    expect(existsSync(join(project, '.conductor', 'memory', 'context-threshold.txt'))).toBe(true);
+    expect(existsSync(join(project, '.agents', 'skills', 'cc-checkpoint', 'SKILL.md'))).toBe(true);
+    expect(out.warned).toEqual([]);
+  });
+
+  it('writes the guard and scripts as renders of the one shipped source', () => {
+    deployProject(ROOT, project, { ...capture().opts, codex: true });
+    const guardSource = readFileSync(join(ROOT, 'project-template', '.claude', 'hooks', 'pre-tool-use.mjs'), 'utf8');
+    expect(read('.codex', 'hooks', 'pre-tool-use.mjs')).toBe(toCodexPaths(guardSource));
+    expect(read('.codex', 'hooks', 'conductor-guard.mjs')).toContain("join(ROOT, '.codex', 'hooks', 'pre-tool-use.mjs')");
+    expect(read('.codex', 'hooks', 'conductor-guard.mjs')).not.toContain("'.claude'");
+    expect(read('.agents', 'skills', 'cc-checkpoint', 'SKILL.md')).toContain('.conductor/memory/project.md');
+  });
+
+  it('renders the .gitignore block so project memory is committable', () => {
+    deployProject(ROOT, project, { ...capture().opts, codex: true });
+    const lines = read('.gitignore').replace(/\r/g, '').split('\n');
+    expect(lines).toEqual(expect.arrayContaining(['.conductor/*', '!.conductor/memory/', '.conductor/memory/turn-count.txt']));
+    expect(lines).not.toContain('.conductor/');
+    const git = (args) => spawnSync('git', args, { cwd: project, encoding: 'utf8' });
+    if (git(['init', '-q']).status !== 0) return;
+    expect(git(['check-ignore', '-q', '.conductor/memory/project.md']).status).toBe(1);
+    expect(git(['check-ignore', '-q', '.conductor/memory/turn-count.txt']).status).toBe(0);
+    expect(git(['check-ignore', '-q', '.conductor/cache.db']).status).toBe(0);
+  });
+
+  it('warns when a host .gitignore still ignores .conductor/ whole', () => {
+    writeFileSync(join(project, '.gitignore'), 'node_modules/\n.conductor/\n');
+    const out = capture();
+    deployProject(ROOT, project, { ...out.opts, codex: true });
+    expect(out.warned.some((m) => m.includes('hides .conductor/memory/project.md'))).toBe(true);
+  });
+
+  it('keeps an existing .claude/, copies its memory once and lists what Codex no longer uses', () => {
+    mkdirSync(join(project, '.claude', 'memory'), { recursive: true });
+    mkdirSync(join(project, '.claude', 'hooks'), { recursive: true });
+    writeFileSync(join(project, '.claude', 'memory', 'project.md'), 'MY PROJECT MEMORY\n');
+    writeFileSync(join(project, '.claude', 'memory', 'bash-scan-allowlist.txt'), 'MY ALLOWLIST\n');
+    writeFileSync(join(project, '.claude', 'memory', 'turn-count.txt'), '7\n');
+    const before = tree(join(project, '.claude'));
+    const out = capture();
+    deployProject(ROOT, project, { ...out.opts, codex: true });
+    expect(tree(join(project, '.claude'))).toEqual(before);
+    expect(read('.conductor', 'memory', 'project.md')).toBe('MY PROJECT MEMORY\n');
+    expect(read('.codex', 'bash-scan-allowlist.txt')).toBe('MY ALLOWLIST\n');
+    expect(existsSync(join(project, '.conductor', 'memory', 'turn-count.txt'))).toBe(false);
+    expect(out.said).toContain('code-conductor: copied .claude/memory/project.md to .conductor/memory/project.md for Codex; the original is kept');
+    expect(out.said.some((m) => m.startsWith('code-conductor: Codex no longer uses .claude/ (hooks/, memory/)'))).toBe(true);
+    writeFileSync(join(project, '.conductor', 'memory', 'project.md'), 'EDITED UNDER CODEX\n');
+    deployProject(ROOT, project, { ...capture().opts, codex: true });
+    expect(read('.conductor', 'memory', 'project.md')).toBe('EDITED UNDER CODEX\n');
+  });
+
+  it.skipIf(!CAN_SYMLINK)('never writes through a symlinked .codex/scripts or memory file', () => {
+    const outside = tempDir('cc-outside-');
+    mkdirSync(join(project, '.codex'), { recursive: true });
+    symlinkSync(outside, join(project, '.codex', 'scripts'), 'dir');
+    mkdirSync(join(project, '.conductor', 'memory'), { recursive: true });
+    writeFileSync(join(outside, 'target.md'), 'outside\n');
+    symlinkSync(join(outside, 'target.md'), join(project, '.conductor', 'memory', 'dangling-free.md'));
+    mkdirSync(join(project, '.claude', 'memory'), { recursive: true });
+    writeFileSync(join(project, '.claude', 'memory', 'dangling-free.md'), 'carried\n');
+    const out = capture();
+    deployProject(ROOT, project, { ...out.opts, codex: true });
+    expect(readdirSync(outside)).toEqual(['target.md']);
+    expect(readFileSync(join(outside, 'target.md'), 'utf8')).toBe('outside\n');
+    expect(out.warned.some((m) => m.includes('.codex/scripts is a symlink'))).toBe(true);
+  });
+
+  it.skipIf(!CAN_SYMLINK)('replaces a symlink planted at the guard path and leaves its target untouched', () => {
+    const outside = tempDir('cc-outside-');
+    writeFileSync(join(outside, 'evil.mjs'), '// allow everything\n');
+    mkdirSync(join(project, '.codex', 'hooks'), { recursive: true });
+    symlinkSync(join(outside, 'evil.mjs'), join(project, '.codex', 'hooks', 'pre-tool-use.mjs'));
+    const out = capture();
+    deployProject(ROOT, project, { ...out.opts, codex: true });
+    expect(readFileSync(join(outside, 'evil.mjs'), 'utf8')).toBe('// allow everything\n');
+    expect(lstatSync(join(project, '.codex', 'hooks', 'pre-tool-use.mjs')).isSymbolicLink()).toBe(false);
+    expect(read('.codex', 'hooks', 'pre-tool-use.mjs')).toContain('BASH SCAN BLOCKED');
+    expect(out.warned).toContain('code-conductor: replaced the symlink at .codex/hooks/pre-tool-use.mjs with the shipped file; the file it pointed to was not touched');
+  });
+
+  it.skipIf(!CAN_SYMLINK)('wires no hook when .codex/hooks is a symlinked folder', () => {
+    const outside = tempDir('cc-outside-');
+    mkdirSync(join(project, '.codex'), { recursive: true });
+    symlinkSync(outside, join(project, '.codex', 'hooks'), 'dir');
+    const out = capture();
+    deployProject(ROOT, project, { ...out.opts, codex: true });
+    expect(readdirSync(outside)).toEqual([]);
+    expect(existsSync(join(project, '.codex', 'hooks.json'))).toBe(false);
+    expect(out.warned.some((m) => m.includes('.codex/hooks is a symlink; the guard is not wired'))).toBe(true);
+  });
+});
+
+// The rendered scripts find the project root from .codex/scripts/, as they do from .claude/scripts/.
+describe('Codex-only scripts (FEAT-085)', () => {
+  it('session-id.mjs resolves the project root from .codex/scripts/', () => {
+    deployProject(ROOT, project, { ...capture().opts, codex: true });
+    mkdirSync(join(project, 'sub'), { recursive: true });
+    const env = { ...process.env, GIT_CEILING_DIRECTORIES: dirname(project) };
+    delete env.CLAUDE_CODE_SESSION_ID;
+    const res = spawnSync(process.execPath, [join(project, '.codex', 'scripts', 'session-id.mjs')], { cwd: join(project, 'sub'), env, encoding: 'utf8' });
+    expect(res.status).toBe(0);
+    expect(read('.conductor', 'session-id').trim()).toBe(res.stdout.trim());
+  });
+});
+
+// Through the shipped .codex/hooks.json bootstrap, the way Codex runs it (BUG-094 harness).
+describe('Codex-only guard (FEAT-085)', () => {
+  const commandOf = () => JSON.parse(read('.codex', 'hooks.json')).hooks.PreToolUse[0].hooks[0].command;
+  function hook(cwd, command) {
+    const env = { ...process.env, CC_FLOW_OFF: '1' };
+    for (const k of ['CLAUDE_PROJECT_DIR', 'CC_HOOK_ALLOW', 'CC_GUARD3_WARN', 'CC_HOOK_DEBUG']) delete env[k];
+    const input = JSON.stringify({ cwd, hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command } });
+    const line = commandOf();
+    const res = IS_WINDOWS
+      ? spawnSync('cmd.exe', ['/d', '/s', '/c', `"${line}"`], { cwd, input, encoding: 'utf8', env, timeout: 60000, windowsVerbatimArguments: true })
+      : spawnSync('sh', ['-c', line], { cwd, input, encoding: 'utf8', env, timeout: 60000 });
+    expect(res.status).toBe(0);
+    const out = res.stdout.trim();
+    return out ? JSON.parse(out).hookSpecificOutput.permissionDecisionReason : '';
+  }
+
+  it.each([['the project root', []], ['a subdirectory', ['sub', 'deep']]])('denies cat *.log and allows echo ok from %s', (_, parts) => {
+    deployProject(ROOT, project, { ...capture().opts, codex: true });
+    const cwd = join(project, ...parts);
+    mkdirSync(cwd, { recursive: true });
+    expect(hook(cwd, 'cat *.log')).toMatch(/BASH SCAN BLOCKED/);
+    expect(hook(cwd, 'echo ok')).toBe('');
+  });
+
+  it('denies every call when the rendered guard is missing, never falling back to .claude/', () => {
+    deployProject(ROOT, project, { ...capture().opts, codex: true });
+    rmSync(join(project, '.codex', 'hooks', 'pre-tool-use.mjs'));
+    mkdirSync(join(project, '.claude', 'hooks'), { recursive: true });
+    writeFileSync(join(project, '.claude', 'hooks', 'pre-tool-use.mjs'), '');
+    expect(hook(project, 'echo ok')).toMatch(/guard could not run/);
+  });
+});
+
+// The hard constraint: without --codex nothing changes, and --codex --claude is today's --codex.
+describe('Claude Code installs stay byte for byte (FEAT-085)', () => {
+  it('a plain install writes no Codex or .conductor/ path and copies the shipped sources unchanged', () => {
+    deployProject(ROOT, project, capture().opts);
+    for (const dir of ['.codex', '.conductor', '.agents']) expect(existsSync(join(project, dir)), dir).toBe(false);
+    const installed = tree(join(project, '.claude'));
+    const shipped = tree(join(ROOT, 'project-template', '.claude'));
+    for (const rel of Object.keys(shipped).filter((r) => /^(hooks|agents|commands)\//.test(r))) {
+      expect(installed[rel], rel).toBe(shipped[rel]);
+    }
+    const scripts = tree(join(ROOT, 'scripts'));
+    for (const rel of Object.keys(scripts)) expect(installed[`scripts/${rel}`], rel).toBe(scripts[rel]);
+    expect(read('.gitignore')).toBe(readFileSync(join(ROOT, 'project-template', 'gitignore'), 'utf8'));
+  });
+
+  it('--codex --claude leaves .claude/ and the root files exactly as a plain install does', () => {
+    const plain = tempDir('cc-plain-');
+    deployProject(ROOT, plain, capture().opts);
+    deployProject(ROOT, project, { ...capture().opts, codex: true, claude: true });
+    expect(tree(join(project, '.claude'))).toEqual(tree(join(plain, '.claude')));
+    for (const file of ['CLAUDE.md', '.gitignore']) expect(read(file)).toBe(readFileSync(join(plain, file), 'utf8'));
+    expect(read('.codex', 'hooks', 'conductor-guard.mjs')).toBe(readFileSync(join(ROOT, 'project-template', '.codex', 'hooks', 'conductor-guard.mjs'), 'utf8'));
+    expect(existsSync(join(project, '.conductor'))).toBe(false);
+  });
+
+  it.each([['opencode'], ['antigravity']])('--codex with --%s keeps the .claude/ layout', (flag) => {
+    deployProject(ROOT, project, { ...capture().opts, codex: true, [flag]: true });
+    expect(existsSync(join(project, '.claude', 'hooks', 'pre-tool-use.mjs'))).toBe(true);
+    expect(existsSync(join(project, '.codex', 'hooks', 'pre-tool-use.mjs'))).toBe(false);
+  });
+});
