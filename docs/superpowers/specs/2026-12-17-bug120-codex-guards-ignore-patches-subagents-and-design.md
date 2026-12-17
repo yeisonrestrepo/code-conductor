@@ -1,6 +1,6 @@
 # BUG-120: Codex guards ignore patches, subagents and dispatches, and the lean profile fails open on Guard 3
 
-**Status:** Draft (pending independent review)
+**Status:** Approved 2026-12-17 by independent review (round 1)
 
 **Item:** `[BUG-120]` (intake of issue #503, part of the full Codex support set; the live suite of
 #502, `[FEAT-091]`, is the way to prove it). Pillar 5: infrastructure, ecosystem and QA.
