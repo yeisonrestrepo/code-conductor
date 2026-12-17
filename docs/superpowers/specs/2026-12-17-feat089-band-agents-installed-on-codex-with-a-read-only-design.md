@@ -137,6 +137,16 @@ The entry leaves three questions to the spec and fixes several constraints. Each
      `sed -n '1,150p' big.txt` and `cat a:b.txt` pass this rule, and under `powershell` a `,`,
      `@` or `:` anywhere fails it. The rule is the allowance's own check, applied after the
      copied grammar; it is not part of the grammar the parity test compares (AC8);
+   - under both shells, the only whitespace the command may hold is the ASCII space (U+0020) and
+     the tab (U+0009). Any other character JavaScript's `\s` matches (U+000A to U+000D, U+00A0,
+     U+1680, U+2000 to U+200A, U+2028, U+2029, U+202F, U+205F, U+3000, U+FEFF) denies the call.
+     The check runs over the raw command, before any trim or split. The copied grammar trims and
+     splits on `\s`, so for `cat a.txt` followed by U+00A0 it would check `a.txt` while the shell,
+     which splits only on its own blanks, opens a file whose name ends in U+00A0; the same holds
+     for U+3000 and for U+00A0 between the reader and its operand, where the shell sees one word
+     naming no known reader. Like the character rule above, this rule is the allowance's own and
+     is outside the parity comparison (AC8); unlike it, it runs first, before the copied grammar
+     sees the command;
    - the `Bash` payload's `tool_input` holds the key `command` and no other. Codex's shell takes
      its own working directory (`workdir`), and a read checked against the payload's `cwd` but
      run in another directory would read a file the check never saw; the repository closed the
@@ -173,7 +183,8 @@ The entry leaves three questions to the spec and fixes several constraints. Each
    copied today (`pre-tool-use.mjs:355`). A parity test runs one corpus through the adapter's
    `shellRead` and the guard's copy and asserts that every command the allowance's grammar accepts
    is one the adapter recognises, with the same file token and range. The shell-dependent
-   character rule above is applied outside the copy and is not compared: the adapter recognises
+   character rule and the whitespace rule above are applied outside the copy and are not
+   compared: the adapter recognises
    `gc a.txt,b.txt`, `gc @p` and `gc Env:PATH` as reads (`conductor-guard.mjs:237`), the guard's
    copy recognises them too, and the character rule then denies them (AC7). Listing and search
    (`ls`, `grep`, `git`) are not in the allowance. The entry asks for a small set, every
@@ -280,6 +291,11 @@ The entry leaves three questions to the spec and fixes several constraints. Each
       `spawnSync` returns them;
     - in a `finally` it closes the descriptors and removes the directory, so the files are gone
       after a normal exit, a non-zero exit, a timeout, a missing binary or a throw;
+    - a failed removal of the private directory never throws and never changes the returned
+      result: the removal is `rmSync(dir, { recursive: true, force: true, maxRetries: 3 })` in
+      its own `try`, and when it still fails the directory is left in the temp folder and the
+      child's `status`, `signal`, `stdout`, `stderr` and `error` are returned as read. A leftover
+      private directory, mode `0700`, costs less than losing a child's result;
     - a `timeout` is `spawnSync`'s own, so a child past it is killed and `error.code` is
       `ETIMEDOUT`, as today. A missing binary gives `error.code` `ENOENT` and `status` `null`, as
       today, so `ticket.mjs`'s `gh is not on PATH` and `release.mjs`'s exit 127 still fire;
@@ -357,6 +373,17 @@ These were decided by the owner on this spec and are part of it:
   `command`, for the main session and for a conductor role, and a `workdir` in the call arrives as
   the payload's `cwd`, where the command runs. The rule that denies any other key stays, and so
   does the `[FEAT-091]` row (Decision 3, Decision 10).
+- **O8. The read allowance's whitespace.** Under both shells the only whitespace the command may
+  hold is the ASCII space and tab; any other Unicode whitespace is denied, checked over the raw
+  command before any trim. The rule is the allowance's own, outside the parity comparison
+  (Decision 3, AC7, AC8).
+- **O9. The child-process helper's cleanup.** A failed removal of the private directory never
+  throws and never changes the returned result: it is retried with `rmSync`'s `maxRetries`, then
+  the directory is left in the temp folder (Decision 12, AC16).
+- **O10. `write_stdin` in the wiki.** Codex's `write_stdin` does not reach the hook, so no guard
+  sees input typed into a command that is already running. Measured on Codex 0.178.0 on Linux: an
+  agent cannot write to its parent's session, only to its own. A role without a shell can start
+  only plain reads, so this concerns the shell roles and the main session (AC14).
 
 ## Open questions
 
@@ -504,15 +531,18 @@ All deny, with a reason naming the rule:
   denied with the lexical reason, so before any `realpath`; a `cat` option outside `-n`
   (`cat -v a.txt`); and a plain `cat small.txt` whose `tool_input` also carries
   `workdir: "/tmp"`, `cwd: "/tmp"` or `timeout_ms: 1000`, each denied with
-  `ROLE_SHELL_READ_DENIED` naming the extra key. Every row names its class in the test title.
+  `ROLE_SHELL_READ_DENIED` naming the extra key; and under both shells, whitespace other than
+  the ASCII space and tab: `cat a.txt` followed by U+00A0, `cat a.txt` followed by U+3000, and
+  `cat`, U+00A0, `a.txt` (U+00A0 between the reader and the file), each denied before the copied
+  grammar runs. Every row names its class in the test title.
   The `,`, `@` and `:` rows are `powershell` rows; the corpus also carries their `posix`
   counter-rows from AC5 (`sed -n '1,150p' big.txt`, `cat a:b.txt`), which are allowed.
 - [ ] **AC8 (grammar parity).** One corpus run through the adapter's `shellRead` and the guard's
   copy: every command the allowance accepts is recognised by the adapter with the same file token
   and range, and the only commands the adapter recognises that the allowance's grammar does not
   are the `less` and `more` forms and `cat` with an option other than `-n` (`cat -v a.txt`,
-  `cat -An a.txt`), each with a corpus row. The shell-dependent character rule is not part of
-  the compared grammar: `gc a.txt,b.txt`, `gc @p` and `gc Env:PATH` are corpus rows that both
+  `cat -An a.txt`), each with a corpus row. The shell-dependent character rule and the
+  whitespace rule are not part of the compared grammar: `gc a.txt,b.txt`, `gc @p` and `gc Env:PATH` are corpus rows that both
   sides recognise with the same file token, and AC7 shows the allowance then denies them.
 - [ ] **AC9 (masks, O5).** On Codex: `audit`, `define-review`, `proxy`, `ux`, `qa` and `security`
   (no `Write` or `Edit`) are denied every patch, `Add File`, `Update File` and `Delete File`, with
@@ -544,7 +574,11 @@ All deny, with a reason naming the rule:
   no dispatch); that on Codex the guards are the only limit on a role, because an agent file
   cannot set its sandbox or approval policy and Codex has no per-agent tool list; that in an
   untrusted project the agents are not loaded (measured on Codex 0.178.0 on Linux), and that in a
-  trusted one nothing limits a band agent until the hooks are trusted; that the dispatching
+  trusted one nothing limits a band agent until the hooks are trusted; that Codex's
+  `write_stdin` does not reach the hook, so no guard sees input typed into a command that is
+  already running, and that an agent can write only to its own session's commands, not its
+  parent's (measured on Codex 0.178.0 on Linux), so this concerns the shell roles and the main
+  session, since a role without a shell can start only the allowed plain reads; that the dispatching
   scripts run in the default sandbox; and that the live check is pending (`[FEAT-091]`).
   README's Codex harness row
   (`README.md:122`) is updated to match. The README "Known limits" lines are not touched.
@@ -556,7 +590,10 @@ All deny, with a reason naming the rule:
   and no `input` reads as end of input; a `timeout` kills a sleeping child with `ETIMEDOUT`; a
   missing binary gives `ENOENT` with `status` `null`; an output past `maxBuffer` gives `ENOBUFS`;
   an unwritable `TMPDIR` returns an `error` without starting the child; and after every one of
-  these, the failures included, the `TMPDIR` directory is empty. On POSIX the private directory
+  these, the failures included, the `TMPDIR` directory is empty. One more row forces the removal
+  of the private directory to fail (a test double for `rmSync` that throws every time): `runChild`
+  does not throw, returns the child's `status` and its stdout and stderr unchanged, and the
+  private directory is left in `TMPDIR`. On POSIX the private directory
   is mode `0700` and its files `0600` while the child runs.
 - [ ] **AC17 (the four scripts use it).** `orchestrate.mjs`, `release.mjs`, `docs-sync.mjs` and
   `ticket.mjs` import nothing from `node:child_process` and start every child through `runChild`
