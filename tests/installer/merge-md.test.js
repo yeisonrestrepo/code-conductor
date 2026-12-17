@@ -1,10 +1,11 @@
 import { describe, it, expect } from 'vitest';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   SENTINEL_START, SENTINEL_END, detectEol, normalizeHeading,
-  mergeClaudeMdText, mergeGitignoreText, GITIGNORE_HEADER,
+  mergeClaudeMdText, mergeGitignoreText, GITIGNORE_HEADER, GLOBAL_CLAUDE_MD_LEGACY,
 } from '../../lib/installer/merge-md.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -191,6 +192,66 @@ describe('mergeClaudeMdText — BUG-049 red cases, on the shipped templates', ()
     const once = mergeClaudeMdText(tpl, host);
     expect(once.text).toBe(host + '\n' + blockOf(tpl));
     expect(mergeClaudeMdText(tpl, once.text).changed).toBe(false);
+  });
+});
+
+describe('mergeClaudeMdText — BUG-119, a pre-sentinel global copy', () => {
+  // One file per global/CLAUDE.md shipped before the sentinels, each the output of
+  // `git show <commit>:global/CLAUDE.md`. 2a3a811 is the last, and the head of the
+  // field file that held the content twice.
+  const LEGACY_DIR = join(HERE, 'fixtures', 'bug119-global-legacy');
+  const LEGACY = readFileSync(join(LEGACY_DIR, '2a3a811.md'), 'utf8');
+  const tpl = realTemplate('global/CLAUDE.md');
+  const opts = { legacy: GLOBAL_CLAUDE_MD_LEGACY };
+  const title = '# Global Claude Configuration\n\n';
+  const workflows = (text) => text.split('\n').filter((l) => l.replace(/\r$/, '') === '## Workflow').length;
+
+  it('replaces a host that is only the legacy copy with the template', () => {
+    expect(mergeClaudeMdText(tpl, LEGACY, opts).text).toBe(tpl);
+  });
+  it('drops the legacy copy and keeps the user section that follows it', () => {
+    const host = `${LEGACY}\n## My own rules\n\n- keep me\n`;
+    const once = mergeClaudeMdText(tpl, host, opts);
+    expect(once.text).toBe(`${title}## My own rules\n\n- keep me\n\n${blockOf(tpl)}`);
+    expect(workflows(once.text)).toBe(1);
+    expect(mergeClaudeMdText(tpl, once.text, opts).changed).toBe(false);
+  });
+  it('heals the field shape: the legacy copy above an already appended block', () => {
+    const host = `${LEGACY}\n${blockOf(tpl).replace('## Workflow', '## Workflow\n\nold interior')}`;
+    expect(workflows(host)).toBe(2);
+    expect(mergeClaudeMdText(tpl, host, opts).text).toBe(tpl);
+  });
+  it('matches a CRLF copy and writes CRLF', () => {
+    const host = crlf(`${LEGACY}\n## Mine\n`);
+    expect(mergeClaudeMdText(tpl, host, opts).text).toBe(crlf(`${title}## Mine\n\n${blockOf(tpl)}`));
+  });
+  it('keeps every byte of a legacy copy the user edited, and appends as before', () => {
+    const host = LEGACY.replace('## Workflow', '## Workflow\n\nmy edit');
+    expect(mergeClaudeMdText(tpl, host, opts).text).toBe(host + '\n' + blockOf(tpl));
+  });
+  it('keeps the legacy copy when no fingerprints are passed (the project CLAUDE.md path)', () => {
+    expect(mergeClaudeMdText(tpl, LEGACY).text).toBe(LEGACY + '\n' + blockOf(tpl));
+  });
+  it('keeps the CRLF and BOM of a host that is only the legacy copy', () => {
+    const host = '\uFEFF' + crlf(LEGACY);
+    const once = mergeClaudeMdText(tpl, host, opts);
+    expect(once.text).toBe('\uFEFF' + crlf(tpl));
+    expect(mergeClaudeMdText(tpl, once.text, opts).changed).toBe(false);
+  });
+  it('lists every pre-sentinel global/CLAUDE.md, by line count and sha256, and nothing else', () => {
+    const expected = readdirSync(LEGACY_DIR).sort().map((name) => {
+      const text = lf(readFileSync(join(LEGACY_DIR, name), 'utf8')).trimEnd();
+      return { lines: text.split('\n').length, sha256: createHash('sha256').update(text).digest('hex') };
+    });
+    expect(expected).toHaveLength(6);
+    const byHash = (a, b) => a.sha256.localeCompare(b.sha256);
+    expect([...GLOBAL_CLAUDE_MD_LEGACY].sort(byHash)).toEqual(expected.sort(byHash));
+  });
+  it('drops each of the six legacy copies', () => {
+    for (const name of readdirSync(LEGACY_DIR)) {
+      const legacy = readFileSync(join(LEGACY_DIR, name), 'utf8');
+      expect(mergeClaudeMdText(tpl, `${legacy}\n## Mine\n`, opts).text, name).toBe(`${title}## Mine\n\n${blockOf(tpl)}`);
+    }
   });
 });
 
