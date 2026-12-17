@@ -1,6 +1,6 @@
 # BUG-116: Post-compact hook writes through a symlinked turn-count temp file
 
-**Status:** Draft (pending independent review)
+**Status:** Approved 2026-12-17 by independent review (round 1)
 
 **Item:** `[BUG-116]` (intake of issue #482). Pillar 5: infrastructure, ecosystem and QA.
 
