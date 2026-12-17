@@ -1,8 +1,9 @@
-import { describe, it, expect } from 'vitest';
-import { readFileSync, readdirSync } from 'node:fs';
+import { afterEach, describe, it, expect } from 'vitest';
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join, resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { AGENT_NAME_PREFIX, AGENT_PREAMBLE, AGENT_SOURCE_DIR, ANTIGRAVITY_AGENT_PREAMBLE, ANTIGRAVITY_PLUGIN_DIR, OPENCODE_PREAMBLE, PREAMBLE, SOURCE_DIRS, renderAgent, renderAll, renderAntigravityAgent, renderCommand, staleRenders } from '../../lib/installer/harness-commands.mjs';
+import { AGENT_NAME_PREFIX, AGENT_PREAMBLE, AGENT_SOURCE_DIR, ANTIGRAVITY_AGENT_PREAMBLE, ANTIGRAVITY_PLUGIN_DIR, CODEX_BUNDLED_SKILLS, CODEX_EXCLUDED, CODEX_PREAMBLE, CODEX_SUBSTITUTIONS, OPENCODE_PREAMBLE, PREAMBLE, SOURCE_DIRS, renderAgent, renderAll, renderAntigravityAgent, renderBundledSkill, renderCodexSkill, renderCommand, staleRenders } from '../../lib/installer/harness-commands.mjs';
 
 // FEAT-048 slice 3 (#97): agy workflows and Codex skills are rendered from the cc-* sources.
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
@@ -24,8 +25,8 @@ describe('renderCommand', () => {
   });
   it('adds the preamble once and keeps the source body unchanged', () => {
     const { workflow, skill } = renderCommand('cc-hi', SOURCE);
-    for (const text of [workflow, skill]) {
-      expect(text.split(PREAMBLE)).toHaveLength(2);
+    for (const [text, preamble] of [[workflow, PREAMBLE], [skill, CODEX_PREAMBLE]]) {
+      expect(text.split(preamble)).toHaveLength(2);
       expect(text.endsWith('\nSay hi to $ARGUMENTS.\n')).toBe(true);
     }
   });
@@ -94,18 +95,97 @@ describe('renderCommand: OpenCode command', () => {
   });
 });
 
+// BUG-117: the Codex skill has its own preamble and a fixed list of substitutions.
+const normalized = (text) => text.replace(/^\uFEFF/, '').replace(/\r\n/g, '\n');
+const sourceOf = (name) => {
+  const dir = SOURCE_DIRS.find((d) => readdirSync(join(ROOT, d)).includes(`${name}.md`));
+  return dir ? readFileSync(join(ROOT, dir, `${name}.md`), 'utf8') : null;
+};
+
+describe('renderCodexSkill (BUG-117)', () => {
+  it('keeps the frontmatter and carries the Codex preamble once, and the old one not at all', () => {
+    const text = renderCodexSkill('cc-hi', SOURCE);
+    expect(frontmatter(text)).toBe('---\nname: cc-hi\ndescription: "(Conductor) Say hi. Use when the user asks for /cc-hi or cc-hi."');
+    expect(text.split(CODEX_PREAMBLE)).toHaveLength(2);
+    expect(text).not.toContain(PREAMBLE);
+  });
+  it('keeps the body of a name with no table entry unchanged', () => {
+    expect(renderCodexSkill('cc-hi', SOURCE).endsWith(`${CODEX_PREAMBLE}\n\n\nSay hi to $ARGUMENTS.\n`)).toBe(true);
+  });
+  it('renders a CRLF or BOM source like its LF form', () => {
+    expect(renderCodexSkill('cc-hi', SOURCE.replace(/\n/g, '\r\n'))).toBe(renderCodexSkill('cc-hi', SOURCE));
+    expect(renderCodexSkill('cc-hi', `\uFEFF${SOURCE}`)).toBe(renderCodexSkill('cc-hi', SOURCE));
+  });
+  it('rewrites the Claude Code mention in the cc-resume description', () => {
+    const description = frontmatter(renderCodexSkill('cc-resume', sourceOf('cc-resume')));
+    expect(description).toContain('in a fresh session');
+    expect(description).not.toContain('Claude Code');
+  });
+  it.each(Object.entries(CODEX_SUBSTITUTIONS))('%s: its source exists, it ships on Codex and each substitution matches once', (name, list) => {
+    const source = sourceOf(name);
+    expect(source).not.toBeNull();
+    expect(CODEX_EXCLUDED).not.toContain(name);
+    for (const [from] of list) expect(normalized(source).split(from).length - 1).toBe(1);
+  });
+  it('throws naming the command and the entry when a substitution matches nowhere or twice', () => {
+    const [from] = CODEX_SUBSTITUTIONS['cc-stack'][0];
+    const source = normalized(sourceOf('cc-stack'));
+    expect(() => renderCodexSkill('cc-stack', source.replace(from, ''))).toThrow('cc-stack: Codex substitution 1 matched 0 times, expected 1');
+    expect(() => renderCodexSkill('cc-stack', `${source}${from}`)).toThrow('cc-stack: Codex substitution 1 matched 2 times, expected 1');
+  });
+  it('has a preamble that names no Claude Code skill, agent or origin', () => {
+    for (const token of ['Claude Code', 'written for', 'Skill(', 'Agent(']) expect(CODEX_PREAMBLE).not.toContain(token);
+  });
+});
+
+describe('renderBundledSkill (BUG-117)', () => {
+  const BUNDLED = '---\nname: critical-review\ndescription: "Review it."\ntype: skill\n---\n\n# Body\n\ntext\n';
+  it('prefixes the name, keeps the description, drops the type line and keeps the body', () => {
+    const text = renderBundledSkill('skills/critical-review/SKILL.md', BUNDLED);
+    expect(frontmatter(text)).toBe('---\nname: conductor-critical-review\ndescription: "Review it."');
+    expect(text).not.toContain('type:');
+    expect(text.split('\n---\n\n')[1]).toBe('# Body\n\ntext\n');
+  });
+  it('throws naming the file when the name or the description is missing', () => {
+    expect(() => renderBundledSkill('skills/x/SKILL.md', '---\ndescription: d\n---\nbody\n')).toThrow('skills/x/SKILL.md: missing frontmatter name');
+    expect(() => renderBundledSkill('skills/x/SKILL.md', '---\nname: x\n---\nbody\n')).toThrow('skills/x/SKILL.md: missing frontmatter description');
+  });
+});
+
+describe('staleRenders: Codex skills (BUG-117)', () => {
+  let root;
+  afterEach(() => rmSync(root, { recursive: true, force: true }));
+  it('reports a leftover cc-orchestrate and an unknown conductor-* skill, never a host skill', () => {
+    root = mkdtempSync(join(tmpdir(), 'cc-stale-'));
+    for (const d of ['cc-orchestrate', 'conductor-old', 'conductor-critical-review', 'mine']) {
+      mkdirSync(join(root, 'project-template/.agents/skills', d), { recursive: true });
+    }
+    const rendered = new Map([['.agents/skills/conductor-critical-review/SKILL.md', 'x']]);
+    expect(staleRenders(root, rendered).sort()).toEqual(['.agents/skills/cc-orchestrate', '.agents/skills/conductor-old']);
+  });
+});
+
 describe('rendered files stay in sync with the sources (drift)', () => {
   const rendered = renderAll(ROOT);
   it('renders one workflow, one skill and one OpenCode command per cc-* source, and one OpenCode agent and one Antigravity plugin agent per band agent', () => {
     const sources = SOURCE_DIRS.flatMap((d) => readdirSync(join(ROOT, d)).filter((f) => /^cc-.*\.md$/.test(f)));
     const agents = readdirSync(join(ROOT, AGENT_SOURCE_DIR)).filter((f) => f.endsWith('.md'));
     expect(agents.length).toBeGreaterThan(0);
-    expect(rendered.size).toBe(sources.length * 3 + agents.length * 2);
+    expect(rendered.size).toBe(sources.length * 2 + (sources.length - CODEX_EXCLUDED.length) + CODEX_BUNDLED_SKILLS.length + agents.length * 2);
     expect([...rendered.keys()].filter((k) => k.startsWith('.opencode/command/'))).toHaveLength(sources.length);
     expect([...rendered.keys()].filter((k) => k.startsWith('.opencode/agent/')).sort())
       .toEqual(agents.map((f) => `.opencode/agent/conductor-${f}`).sort());
     expect([...rendered.keys()].filter((k) => k.startsWith(`${ANTIGRAVITY_PLUGIN_DIR}/agents/`)).sort())
       .toEqual(agents.map((f) => `${ANTIGRAVITY_PLUGIN_DIR}/agents/conductor-${f}`).sort());
+  });
+  const codexSkillDirs = () => [
+    ...SOURCE_DIRS.flatMap((d) => readdirSync(join(ROOT, d))).filter((f) => /^cc-.*\.md$/.test(f)).map((f) => f.slice(0, -3)).filter((n) => !CODEX_EXCLUDED.includes(n)),
+    ...CODEX_BUNDLED_SKILLS.map((n) => `${AGENT_NAME_PREFIX}${n}`),
+  ].sort();
+  it('renders the cc-* skills minus the excluded ones, plus the bundled skills, under .agents/skills/', () => {
+    const keys = [...rendered.keys()].filter((k) => k.startsWith('.agents/skills/')).map((k) => k.split('/')[2]).sort();
+    expect(keys).toEqual(codexSkillDirs());
+    expect(readdirSync(join(ROOT, 'project-template/.agents/skills')).sort()).toEqual(codexSkillDirs());
   });
   it('every Antigravity workflow maps the agent names it may dispatch to their plugin names (FEAT-048 slice 9)', () => {
     for (const [rel, text] of rendered) {
@@ -211,5 +291,35 @@ describe('renderAntigravityAgent', () => {
   });
   it('renders a CRLF source like its LF form', () => {
     expect(renderAntigravityAgent('audit', AGENT('Read').replace(/\n/g, '\r\n'))).toBe(renderAntigravityAgent('audit', AGENT('Read')));
+  });
+});
+
+// BUG-117: what ships to Codex names nothing the Codex install lacks.
+describe('committed Codex skills (BUG-117)', () => {
+  const skillsDir = join(ROOT, 'project-template/.agents/skills');
+  const dirs = readdirSync(skillsDir);
+  const files = dirs.map((d) => [`${d}/SKILL.md`]);
+  const read = (rel) => readFileSync(join(skillsDir, rel), 'utf8');
+  it.each(files)('%s says nothing about Claude Code and names no excluded command', (rel) => {
+    for (const token of ['Claude Code', 'written for', 'cc-orchestrate', 'cc-metrics']) expect(read(rel)).not.toContain(token);
+  });
+  const forbidden = ['Skill(', 'Agent(', 'subagent_type', 'CLAUDE_CODE_', '`Explore`', '~/.claude/skills', 'brainstorming', 'writing-plans', 'subagent-driven-development', 'Superpowers skill', 'orchestrate.mjs" envelope', 'orchestrate.mjs" start'];
+  it.each(files)('%s names no tool, skill, agent or variable the Codex install lacks', (rel) => {
+    const text = read(rel);
+    for (const token of forbidden) expect(text).not.toContain(token);
+    for (const [, name] of text.matchAll(/the `([^`]+)` skill/g)) expect(dirs).toContain(name);
+  });
+  const ROLES = [
+    ['analyst', 'cc-spec', 'and continue without it.'],
+    ['ux', 'cc-spec', 'and continue without it.'],
+    ['spec', 'cc-spec', 'and write the spec in this session, as above.'],
+    ['plan', 'cc-plan', 'and write the plan in this session, as above.'],
+    ['audit', 'cc-review', 'and run the classic review below, against that spec and plan.'],
+    ['qa', 'cc-test', 'and continue with the flow below, running the suite in this session.'],
+    ['docs', 'cc-docs', 'and stop: never write the documentation in this session.'],
+    ['release', 'cc-release', 'and stop: never edit the release files in this session.'],
+  ];
+  it.each(ROLES)('%s: %s prints the not-dispatched line and its fallback', (role, skill, fallback) => {
+    expect(read(`${skill}/SKILL.md`)).toContain(`\`${role} not dispatched: band agents are not installed for Codex\` ${fallback}`);
   });
 });
