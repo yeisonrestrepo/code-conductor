@@ -1,5 +1,10 @@
 # Changelog
 
+## [1.64.3] - 2026-12-17
+
+### Fixed
+- **[BUG-116]** The post-compact hook no longer writes through a symlink. `post-compact.sh` reset the turn counter by writing `0` with a plain redirect to the fixed path `.claude/memory/turn-count.txt.tmp` and then moving it over `turn-count.txt`, so a project holding that temp path, or `.claude/memory` itself, as a symlink had the hook truncate whatever file the link pointed to; the existing guard `[ ! -d ]` follows symlinks and did not stop it. The hook now exits 0 without writing when `.claude/memory` is a symlink, and writes the count to a `mktemp` file (`turn-count.XXXXXX`) inside the memory directory before `mv -f` over `turn-count.txt`: a planted `turn-count.txt.tmp` is never opened, a symlinked `turn-count.txt` is replaced by a regular file rather than written through, and a failed write or rename removes the temp file. When the memory directory is a symlink the counter is not reset in that project. The banner, the checkpoint line and the `.conductor` sweep are unchanged. `.claude/hooks/post-compact.sh` and `project-template/.claude/hooks/post-compact.sh` change identically. `context-guard.sh` and the two PowerShell hooks still write through the fixed temp name and are outside this fix. Pinned by four new rows in `tests/hooks/context-guard.test.js` (symlinked memory directory, symlinked `turn-count.txt.tmp`, symlinked `turn-count.txt`, and no `turn-count.*` file left after a normal run) and by `post-compact.sh` joining the template byte-parity row; the three symlink rows are skipped on Windows and listed for that leg in `tools/skip-baseline.json`. Landed from PR #489 (cc-lane-bot), intake of issue #482.
+
 ## [1.64.2] - 2026-12-13
 
 ### Changed
