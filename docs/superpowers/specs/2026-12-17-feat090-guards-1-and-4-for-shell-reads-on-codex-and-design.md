@@ -5,9 +5,9 @@
 **Item:** `[FEAT-090]` (intake of issue #504, part of the full Codex support set; it builds on the
 adapter of #503, `[BUG-120]`). Pillar 5: infrastructure, ecosystem and QA.
 
-The ruling on Guard 3's authority and on the PowerShell rules (Open questions, Q1 and Q2) is the
-owner's, per CONTRIBUTING.md's protected-surface rule, so the spec and the plan need an owner
-approval, not a delegated one.
+The ruling on Guard 3's authority and on the PowerShell rules is the owner's, per
+CONTRIBUTING.md's protected-surface rule. The owner has ruled (Owner decisions, below), and the
+spec and the plan need an owner approval, not a delegated one.
 
 ## Problem
 
@@ -111,9 +111,10 @@ constraints. Each choice, and why:
      inside quotes too), unless the argument follows `-LiteralPath`. This covers W1, W2 and W3.
      Like Unix P7 (`head *.log`), a count does not save a wildcard read:
      `Get-Content *.log -TotalCount 5` is denied.
-   - **PS2, recursive listing piped into a reader:** `Get-ChildItem`, `gci`, `ls` or `dir` with a
-     parameter that is `-Recurse` or a prefix of it down to `-r`, followed later in the same
-     pipeline by a reader from PS1, directly or inside `ForEach-Object` / `%` (W4).
+   - **PS2, listing piped into a reader:** `Get-ChildItem`, `gci`, `ls` or `dir` in command
+     position, with any parameters or none (`-Recurse` is not required), followed later in the
+     same pipeline by a reader from PS1, directly or inside `ForEach-Object` / `%` (W4, and also
+     `Get-ChildItem *.log | Get-Content`, `gci src | gc` and `dir *.ts | % { gc $_ }`).
    - **PS3, reader over a computed listing:** a reader from PS1 whose argument is a `( … )` or
      `$( … )` subexpression containing `Get-ChildItem`, `gci`, `ls`, `dir` or `Resolve-Path`
      (W5). A subexpression that lists nothing, such as `(Join-Path $d 'a.txt')`, is not matched.
@@ -124,8 +125,9 @@ constraints. Each choice, and why:
 
    Command position is the start of the string or a point after `;`, `|`, `&&`, `||`, `(`, `{`,
    `$(`, or the call operator `&` followed by whitespace. Matching is case-insensitive. Text inside
-   quotes is not command position. A bare `Get-ChildItem -Recurse` with no reader stays allowed:
-   it lists names, as Glob does, and the entry asks only for the listing piped into a reader.
+   quotes is not command position. A listing with no reader after it, such as a bare
+   `Get-ChildItem -Recurse`, stays allowed: it lists names, as Glob does, and the entry asks only
+   for the listing piped into a reader.
    Claude Code and OpenCode on Windows can turn these checks on later by sending the field (or a
    tool name mapped to it); this item delivers them for Codex only.
 5. **The denial names that shell's bounded forms.** With the field set, the guard swaps three
@@ -151,6 +153,13 @@ constraints. Each choice, and why:
    `limit` above `LINE_LIMIT` as no limit and counts the file. A 120-line file read with
    `sed -n '1,400p'` therefore passes, and a 400-line one is denied. The threshold stays one
    constant in the guard. Claude Code's `Read`, which never carries the field, is unchanged.
+   Also with the field set, Guard 1 does not apply to a skill file: a path whose file name is
+   `SKILL.md` and which has a directory named `skills` among its ancestors, inside or outside
+   the project (for example `.agents/skills/cc-plan/SKILL.md`, 276 lines). On Codex the model
+   loads a skill by reading that file whole through the shell, and several shipped skills are
+   longer than 150 lines. The names match exactly, after the adapter has resolved the path with
+   that shell's rules (Decision 7). Guard 4 still applies to such a path: a `SKILL.md` under
+   `node_modules` is denied.
 7. **Paths.** The `Read` payload's `file_path` is the token resolved against the call's `cwd`
    (Codex may run in a subdirectory, and the guard runs with the project root as its working
    directory). The adapter uses Windows path rules for `powershell` and POSIX rules for `posix`.
@@ -170,25 +179,29 @@ constraints. Each choice, and why:
     `g3Scan`). The PowerShell checks are new functions and touch neither, so whichever item lands
     second rebases its corpus rows, as the entry says.
 
-## Open questions (owner)
+## Owner decisions
 
-- **Q1. Where the PowerShell rules' authority lives.** `tests/fixtures/guard3-reference.sh` is
-  the frozen bash authority for the Unix rules, and CONTRIBUTING.md requires a ruling, a header
-  amendment and a predicted red table for any change to it. Options:
-  (a) **recommended**: amend only its header, as a seventh sanctioned exception, to say that its
-  authority covers the Unix dialect and that the PowerShell checks' authority is the PowerShell
-  corpus with its expected verdicts. No executable line moves, so the predicted red table is
-  empty.
-  (b) Implement PS1 to PS4 in the bash reference as well, so both subjects run the PowerShell
-  corpus. That means a PowerShell tokenizer written fresh in bash, a second implementation rather
-  than an authority frozen from a shipped version.
-  (c) Leave the file untouched and keep the PowerShell checks outside its scope with no note.
-  That is cheapest, but the port's header (`pre-tool-use.mjs:849`) would then claim an authority
-  that does not cover all of Guard 3.
-- **Q2. The PowerShell rule set.** Approve PS1 to PS4 as Decision 4 defines them, including
-  `Get-ChildItem -Recurse` alone staying allowed (unlike Unix P8's `ls -R`), and
-  `-EncodedCommand`, `Invoke-Expression` / `iex` and `cmd /c type *.log` left for a later item.
-  Recommended: yes.
+Decided by the owner on 2026-12-17. They settle the two questions this spec left open and add one
+requirement:
+
+- **Q1. Where the PowerShell rules' authority lives: option (a).** Only the header of
+  `tests/fixtures/guard3-reference.sh` is amended, as the seventh sanctioned exception, to say
+  that its authority covers the Unix dialect and that the PowerShell checks' authority is the
+  PowerShell corpus with its expected verdicts. The header amendment lands in the same commit as
+  the PowerShell corpus. No executable line moves, so the predicted red table is empty, and the
+  plan writes it before any run. Options (b), PS1 to PS4 reimplemented in the bash reference, and
+  (c), the file left untouched with no note, are not taken.
+- **Q2. The PowerShell rule set: PS1 to PS4, with PS2 widened.** PS2 drops the `-Recurse`
+  requirement: any `Get-ChildItem`, `gci`, `ls` or `dir` piped into a reader, directly or inside
+  `ForEach-Object` / `%`, is denied (Decision 4 is written that way). The corpus gains
+  `Get-ChildItem *.log | Get-Content`, `gci src | gc` and `dir *.ts | % { gc $_ }` as deny rows. A
+  listing with no reader stays allowed. `-EncodedCommand`, `Invoke-Expression` / `iex` and
+  `cmd /c` wrappers stay for a later item.
+- **Skill files.** On a shell read, Guard 1 does not apply to a file named `SKILL.md` below a
+  skills directory, inside or outside the project. Guard 4 still applies (Decision 6, AC16).
+- **Everything else stands as proposed:** output piped onward is allowed (Decision 2), a range
+  wider than 150 lines counts as a whole-file read (Decision 6), and the item is one spec, not two
+  (Decision 9).
 
 ## Behavior
 
@@ -224,6 +237,9 @@ alternatives each denial names.
   as on Claude Code.
 - **A missing file or a binary file:** Guard 1 passes it, as for `Read` (`pre-tool-use.mjs:135`,
   `:139`), and the shell reports the error itself.
+- **A skill file:** `cat .agents/skills/cc-plan/SKILL.md` (276 lines), or the same through
+  `Get-Content`, becomes a `Read` that Guard 1 passes (Decision 6). The same path under
+  `node_modules` is denied by Guard 4.
 - **A bounded read under `node_modules`:** `head -n 20 node_modules/x/index.js` is denied by
   Guard 4, as Claude Code's `Read` with a `limit` is. Guard 4 forbids the path whatever the
   extent.
@@ -276,7 +292,8 @@ alternatives each denial names.
   `tests/fixtures/guard3-corpus.js`, rows `{ label, command, verdict }` as in `CORPUS`, holds W1–W6,
   the bounded forms, case variants (`GET-CONTENT`, `Gc`), `-LiteralPath`, `& gc *.log`, quoted
   wildcards, a quoted reader name that is not in command position, `Get-ChildItem -Recurse`
-  alone, `Get-ChildItem -Recurse | Select-String x`, and a non-listing subexpression. It is run
+  alone, `Get-ChildItem -Recurse | Select-String x`, a non-listing subexpression, and the deny
+  rows `Get-ChildItem *.log | Get-Content`, `gci src | gc` and `dir *.ts | % { gc $_ }`. It is run
   through the guard directly (`Bash` with `conductor_shell: "powershell"`) and through the Codex
   adapter, and both must return every row's verdict.
 - [ ] **AC8 (Unix corpus unchanged).** `CORPUS` and `DIALECT` keep every verdict through the guard
@@ -298,10 +315,11 @@ alternatives each denial names.
   `"permissionDecision":"ask"`. An incoming `conductor_shell` is overwritten.
 - [ ] **AC11 (shell selection).** The adapter's mapping, given platform `win32`, sets
   `powershell`, and given `linux` or `darwin`, sets `posix`. `main()` passes `process.platform`.
-- [ ] **AC12 (authority).** Per the owner's ruling on Q1: under (a), the reference's header gains
-  the seventh exception, `tests/hooks/guard3.test.js` and `tests/hooks/guard3-port.test.js`
-  pass unchanged, and the plan carries the predicted red table (empty) written before any run.
-  Under (b) or (c), the plan carries what the ruling requires.
+- [ ] **AC12 (authority).** Per the owner's ruling on Q1, option (a): the reference's header
+  gains the seventh exception, and no executable line of the file changes. The header amendment
+  and the `POWERSHELL` corpus land in the same commit. The plan carries the predicted red table
+  (empty), written before any run. `tests/hooks/guard3.test.js` and
+  `tests/hooks/guard3-port.test.js` pass unchanged.
 - [ ] **AC13 (flow log).** `GUARD_NUMBER` still records PowerShell denials as Guard 3, and a
   shell read's `Read` event is recorded with its relative path as target.
   `tests/installer/flow-status.test.js` passes.
@@ -311,13 +329,21 @@ alternatives each denial names.
   ids and the field. README's Codex harness row (`README.md:122`) drops "Guards 1 and 4 not
   reached". The README "Known limits" lines are not touched.
 - [ ] **AC15.** `npm test` passes.
+- [ ] **AC16 (skill files).** Reading every shipped `.agents/skills/*/SKILL.md` whole is allowed
+  on both shells: in a temporary project holding a copy of `project-template/.agents/skills/`,
+  `cat .agents/skills/<name>/SKILL.md` (posix) and `Get-Content .agents\skills\<name>\SKILL.md`
+  (powershell) pass through the adapter for every shipped skill, the 276-line `cc-plan` among
+  them. A 400-line `SKILL.md` below a `skills` directory outside the project is allowed too, a
+  400-line `notes.md` beside it is denied by Guard 1, and `cat node_modules/x/skills/y/SKILL.md`
+  is denied by Guard 4. Without the field, a `Read` of a 400-line `SKILL.md` with no limit is
+  denied as today.
 
 ## Out of Scope
 
 - PowerShell rules for Claude Code's or OpenCode's own Windows shell tools: designed for
   (Decision 4), not routed here.
-- `-EncodedCommand`, `Invoke-Expression` / `iex`, `cmd /c` wrappers, `Get-ChildItem -Recurse`
-  alone, and `Select-String` match-all patterns (a later item, Q2).
+- `-EncodedCommand`, `Invoke-Expression` / `iex`, `cmd /c` wrappers, a listing with no reader
+  after it, and `Select-String` match-all patterns (a later item, per the owner's ruling on Q2).
 - Read detection beyond Decision 1: pipelines, wrappers, open-ended ranges, byte counts, several
   files, `awk`, `nl` and other readers.
 - Guard 1 on Claude Code's `Read`, and any `Read` without the field: unchanged.
@@ -334,8 +360,10 @@ alternatives each denial names.
   both pass. Protected surface (hooks).
 - `.claude/hooks/pre-tool-use.mjs` and `project-template/.claude/hooks/pre-tool-use.mjs` (kept
   byte-identical): `conductor_shell` read once per payload, PS1–PS4 in Guard 3, the three
-  shell-aware texts, and Decision 6 in Guard 1. Protected surface (hooks).
-- `tests/fixtures/guard3-reference.sh`: header only, per Q1. Frozen authority.
+  shell-aware texts, and Decision 6 in Guard 1 (the wide-range rule and the skill-file
+  exemption). Protected surface (hooks).
+- `tests/fixtures/guard3-reference.sh`: header only, per the owner's ruling on Q1, in the same
+  commit as the PowerShell corpus. Frozen authority.
 - `tests/fixtures/guard3-corpus.js` (`POWERSHELL` and its exceptions table), and
   `tests/fixtures/codex-payloads.js` (rows S1–S3, W1–W6).
 - `tests/hooks/codex-guard.test.js`, `tests/hooks/guard3-port.test.js` or a new
@@ -360,5 +388,5 @@ alternatives each denial names.
 ## Complexity Estimate
 
 L. Two protected surfaces change (the guard and the Codex adapter), Guard 3 gains a second shell
-dialect with its own corpus, and the frozen authority needs an owner ruling. Each behavior is
+dialect with its own corpus, and the frozen authority gains a ruled header exception. Each behavior is
 still pinned by payload-level tests against the real guard.
