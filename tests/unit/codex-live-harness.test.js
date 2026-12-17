@@ -102,6 +102,9 @@ describe('live harness [FEAT-091]', () => {
 
   it('chooses the unelevated sandbox on Windows', () => {
     expect(codexConfigToml({ baseUrl: 'u', projectDir: 'p', platform: 'win32' })).toMatch(/\[windows\]\nsandbox = "unelevated"/);
+    const win = codexConfigToml({ baseUrl: 'u', projectDir: 'p', platform: 'win32' });
+    expect(win).toMatch(/\[sandbox_workspace_write\]\nexclude_tmpdir_env_var = true\nexclude_slash_tmp = true/);
+    expect(codexConfigToml({ baseUrl: 'u', projectDir: 'p', platform: 'linux' })).not.toContain('sandbox_workspace_write');
   });
 
   it('isolates HOME and CODEX_HOME and drops keys and guard switches', () => {

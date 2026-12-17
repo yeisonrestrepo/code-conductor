@@ -35,8 +35,13 @@ const tomlString = (s) => JSON.stringify(s);
 
 // On Windows, Codex 0.172 downgraded workspace-write to read-only and rejected every
 // command "by policy" until the unelevated sandbox was chosen (measured 2026-12-17).
+// That sandbox refuses to run when the writable roots form split sets ("cannot enforce
+// split writable root sets directly", windows-latest runner, PR #511), so on Windows the
+// project is the only writable root: /tmp and $TMPDIR are left out. Narrower, not weaker.
 export function codexConfigToml({ baseUrl, projectDir, model = MOCK_MODEL, platform = process.platform }) {
-  const windows = platform === 'win32' ? ['[windows]', 'sandbox = "unelevated"', ''] : [];
+  const windows = platform === 'win32'
+    ? ['[windows]', 'sandbox = "unelevated"', '', '[sandbox_workspace_write]', 'exclude_tmpdir_env_var = true', 'exclude_slash_tmp = true', '']
+    : [];
   return [
     `model = ${tomlString(model)}`,
     'model_provider = "mock"',
@@ -56,7 +61,9 @@ export function codexConfigToml({ baseUrl, projectDir, model = MOCK_MODEL, platf
 }
 
 export function makeTempDirs(prefix = 'cc-codex-live-') {
-  const root = realpathSync(mkdtempSync(join(tmpdir(), prefix)));
+  // realpathSync.native expands Windows 8.3 short names (C:\Users\RUNNER~1), so Codex and
+  // the config name the project by one spelling.
+  const root = realpathSync.native(mkdtempSync(join(tmpdir(), prefix)));
   const dirs = { root, home: join(root, 'home'), codexHome: join(root, 'codex-home'), project: join(root, 'project'), pack: join(root, 'pack') };
   for (const d of Object.values(dirs)) mkdirSync(d, { recursive: true });
   return dirs;
