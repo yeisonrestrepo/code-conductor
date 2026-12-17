@@ -33,6 +33,7 @@
     "bin/",
     "lib/",
     "global/",
+    "lean/",
     "skills/",
     "scripts/",
     "project-template/"
