@@ -3880,3 +3880,21 @@ Not verified at landing: #478 ran `repo-invariants` and `docs-sync` locally (76 
 Owner follow-ups outside the repository: open the documentation site once after `pages-deploy.yml` runs (it is fail-open) to confirm the logo and favicon are live.
 
 Upgrade note: nothing an install ships changes in behavior. The npm package carries the corrected `LICENSE` and the README.
+
+## Release: 1.64.3 batch landing 2026-12-17
+
+One PR merged since `v1.64.2`, one change. One existing id closed, no new id proposed:
+
+- BUG-116 (#489 by cc-lane-bot, post-compact hook writes through a symlink). `post-compact.sh` now exits 0 without writing when `.claude/memory` is a symlink (`[ -L "$_mem" ]` ahead of the existing `-e`/`-d` guard, which follows links), and writes the count to `mktemp "${_mem}/turn-count.XXXXXX"` before `mv -f` over `turn-count.txt`, removing the temp file on a failed write or rename. A planted `turn-count.txt.tmp` is never opened; a symlinked `turn-count.txt` is replaced by a regular file, its target untouched; a symlinked memory directory leaves the counter unreset in that project. Both copies (`.claude/hooks/` and `project-template/.claude/hooks/`) changed identically. Tests: four new rows in `tests/hooks/context-guard.test.js` (symlinked memory directory, symlinked temp file, symlinked `turn-count.txt`, no temp file left after a normal run); `post-compact.sh` joins the template byte-parity row; the three symlink rows are skipped on Windows and listed in `tools/skip-baseline.json`. Spec and plan approved by independent review, round 1. Intake of issue #482.
+
+#489 also adds its spec and plan leaves to the `.gitignore` tracked-surface block.
+
+Not covered, per the spec's Out of Scope and reported for their own intake rather than filed here: `context-guard.sh` writes `turn-count.txt` through the same fixed `turn-count.txt.tmp` name and `-e`/`-d` guard, and `post-compact.ps1` and `context-guard.ps1` follow a symlink the same way through `WriteAllText`. No id exists for them yet.
+
+Minted (proposed, owner-blessed at approval): none. BUG-116 was filed at intake (#482). Reserved ids not yet on `main` (FEAT-064, FEAT-067, FEAT-069 to FEAT-074, BUG-109, BUG-110) are untouched; BUG-119 (triage #476) is filed open on `main` and is not part of this release.
+
+Known limits: the `[BUG-116]` line is removed, since it ships closed. BUG-115, BUG-117, BUG-118 and BUG-119 remain the open filed defects; the three open dossiers are unchanged.
+
+Not verified at landing: #489 reports the first two symlink rows red against the old hook and green after, and a full suite green except the two `tests/unit/staging-convention.test.js` cases that depend on the local git version's `git add -u` behaviour on an untracked path, the same sandbox failure reported at 1.62.3 and 1.64.1, unrelated to the change. CI on the release PR is the authority.
+
+Upgrade note: reinstalling with `--project` updates `.claude/hooks/post-compact.sh`; the reset behaves as before in a normal project. A project whose `.claude/memory` is a symlink no longer has its turn counter reset on compaction.
