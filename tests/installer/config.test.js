@@ -72,7 +72,7 @@ describe('writeVersionFile', () => {
   });
 });
 
-describe('writeProfile [FEAT-085]', () => {
+describe('writeProfile [FEAT-084]', () => {
   const cpath = () => join(home, '.claude', 'conductor.json');
   const written = () => JSON.parse(readFileSync(cpath(), 'utf8'));
   it('writes nothing when the flag was not given', () => {

@@ -15,7 +15,7 @@ const writeConfig = (text) => {
 beforeEach(() => { cwd = mkdtempSync(join(tmpdir(), 'cc-profile-')); });
 afterEach(() => { rmSync(cwd, { recursive: true, force: true }); });
 
-describe('resolveProfile [FEAT-085]', () => {
+describe('resolveProfile [FEAT-084]', () => {
   it('offers exactly strict and lean', () => {
     expect(PROFILES).toEqual(['strict', 'lean']);
   });
@@ -56,6 +56,10 @@ describe('resolveProfile [FEAT-085]', () => {
   it('trims and lower-cases CC_PROFILE before matching', () => {
     expect(resolveProfile(cwd, { CC_PROFILE: ' Lean ' })).toBe('lean');
     expect(resolveProfile(cwd, { CC_PROFILE: 'STRICT' })).toBe('strict');
+  });
+  it('trims and lower-cases the file value before matching', () => {
+    writeConfig('{ "profile": " Lean " }');
+    expect(resolveProfile(cwd, {})).toBe('lean');
   });
   it('reads a file that starts with a UTF-8 BOM, as PowerShell 5.1 writes it', () => {
     writeConfig('\uFEFF{ "profile": "lean" }');

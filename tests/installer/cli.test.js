@@ -469,7 +469,7 @@ describe('run: host-owned state across a re-run', () => {
   });
 });
 
-describe('--profile [FEAT-085]', () => {
+describe('--profile [FEAT-084]', () => {
   const cpath = () => join(cwd, '.claude', 'conductor.json');
   const profileOf = () => JSON.parse(readFileSync(cpath(), 'utf8')).profile;
   it('writes no conductor.json without the flag, and ships the resolver', () => {

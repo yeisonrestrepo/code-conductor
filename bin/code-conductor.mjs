@@ -17,7 +17,7 @@ const USAGE = `Usage: code-conductor [--project|-Project] [--no-deps|-NoDeps] [-
 // every form (space-separated, inline `=`, missing value) and last-wins across them.
 const VERBOSITY_FLAGS = ['--verbosity', '-Verbosity'];
 const isVerbosityFlag = (a) => VERBOSITY_FLAGS.some((f) => a === f || a.startsWith(`${f}=`));
-// FEAT-085: --profile shares every form and the last-wins policy of --verbosity.
+// FEAT-084: --profile shares every form and the last-wins policy of --verbosity.
 const isProfileFlag = (a) => a === '--profile' || a.startsWith('--profile=');
 
 // Reads the value of a value-taking flag at argv[i]. Inline form (`--flag=VALUE`): the
@@ -73,7 +73,7 @@ function parseArgs(argv) {
       if (value !== undefined) opts.verbosity = value;
       i = next;
     }
-    // FEAT-085: meaningful only with --project; writeProfile falls back to strict.
+    // FEAT-084: meaningful only with --project; writeProfile falls back to strict.
     else if (isProfileFlag(a)) {
       opts.profileGiven = true;
       const { value, next } = flagValue(argv, i);

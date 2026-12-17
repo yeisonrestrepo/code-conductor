@@ -1,8 +1,8 @@
-# FEAT-085: profile setting, implementation plan
+# FEAT-084: profile setting, implementation plan
 
 **Goal:** one resolved profile (`strict` or `lean`) that the installer can record and every consumer reads the same way.
 
-**Spec:** `docs/superpowers/specs/2026-12-17-feat085-profile-setting-design.md` (approved).
+**Spec:** `docs/superpowers/specs/2026-12-17-feat084-profile-setting-design.md` (approved).
 
 **Tech stack:** Node ESM, vitest. No new dependency.
 

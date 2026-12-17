@@ -1,8 +1,8 @@
-# FEAT-085: profile setting (`.claude/conductor.json`, `CC_PROFILE`, installer `--profile`)
+# FEAT-084: profile setting (`.claude/conductor.json`, `CC_PROFILE`, installer `--profile`)
 
 **Status:** Approved 2026-12-17 by the contributor (pre-approved for the lean-profile epic #471)
 
-**Item:** `[FEAT-085]` (issue #472, part of epic #471). Pillar 5: infrastructure, ecosystem and quality assurance.
+**Item:** `[FEAT-084]` (issue #472, part of epic #471). Pillar 5: infrastructure, ecosystem and quality assurance.
 
 ## Problem
 
