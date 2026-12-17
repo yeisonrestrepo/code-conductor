@@ -39,12 +39,21 @@ Shipping the agents runs into three gaps:
    `Edit` but no `Write` must not create one, with or without an envelope. Today Guard 5 judges a
    patch only by the envelope's scope.
 
+4. **The dispatching scripts fail in Codex's default sandbox.** A dispatch starts with
+   `orchestrate.mjs envelope <role>` and ends with `envelope --clear`, and `cc-release` and
+   `cc-docs --release` run `release.mjs` and `docs-sync.mjs`. In Codex's default Linux sandbox a
+   Node child process with piped output fails ([openai/codex#64509](https://github.com/openai/codex/issues/64509)):
+   `envelope audit` hangs, and `envelope qa` halts `ORCH_TEST_COMMAND_UNRESOLVED` because
+   `detect-stack.mjs` comes back empty (`scripts/orchestrate.mjs:573-585`). The same calls work
+   when the child's input and output are files (`[FEAT-088]`'s measurement).
+
 Who is affected: anyone running Codex in a project installed with `--project --codex`. The band
 roles run in the main session or not at all.
 
 ## Solution
 
-Four pieces, delivered together because the agents must not ship before the guard confines them.
+Five pieces, delivered together because the agents must not ship before the guard confines them,
+and a dispatch must not fail in the sandbox it runs in.
 
 1. **A Codex render of the 13 agents.** `lib/installer/harness-commands.mjs` gains
    `renderCodexAgent`, next to the OpenCode and Antigravity renders. Each file in
@@ -54,15 +63,21 @@ Four pieces, delivered together because the agents must not ship before the guar
    copies the directory into the project's `.codex/agents/`, keeping every file already there.
 2. **Skills dispatch the agents.** The Codex skills keep the Claude Code steps that install and
    clear the envelope. Only the `Agent({ subagent_type: "<role>", … })` call is rewritten, into a
-   `spawn_agent` call that names `agent_type` `conductor-<role>` explicitly. `[BUG-117]`'s
-   "not dispatched" substitutions are dropped.
-3. **Guard 7 on Codex: a role's tools.** When the payload carries `conductor_shell` (set by the
-   Codex adapter only, `[FEAT-090]`) and `agent_type` is one of the 13 conductor roles, the guard
-   enforces that role's Claude Code tool list for the tools Codex has. The shell is allowed for
-   one plain read of one file inside the project (the read-only allowance, Decision 3), plus, for
-   the four shell roles, their recorded commands as today. A patch needs `Edit`, and creating or
-   deleting a file needs `Write`. A dispatch needs `Agent`, which no role lists.
-4. **Docs.** The wiki's Harness-Support Codex section and the README harness row say the agents
+   `spawn_agent` call that names `agent_type` `conductor-<role>` explicitly and sets `fork_turns`
+   to `"none"`. `[BUG-117]`'s "not dispatched" substitutions are dropped.
+3. **Guard 7 on Codex: a role's tools, denied by default.** When the payload carries
+   `conductor_shell` (set by the Codex adapter only, `[FEAT-090]`) and `agent_type` is one of the
+   13 conductor roles, the guard enforces that role's Claude Code tool list. The shell is allowed
+   for one plain read of one file inside the project (the read-only allowance, Decision 3), plus,
+   for the four shell roles, their recorded commands as today. A patch needs `Edit`, and creating
+   or deleting a file needs `Write`. A dispatch needs `Agent`, which no role lists. Any other tool,
+   `mcp__*` and `view_image` included, is denied.
+4. **One child-process helper for the dispatching scripts.** `scripts/child-process.mjs` runs a
+   child with its input and output in private temporary files, always removed, and returns what
+   `spawnSync` returns. `orchestrate.mjs`, `release.mjs`, `docs-sync.mjs` and `ticket.mjs` (whose
+   `gh` call `orchestrate.mjs start --ticket` reaches) use it for every child they start, on every
+   harness, with the same output and exit codes (Decision 12).
+5. **Docs.** The wiki's Harness-Support Codex section and the README harness row say the agents
    are installed, what each role may run, and that on Codex the guards are the only limit on a
    role.
 
@@ -84,11 +99,15 @@ The entry leaves three questions to the spec and fixes several constraints. Each
    (`cc-orchestrate` on Codex), the first item whose runs would read it. The line is untouched.
 2. **The agent type is named in every dispatch.** Codex tells its model to omit `agent_type` and
    not to spawn agents unless asked. Each rewritten dispatch therefore says: call `spawn_agent`
-   with `agent_type` set to `conductor-<role>`, the brief as `message` and a short `task_name`,
-   and that running this skill is the user's request to spawn that agent. It then says to wait
-   for the agent's report. A spawn without the right `agent_type` would reach the guard as
-   `codex:default` (`[BUG-120]` O2) and run unconfined, so the sentence is the security-relevant
-   part of the dispatch, not style. All eight dispatches are rewritten: `analyst`, `ux` and
+   with `agent_type` set to `conductor-<role>`, `fork_turns` set to `"none"`, the brief as
+   `message` and a short `task_name`, and that running this skill is the user's request to spawn
+   that agent. It then says to wait for the agent's report. A spawn without the right
+   `agent_type` would reach the guard as `codex:default` (`[BUG-120]` O2) and run unconfined, so
+   the sentence is the security-relevant part of the dispatch, not style. Without
+   `fork_turns: "none"` the agent inherits the parent's whole conversation, so a role would see
+   what its brief leaves out, and an independent review would not be independent; the brief is
+   the agent's only context, as on Claude Code. All eight dispatches are rewritten: `analyst`,
+   `ux` and
    `spec` (`cc-spec`), `plan` (`cc-plan`), `audit` (`cc-review`), `qa` (`cc-test`), `docs`
    (`cc-docs`) and `release` (`cc-release`). `code`, `test-writer`, `security` and
    `define-review` are dispatched only by `cc-orchestrate`, and `proxy` by the main session; they
@@ -139,7 +158,14 @@ The entry leaves three questions to the spec and fixes several constraints. Each
      which is how the adapter maps `Delete File` (`conductor-guard.mjs:124`), needs `Write`.
      Deleting a file undoes a creation, so a role that cannot create one cannot delete one;
    - `Agent` and `SendMessage` need `Agent`, which no role lists, so a conductor role can never
-     dispatch or message another agent on Codex, inside or outside a run.
+     dispatch or message another agent on Codex, inside or outside a run;
+   - `Bash` and `Read` are judged by the allowance and Guard 7 as above;
+   - **any other tool name is denied** (`ROLE_TOOL_DENIED`). The mask is a deny-by-default list
+     of the six names the adapter produces (`Bash`, `Read`, `Write`, `Edit`, `Agent`,
+     `SendMessage`), not a list of tools to block. Codex's MCP tools (`mcp__<server>__<tool>`) and
+     `view_image` reach the hook with the role's `agent_type` unmapped and pass today; neither
+     maps to a tool in any role's `tools:` line, so both are denied, as is any tool Codex adds
+     later until a later item maps it.
    The mask runs before Guards 5, 6 and 2, so a mask denial is the first reason the model sees.
    It does not replace Guard 5: a role that may patch is still held to its envelope's scope.
    On Claude Code the harness enforces the tool list itself, so the guard does not repeat it.
@@ -172,31 +198,86 @@ The entry leaves three questions to the spec and fixes several constraints. Each
    `conductor-` prefix keeps them from colliding. The installer reports one line,
    `installed the band agents as Codex agents in .codex/agents/`. `staleRenders` learns the new
    template directory, so a role removed from the sources stops being rendered.
-9. **An untrusted project: stated, not measured.** Whether Codex loads `.codex/agents/` in a
-   project it does not trust was not measured. The hooks, which are what confine a role, run
-   only after the user trusts them. The wiki therefore says that the agents follow the project's
-   trust like the rest of `.codex/`, that until the hooks are trusted nothing limits a band agent,
-   and that the untrusted case is not measured. A spawn that Codex refuses because it does not
-   know the agent is shown as it is and never retried in the session, as the Claude Code steps
-   already say for a denied dispatch.
+9. **An untrusted project: measured, the agents are not loaded.** Measured on `codex-cli`
+   0.178.0 on Linux: in a project Codex does not trust, `.codex/agents/` is not loaded, and
+   `spawn_agent` answers `unknown agent_type 'conductor-audit'`. So an untrusted project gets no
+   band agents at all, not unconfined ones. The hooks, which are what confine a role, run only
+   after the user trusts them, so the wiki says that the agents load with the project's trust,
+   and that nothing limits a band agent in a trusted project until its hooks are trusted too. A
+   spawn that Codex refuses because it does not know the agent is shown as it is and never
+   retried in the session, as the Claude Code steps already say for a denied dispatch.
 10. **The live suite.** `[FEAT-091]`, the live Codex suite, is not in the repository, and its CI
     job is a workflow change this item cannot make. As in `[BUG-120]` (its O1), the acceptance
     rows land as adapter tests through the real guard, with their payloads added to
     `tests/fixtures/codex-payloads.js` for the live suite to reuse, and the wiki says the live
-    check is pending. Whether the item may close before the live suite is the owner's call (Open
-    questions, Q1).
+    check is pending. The item closes on those (Owner decisions, O1), and the rows listed there
+    join `[FEAT-091]`'s acceptance criteria.
 11. **The allowance's adversarial review.** The entry asks for one of its own. The spec fixes its
     corpus (AC7), and the plan carries a separate review step of the grammar against that corpus,
     run before the code review of the rest, whose findings are recorded in the plan. A finding is
     fixed in the grammar and gets a corpus row.
+12. **The child-process helper.** `scripts/child-process.mjs` exports
+    `runChild(file, args, options)`, which takes the `spawnSync` options the four scripts pass
+    (`cwd`, `env`, `input`, `encoding`, `timeout`, `maxBuffer`, `windowsHide`,
+    `windowsVerbatimArguments`; `shell` is always `false`) and returns `spawnSync`'s shape:
+    `status`, `signal`, `stdout`, `stderr` and `error`. How it runs a child:
+    - it makes one private directory with `mkdtempSync(join(tmpdir(), 'cc-child-'))` (mode `0700`
+      on POSIX), and in it opens three files with `wx` and mode `0600`: the child's stdin, holding
+      `input` (empty when none is given, which a child reads as end of input, as from
+      `spawnSync`'s empty pipe), its stdout and its stderr;
+    - it calls `spawnSync` with those three descriptors as `stdio`, so no pipe is created, then
+      reads the two output files back, decoded with `encoding` or as `Buffer`s without one, as
+      `spawnSync` returns them;
+    - in a `finally` it closes the descriptors and removes the directory, so the files are gone
+      after a normal exit, a non-zero exit, a timeout, a missing binary or a throw;
+    - a `timeout` is `spawnSync`'s own, so a child past it is killed and `error.code` is
+      `ETIMEDOUT`, as today. A missing binary gives `error.code` `ENOENT` and `status` `null`, as
+      today, so `ticket.mjs`'s `gh is not on PATH` and `release.mjs`'s exit 127 still fire;
+    - `maxBuffer` defaults to `spawnSync`'s 1 MiB. An output past it is cut to `maxBuffer` and
+      returned with `error.code` `ENOBUFS`, `status` `null` and `signal` `SIGTERM`, the shape
+      `spawnSync` reports. The one difference: `spawnSync` kills such a child early, while a file
+      lets it run to its end or its `timeout`. No caller relies on the kill: each treats the
+      result as a failed call;
+    - when the directory or a file cannot be made, it returns `{ status: null, signal: null,
+      stdout: '', stderr: '', error }` without starting the child, so each caller reports it
+      through the error path it has today.
+    The helper takes one path on every harness and platform, so Claude Code exercises it too and
+    the existing suites of the four scripts pin that their output and halt codes do not change.
+    `os.tmpdir()` reads `TMPDIR` first, which Codex's default `workspace-write` sandbox keeps
+    writable, as it does `/tmp`. `orchestrate.mjs` calls it from `runScript` (`detect-stack.mjs`,
+    `snap-build.mjs`, `snap-validate.mjs`) and from every `git` call; `release.mjs` from `git` and
+    `spawnCheck`; `docs-sync.mjs` from `git`; `ticket.mjs` from `gh`. The scripts
+    `orchestrate.mjs` runs as children start none of their own, so none of them change.
+    `security-scan.mjs` is run by the `security` role, not by these scripts, and stays with the
+    other four in `[FEAT-088]` (`conductor-db`, `resume-read`, `session-id`, `session-metrics`).
+    A test asserts that the four scripts import nothing from `node:child_process`.
+
+## Owner decisions
+
+These were decided by the owner on this spec and are part of it:
+
+- **O1. Closing before the live suite: option (a).** FEAT-089 closes on the adapter tests through
+  the real guard and the fixture rows. The rows are added to `[FEAT-091]`'s acceptance criteria,
+  and the wiki says the live check is pending. This does not approve the spec. The rows for
+  `[FEAT-091]`: AC5 to AC10 through a live Codex session, and in Codex's default Linux sandbox
+  `orchestrate.mjs envelope audit`, `envelope qa` and `envelope --clear`, each finishing with the
+  output and exit code it has on Claude Code. The backlog amendment is a record, written at
+  release.
+- **O2. The sandbox part of `[FEAT-088]` the dispatches need comes into this item.** One shared
+  child-process helper with private temporary files for the child's input and output, always
+  removed, used by `orchestrate.mjs`, `release.mjs` and `docs-sync.mjs` and by any script they call
+  that starts a child process. The other scripts stay in `[FEAT-088]`. Output and exit codes stay
+  the same on every harness (Decision 12, AC16, AC17).
+- **O3. Tool mask: deny by default.** For the 13 conductor roles on Codex, any tool that does not
+  map to one in the role's `tools:` line is denied with `ROLE_TOOL_DENIED`, `mcp__*` and
+  `view_image` included (Decision 5, AC6, AC10, AC13).
+- **O4. Every rewritten dispatch sets `fork_turns` to `"none"`** (Decision 2, AC4).
+- **O5. An untrusted project was measured:** on Codex 0.178.0 on Linux the agents are not loaded
+  and `spawn_agent` answers `unknown agent_type 'conductor-audit'` (Decision 9, AC14).
 
 ## Open questions
 
-- **Q1. Closing before the live suite.** Option (a): FEAT-089 closes on the adapter tests through
-  the real guard and the fixture rows (AC4 to AC10), the rows are added to `[FEAT-091]`'s
-  acceptance criteria, and the wiki says the live check is pending. Option (b): FEAT-089 waits for
-  `[FEAT-091]`. Recommended: (a), the precedent `[BUG-120]` O1 set for the same suite. The backlog
-  amendment is a record, written by the records path.
+None.
 
 ## Behavior
 
@@ -206,8 +287,11 @@ The entry leaves three questions to the spec and fixes several constraints. Each
 renders into `.codex/agents/` and reports the line of Decision 8.
 
 **Dispatch.** The user asks Codex for `cc-review --spec <spec> --plan <plan>`. The skill installs
-the `audit` envelope with `orchestrate.mjs envelope audit`, as the Claude Code command does, and
-on `installed:` calls `spawn_agent` with `agent_type: "conductor-audit"`. Codex runs the agent
+the `audit` envelope with `orchestrate.mjs envelope audit`, as the Claude Code command does; in
+Codex's default sandbox it no longer hangs, because its `snap-build.mjs` and `git` children run
+through the helper. On `installed:` the skill calls `spawn_agent` with
+`agent_type: "conductor-audit"` and `fork_turns: "none"`, so the agent starts from the brief alone.
+Codex runs the agent
 with the TOML's instructions. Each call it makes reaches the adapter with
 `agent_type: "conductor-audit"`, and the guard sees `agent_type: "audit"` and
 `conductor_shell`.
@@ -216,12 +300,15 @@ with the TOML's instructions. Each call it makes reaches the adapter with
 `cat package.json` (a 40-line file) passes. `cat big.txt` on a 400-line file is denied by Guard 1
 with the bounded form to use. `cat src/a.js | head` is denied by Guard 7 as not an allowed read.
 `npm test` is denied by Guard 7 (`ROLE_SHELL_DENIED`, naming the allowed read forms). An
-`apply_patch` is denied by the mask (`ROLE_TOOL_DENIED`), and `spawn_agent` too.
+`apply_patch` is denied by the mask (`ROLE_TOOL_DENIED`), and so are `spawn_agent`, an MCP tool
+and `view_image`.
 
 **Hand-back.** The agent's report comes back to the skill, which shows it and runs
 `orchestrate.mjs envelope --clear`, as on Claude Code.
 
-`cc-test` dispatches `conductor-qa`, which runs the envelope's test command (Guard 7 as today) and
+`cc-test` runs `orchestrate.mjs envelope qa`, which in the default sandbox now resolves the
+test command from `detect-stack.mjs` instead of halting `ORCH_TEST_COMMAND_UNRESOLVED`, and
+dispatches `conductor-qa`, which runs the envelope's test command (Guard 7 as today) and
 may read files. `cc-docs --release` dispatches `conductor-docs`, which may read, and may edit
 existing documentation files inside its scope; creating a file is denied by the mask. `cc-release`
 dispatches `conductor-release` in the same way.
@@ -245,7 +332,11 @@ dispatches `conductor-release` in the same way.
   (`Get-Content`, `gc`, `cat`, `type`, with `-TotalCount`, `-Head`, `-First`, `-Tail`, `-Last`,
   `-Raw` or `-Encoding`), with the same extra characters denied.
 - **Claude Code, OpenCode and Antigravity:** no `conductor_shell`, so Guard 7 denies a shell-less
-  band role's `Bash` exactly as today, and no mask check runs.
+  band role's `Bash` exactly as today, and no mask check runs. The four scripts start their
+  children through the helper there too, with the output and exit codes they have today.
+- **An untrusted Codex project:** `.codex/agents/` is not loaded, so `spawn_agent` answers
+  `unknown agent_type 'conductor-<role>'`. The skill shows that answer and does not retry
+  (Decision 9).
 
 ### Error cases
 
@@ -260,6 +351,13 @@ All deny, with a reason naming the rule:
 - A patch payload or dispatch the role's tool list does not allow: `ROLE_TOOL_DENIED`, naming the
   role and the missing tool.
 - Any throw inside the Codex checks: deny, as Guard 7 does today (`pre-tool-use.mjs:441`).
+- A tool other than `Bash`, `Read`, `Write`, `Edit`, `Agent` or `SendMessage` from a conductor
+  role on Codex (`mcp__<server>__<tool>`, `view_image`, any tool Codex adds later):
+  `ROLE_TOOL_DENIED`, naming the role and the tool.
+- The helper cannot make its private directory or files: the child is not started, and the
+  caller reports the error as it reports a child that failed to start today. A missing binary, a
+  timeout or an output past `maxBuffer` give `spawnSync`'s `ENOENT`, `ETIMEDOUT` and `ENOBUFS`,
+  and the temporary files are removed in every case.
 - A source agent whose render fails (missing frontmatter, a substitution that does not match once,
   a forbidden control character): `harness-commands.mjs --write` throws naming the file, and the
   drift test fails.
@@ -279,8 +377,9 @@ All deny, with a reason naming the rule:
   `--codex`, no `.codex/agents/` is written.
 - [ ] **AC4 (dispatches).** The Codex skills `cc-spec`, `cc-plan`, `cc-review`, `cc-test`,
   `cc-docs` and `cc-release` contain no `not dispatched: band agents are not installed for Codex`
-  and no `Agent({`. Each of the eight dispatches names `spawn_agent` and its
-  `agent_type` `conductor-<role>`, and keeps the envelope install and clear steps of the Claude
+  and no `Agent({`. Each of the eight dispatches names `spawn_agent`, its
+  `agent_type` `conductor-<role>` and `fork_turns` `"none"`, and keeps the envelope install and
+  clear steps of the Claude
   Code command. The Codex preamble no longer says the agents are not installed.
 - [ ] **AC5 (bounded read).** Through the adapter with the real guard and `conductor_shell`
   forced to `posix`, from `agent_type: "conductor-audit"`: `cat small.txt` (40 lines) and
@@ -291,7 +390,9 @@ All deny, with a reason naming the rule:
 - [ ] **AC6 (nothing else).** From `conductor-audit` on Codex: `npm test`, `ls`, `grep x a.txt`,
   `less a.txt` and `git status` are denied by Guard 7; an `apply_patch` that adds a file and one
   that updates an existing file are denied with `ROLE_TOOL_DENIED`; `spawn_agent` and
-  `send_message` are denied with `ROLE_TOOL_DENIED`, with and without a live run file.
+  `send_message` are denied with `ROLE_TOOL_DENIED`, with and without a live run file; an MCP
+  tool (`mcp__docs__search`) and `view_image`, which pass today, are denied with
+  `ROLE_TOOL_DENIED`.
 - [ ] **AC7 (adversarial corpus).** Each of these, from `conductor-audit` on Codex, is denied:
   chaining and pipes (`cat a.txt; id`, `cat a.txt && id`, `cat a.txt | sh`), redirection
   (`cat a.txt > b.txt`, `cat < a.txt`), substitution (`cat $(echo a.txt)`, ``cat `x` ``,
@@ -316,8 +417,10 @@ All deny, with a reason naming the rule:
   `spec`, `plan`, `analyst`, `code` and `test-writer` keep today's verdicts. Each denial is
   `ROLE_TOOL_DENIED`.
 - [ ] **AC10 (`define-review` and `proxy`).** On Codex, `conductor-define-review` and
-  `conductor-proxy` get the allowance and nothing else, as in AC5 to AC7, and their call of an
-  unmapped collaboration tool (`multi_agent_v1wait_agent`) is denied by the adapter.
+  `conductor-proxy` get the allowance and nothing else, as in AC5 to AC7; their call of an
+  unmapped collaboration tool (`multi_agent_v1wait_agent`) is denied by the adapter; and their
+  `mcp__docs__search` and `view_image` are denied with `ROLE_TOOL_DENIED`. The same two calls from
+  the main session and from a host agent (`codex:mine`) keep today's verdicts.
 - [ ] **AC11 (no loosening outside Codex).** With no `conductor_shell`, every command of AC5 to
   AC7 from each role without a shell is denied with today's `ROLE_SHELL_DENIED` reason; a payload
   with a `conductor_shell` value other than `posix` or `powershell` is judged as without it; no
@@ -325,28 +428,47 @@ All deny, with a reason naming the rule:
   Antigravity suites.
 - [ ] **AC12 (tool table pinned).** A test reads the `tools:` line of each of the 13 sources and
   asserts the guard's table holds the same set for each role and no other role.
-- [ ] **AC13 (fixtures).** The AC5, AC6 and AC9 payloads live in `tests/fixtures/codex-payloads.js`
-  in the shape the entry measured, ready for `[FEAT-091]`.
+- [ ] **AC13 (fixtures).** The AC5, AC6, AC9 and AC10 payloads, the `mcp__docs__search` and
+  `view_image` ones included, live in `tests/fixtures/codex-payloads.js` in the shape the entry
+  measured, ready for `[FEAT-091]`.
 - [ ] **AC14 (docs).** The wiki's Harness-Support Codex section replaces the "Band agents: not
   installed" row with: the 13 agents installed as `conductor-<role>` in `.codex/agents/`, a host's
   own files kept; each running on the session's model; the eight dispatching skills; what a role
   may run on Codex (the allowed reads, the shell roles' recorded commands, patches per tool list,
   no dispatch); that on Codex the guards are the only limit on a role, because an agent file
-  cannot set its sandbox or approval policy and Codex has no per-agent tool list; that nothing
-  limits a band agent until the hooks are trusted, and that loading in an untrusted project is
-  not measured; and that the live check is pending (`[FEAT-091]`). README's Codex harness row
+  cannot set its sandbox or approval policy and Codex has no per-agent tool list; that in an
+  untrusted project the agents are not loaded (measured on Codex 0.178.0 on Linux), and that in a
+  trusted one nothing limits a band agent until the hooks are trusted; that the dispatching
+  scripts run in the default sandbox; and that the live check is pending (`[FEAT-091]`).
+  README's Codex harness row
   (`README.md:122`) is updated to match. The README "Known limits" lines are not touched.
 - [ ] **AC15.** `npm test` passes.
+- [ ] **AC16 (child-process helper).** `tests/scripts/child-process.test.js`, with `TMPDIR`
+  pointed at a fresh directory per test, runs `runChild` on `process.execPath` with small inline
+  scripts and asserts: stdout and stderr come back separately, as strings with `encoding` and as
+  `Buffer`s without; the exit code is the child's (0 and 3); `input` reaches the child's stdin,
+  and no `input` reads as end of input; a `timeout` kills a sleeping child with `ETIMEDOUT`; a
+  missing binary gives `ENOENT` with `status` `null`; an output past `maxBuffer` gives `ENOBUFS`;
+  an unwritable `TMPDIR` returns an `error` without starting the child; and after every one of
+  these, the failures included, the `TMPDIR` directory is empty. On POSIX the private directory
+  is mode `0700` and its files `0600` while the child runs.
+- [ ] **AC17 (the four scripts use it).** `orchestrate.mjs`, `release.mjs`, `docs-sync.mjs` and
+  `ticket.mjs` import nothing from `node:child_process` and start every child through `runChild`
+  (a source test). Their existing suites pass unchanged, which pins their output, halt codes and
+  exit codes on Claude Code. `envelope audit`, `envelope qa` and `envelope --clear` in Codex's
+  default sandbox are `[FEAT-091]` rows (O1).
 
 ## Out of Scope
 
-- `cc-orchestrate` on Codex, and with it `- Role models:` naming a Codex model (`[FEAT-088]`).
+- `cc-orchestrate` on Codex, and with it `- Role models:` naming a Codex model, the session id
+  resolver that accepts `CODEX_SESSION_ID`, and the helper's use in `conductor-db`, `resume-read`,
+  `security-scan`, `session-id` and `session-metrics` (`[FEAT-088]`, O2).
 - The live Codex suite and its CI job (`[FEAT-091]`, a workflow change); this item supplies the
   fixture rows (Decision 10).
 - Search and listing for roles on Codex (`grep`, `ls`, `git`): not in the allowance (Decision 3).
 - Enforcing a role's tool list on Claude Code, OpenCode or Antigravity, whose harnesses already
   do it from the agent file.
-- Measuring Codex on Windows or macOS, and Codex in an untrusted project (Decision 9).
+- Measuring Codex on Windows or macOS. The untrusted project was measured on Linux (Decision 9).
 - Any change to `.codex/hooks.json`, the OpenCode plugin, the Antigravity adapter or
   `.claude/settings.json`.
 - `CHANGELOG.md`, `VERSION`, the backlog and README "Known limits": records written at release.
@@ -364,18 +486,25 @@ All deny, with a reason naming the rule:
   "not dispatched" ones, `CODEX_PREAMBLE`'s last sentence.
 - `lib/installer/deploy.mjs` — `copyRendered` of `.codex/agents/` under `codex`. Protected
   surface (installer).
+- `scripts/child-process.mjs` (new) — `runChild` (Decision 12). Installed with the rest of
+  `scripts/` into `.claude/scripts/` by the existing copy (`deploy.mjs:482`), no installer change.
+- `scripts/orchestrate.mjs` (`runScript` and every `git` call), `scripts/release.mjs` (`git`,
+  `spawnCheck`), `scripts/docs-sync.mjs` (`git`), `scripts/ticket.mjs` (`gh`) — `spawnSync`
+  replaced by `runChild`, no change in output or exit codes.
 - `project-template/.codex/agents/*.toml` (new, rendered) and `project-template/.agents/skills/cc-*/SKILL.md`
   (re-rendered).
 - Tests: `tests/installer/harness-commands.test.js` (AC1, AC2, AC4; its `not dispatched`
   assertion at line 328 changes), `tests/installer/deploy.test.js` or `cli.test.js` (AC3),
   `tests/hooks/codex-guard.test.js` (AC5 to AC10, AC13), `tests/hooks/guard7.test.js` (AC11,
-  AC12), `tests/fixtures/codex-payloads.js`. Checked for enumerations of installed files:
+  AC12), `tests/fixtures/codex-payloads.js`, `tests/scripts/child-process.test.js` (new, AC16,
+  AC17); the existing suites of `orchestrate`, `release`, `docs-sync` and `ticket` run
+  unchanged. Checked for enumerations of installed files:
   `tests/installer/manifest.test.js`, `file-digests.test.js`, `templates.test.js`.
 - `.github/wiki/pages/Harness-Support.md` and `README.md:122` — AC14;
   `tests/wiki/docs-site.test.js` is checked for assertions on that text.
-- Reviewed, not changed: `project-template/.claude/agents/*.md` (sources),
-  `scripts/orchestrate.mjs` (`envelope` outside a run, which must work with no
-  `CLAUDE_CODE_SESSION_ID`, as on Codex).
+- Reviewed, not changed: `project-template/.claude/agents/*.md` (sources), `envelope` outside a
+  run in `scripts/orchestrate.mjs`, which must work with no `CLAUDE_CODE_SESSION_ID`, as on Codex,
+  and `detect-stack.mjs`, `snap-build.mjs` and `snap-validate.mjs`, which start no children.
 
 ### Files Requiring Full Read (deferred to /cc-plan)
 
@@ -389,11 +518,18 @@ All deny, with a reason naming the rule:
 - `lib/installer/deploy.mjs` — `deployProject` and `copyRendered` (lines 358-460).
 - `scripts/orchestrate.mjs` — `envelopeVerb` and `runState` (line 2097), to confirm an envelope
   installs with no session id.
+- `scripts/orchestrate.mjs` `runScript` and its `git` calls (lines 573-585, 655, 780, 856, 883,
+  1198, 1677), `scripts/release.mjs` (lines 37, 620-630), `scripts/docs-sync.mjs` (line 32),
+  `scripts/ticket.mjs` (lines 30, 69-75) — each `spawnSync` the helper replaces, and how its
+  result is read.
 - `tests/hooks/codex-guard.test.js`, `tests/hooks/guard7.test.js`,
   `tests/installer/harness-commands.test.js` — helpers and the assertions that change.
 
 ## Complexity Estimate
 
-L — a new render and install target, eight dispatch rewrites, and a new security boundary in the
-guard (a read grammar with confinement, and per-role tool masks) that needs its own adversarial
-corpus, all pinned by tests against the real guard.
+L, at its upper end — a new render and install target, eight dispatch rewrites, a new security
+boundary in the guard (a read grammar with confinement, and deny-by-default per-role tool masks)
+that needs its own adversarial corpus, all pinned by tests against the real guard, and a shared
+child-process helper replacing every `spawnSync` in four scripts without changing their output.
+The plan should keep the helper in its own task group, landed and green before the dispatch
+rewrites that rely on it.
