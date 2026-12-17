@@ -13,6 +13,7 @@ import { GATES, ROLE_BAND, V3_CAPS, elementLength, expectedGate } from './snap-c
 // Imported, not spawned: ticket.mjs holds the four import-safety conditions (FEAT-031 B1.7, T2).
 import { TicketHalt, intake, writeSnapshot } from './ticket.mjs';
 import { DocLocationError, readTestSurface, resolveDocLocations } from './doc-locations.mjs';
+import { instructionsFileName } from './instructions-file.mjs';
 import { DocsSyncError, docSurface } from './docs-sync.mjs';
 import { ReleaseError, loadProfile, releaseSurface } from './release.mjs';
 
@@ -37,8 +38,10 @@ export const CONTROL_PLANE = [
   '.claude/commands/**', 'project-template/.claude/commands/**',
   '.claude/skills/**', 'project-template/.claude/skills/**',
   'claude.md', 'claude.local.md', '.claude/claude.md', 'project-template/claude.md',
+  // BUG-118: AGENTS.md steers Codex as CLAUDE.md steers Claude Code; AGENTS.override.md is read before it.
+  'agents.md', 'agents.override.md',
   // The router, the modules it imports at load time, and the scan; the installer deploys them to .claude/scripts/.
-  'scripts/orchestrate.mjs', 'scripts/snap-contract.mjs', 'scripts/ticket.mjs', 'scripts/doc-locations.mjs', 'scripts/security-scan.mjs', 'scripts/docs-sync.mjs', 'scripts/release.mjs',
+  'scripts/orchestrate.mjs', 'scripts/snap-contract.mjs', 'scripts/ticket.mjs', 'scripts/doc-locations.mjs', 'scripts/security-scan.mjs', 'scripts/docs-sync.mjs', 'scripts/release.mjs', 'scripts/instructions-file.mjs',
   '.claude/scripts/**',
   // BUG-081: these run code after the run ends (git, MCP and OpenCode servers, the status line, the release profile's commands, CI, npm).
   '.git/**', '.husky/**', '.githooks/**', '.mcp.json', 'opencode.json', 'opencode.jsonc',
@@ -79,7 +82,7 @@ export const CONTROL_PLANE = [
 ];
 // Owner decision (BUG-085): the other package managers' and build systems' fixed files also reach it at any depth, like npm's.
 export const CONTROL_PLANE_NAMES = [
-  'claude.md', 'claude.local.md', 'package.json', 'package-lock.json', 'npm-shrinkwrap.json', '.npmrc',
+  'claude.md', 'claude.local.md', 'agents.md', 'agents.override.md', 'package.json', 'package-lock.json', 'npm-shrinkwrap.json', '.npmrc',
   '.yarnrc', '.yarnrc.yml', 'yarn.lock', '.pnp.cjs', '.pnp.loader.mjs',
   'pnpm-workspace.yaml', 'pnpm-lock.yaml', '.pnpmfile.cjs',
   'bunfig.toml', 'bun.lock', 'bun.lockb',
@@ -510,13 +513,14 @@ export function findAgent(role, root, home = homedir()) {
 
 const modelsInvalid = (reason) => new Halt('ORCH_ROLE_MODELS_INVALID', reason);
 
-// FEAT-053: the one CLAUDE.md opt-in line, or null; a prefix without a value halts rather than inheriting silently.
+// FEAT-053: the one opt-in line in the rules file (CLAUDE.md, or AGENTS.md since BUG-118), or null; a prefix without a value halts rather than inheriting silently.
 function roleModelsValue(root) {
+  const name = instructionsFileName(root);
   let text = '';
-  try { text = readFileSync(join(root, 'CLAUDE.md'), 'utf8').replace(/\r\n/g, '\n'); } catch { return null; }
+  try { text = readFileSync(join(root, name), 'utf8').replace(/\r\n/g, '\n'); } catch { return null; }
   const lines = text.split('\n').filter((l) => l.startsWith(ROLE_MODELS_PREFIX));
   if (lines.length === 0) return null;
-  if (lines.length > 1) throw modelsInvalid(`CLAUDE.md has ${lines.length} "${ROLE_MODELS_PREFIX}" lines; keep one`);
+  if (lines.length > 1) throw modelsInvalid(`${name} has ${lines.length} "${ROLE_MODELS_PREFIX}" lines; keep one`);
   const m = ROLE_MODELS_LINE.exec(lines[0]);
   if (!m) throw modelsInvalid(`"${lines[0]}" has no value; write default or <role>=<model> tokens`);
   return m[1];

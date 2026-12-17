@@ -505,6 +505,32 @@ describe('--profile [FEAT-084]', () => {
     run(['--project'], { HOME: home }, { cwd, log });
     expect(profileOf()).toBe('lean');
   });
+  const LEAN = 'code-conductor: on Codex the lean profile\'s questions are blocks: Codex cannot ask, so Guards 1 and 3 deny as under strict, and Guard 2 denies an overwrite';
+  const said = () => logs.filter((l) => l.startsWith('stdout:')).map((l) => l.slice('stdout:'.length));
+  it('--project --codex --profile lean prints the lean line (BUG-120)', () => {
+    expect(run(['--project', '--codex', '--profile', 'lean'], { HOME: home }, { cwd, log })).toBe(0);
+    expect(said()).toContain(LEAN);
+  });
+  it('--project --codex under strict prints no lean line (BUG-120)', () => {
+    expect(run(['--project', '--codex'], { HOME: home }, { cwd, log })).toBe(0);
+    expect(said()).not.toContain(LEAN);
+  });
+  it.each(['--opencode', '--antigravity'])('%s --profile lean prints no lean line (BUG-120)', (flag) => {
+    expect(run(['--project', flag, '--profile', 'lean'], { HOME: home }, { cwd, log })).toBe(0);
+    expect(said()).not.toContain(LEAN);
+  });
+  it('a re-install that keeps a recorded lean prints it again (BUG-120)', () => {
+    run(['--project', '--codex', '--profile', 'lean'], { HOME: home }, { cwd, log });
+    logs = [];
+    expect(run(['--project', '--codex'], { HOME: home }, { cwd, log })).toBe(0);
+    expect(said()).toContain(LEAN);
+  });
+  it('a second --codex install asks for no re-trust (BUG-120, AC13)', () => {
+    run(['--project', '--codex'], { HOME: home }, { cwd, log });
+    logs = [];
+    expect(run(['--project', '--codex'], { HOME: home }, { cwd, log })).toBe(0);
+    expect(logs.some((l) => l.includes('asks for trust again'))).toBe(false);
+  });
   it('marks conductor.json host-owned so a future template copy can never overwrite it', () => {
     const templateClaude = join(dirname(binPath), '..', 'project-template', '.claude');
     expect(PROJECT_HOST_OWNED.get('conductor.json')).toBe('skip');

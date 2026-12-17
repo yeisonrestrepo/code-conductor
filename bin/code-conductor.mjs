@@ -198,7 +198,7 @@ export function run(argv, env = process.env, { cwd = process.cwd(), log, nodeVer
   let writing = false;
   try {
     assertAssets(assetRoot, ['global', 'skills', 'scripts', 'project-template']); // pre-flight
-    assertMergeTargets(home, cwd, opts.project);                                  // pre-flight
+    assertMergeTargets(home, cwd, opts.project, { codex: opts.codex });                                  // pre-flight
     if (opts.project) assertNotSelfInstall(assetRoot, cwd);                       // pre-flight, BUG-052
     // FEAT-084: resolved before any deploy, so a first run with --profile lean installs lean text.
     const explicit = explicitProfile(opts, env);
