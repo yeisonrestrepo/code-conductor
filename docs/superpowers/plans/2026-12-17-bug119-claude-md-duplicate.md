@@ -1,11 +1,11 @@
-# BUG-116 implementation plan: drop a pre-sentinel global copy on re-install
+# BUG-119 implementation plan: drop a pre-sentinel global copy on re-install
 
-**Spec:** `docs/superpowers/specs/2026-12-17-bug116-claude-md-duplicate-design.md`. **Branch:** `fix/issue-476-bug116-claude-md-duplicate`.
+**Spec:** `docs/superpowers/specs/2026-12-17-bug119-claude-md-duplicate-design.md`. **Branch:** `fix/issue-476-bug116-claude-md-duplicate`.
 
 ## Tasks
 
-- [x] **Task 1: fixture.** `tests/installer/fixtures/bug116-global-2a3a811.md`, the output of
-  `git show 2a3a811:global/CLAUDE.md`.
+- [x] **Task 1: fixture.** `tests/installer/fixtures/bug119-global-legacy/<commit>.md`, one per pre-sentinel
+  `global/CLAUDE.md`, each the output of `git show <commit>:global/CLAUDE.md`. A test pins the fingerprints to them.
 - [x] **Task 2: failing tests.** `tests/installer/merge-md.test.js` (legacy only, legacy plus user section, field shape,
   CRLF, edited copy, no fingerprints passed, fixture listed) and `tests/installer/deploy.test.js` (two re-installs
   through `deployGlobal`, one backup).

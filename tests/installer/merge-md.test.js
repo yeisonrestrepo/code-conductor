@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
@@ -194,10 +195,12 @@ describe('mergeClaudeMdText — BUG-049 red cases, on the shipped templates', ()
   });
 });
 
-describe('mergeClaudeMdText — BUG-116, a pre-sentinel global copy', () => {
-  // Byte-identical to global/CLAUDE.md at 2a3a811, the last template before the
-  // sentinels, and to the head of the field file that held the content twice.
-  const LEGACY = readFileSync(join(HERE, 'fixtures', 'bug116-global-2a3a811.md'), 'utf8');
+describe('mergeClaudeMdText — BUG-119, a pre-sentinel global copy', () => {
+  // One file per global/CLAUDE.md shipped before the sentinels, each the output of
+  // `git show <commit>:global/CLAUDE.md`. 2a3a811 is the last, and the head of the
+  // field file that held the content twice.
+  const LEGACY_DIR = join(HERE, 'fixtures', 'bug119-global-legacy');
+  const LEGACY = readFileSync(join(LEGACY_DIR, '2a3a811.md'), 'utf8');
   const tpl = realTemplate('global/CLAUDE.md');
   const opts = { legacy: GLOBAL_CLAUDE_MD_LEGACY };
   const title = '# Global Claude Configuration\n\n';
@@ -229,9 +232,26 @@ describe('mergeClaudeMdText — BUG-116, a pre-sentinel global copy', () => {
   it('keeps the legacy copy when no fingerprints are passed (the project CLAUDE.md path)', () => {
     expect(mergeClaudeMdText(tpl, LEGACY).text).toBe(LEGACY + '\n' + blockOf(tpl));
   });
-  it('lists the 2a3a811 copy among the fingerprints', () => {
-    const lines = lf(LEGACY).trimEnd().split('\n').length;
-    expect(GLOBAL_CLAUDE_MD_LEGACY.some((f) => f.lines === lines)).toBe(true);
+  it('keeps the CRLF and BOM of a host that is only the legacy copy', () => {
+    const host = '\uFEFF' + crlf(LEGACY);
+    const once = mergeClaudeMdText(tpl, host, opts);
+    expect(once.text).toBe('\uFEFF' + crlf(tpl));
+    expect(mergeClaudeMdText(tpl, once.text, opts).changed).toBe(false);
+  });
+  it('lists every pre-sentinel global/CLAUDE.md, by line count and sha256, and nothing else', () => {
+    const expected = readdirSync(LEGACY_DIR).sort().map((name) => {
+      const text = lf(readFileSync(join(LEGACY_DIR, name), 'utf8')).trimEnd();
+      return { lines: text.split('\n').length, sha256: createHash('sha256').update(text).digest('hex') };
+    });
+    expect(expected).toHaveLength(6);
+    const byHash = (a, b) => a.sha256.localeCompare(b.sha256);
+    expect([...GLOBAL_CLAUDE_MD_LEGACY].sort(byHash)).toEqual(expected.sort(byHash));
+  });
+  it('drops each of the six legacy copies', () => {
+    for (const name of readdirSync(LEGACY_DIR)) {
+      const legacy = readFileSync(join(LEGACY_DIR, name), 'utf8');
+      expect(mergeClaudeMdText(tpl, `${legacy}\n## Mine\n`, opts).text, name).toBe(`${title}## Mine\n\n${blockOf(tpl)}`);
+    }
   });
 });
 

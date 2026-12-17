@@ -1,6 +1,6 @@
-# BUG-116: Re-install leaves the global instructions twice in `~/.claude/CLAUDE.md`
+# BUG-119: Re-install leaves the global instructions twice in `~/.claude/CLAUDE.md`
 
-**Item:** `[BUG-116]` (issue #476). Pillar 5: infrastructure, ecosystem and QA.
+**Item:** `[BUG-119]` (issue #476). Pillar 5: infrastructure, ecosystem and QA.
 
 ## Problem
 

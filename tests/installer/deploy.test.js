@@ -193,8 +193,8 @@ describe('deployGlobal — CLAUDE.md merge', () => {
     const block = tpl.slice(tpl.indexOf(SENTINEL_START), tpl.indexOf(SENTINEL_END) + SENTINEL_END.length) + '\n';
     expect(readFileSync(join(dir, 'CLAUDE.md'), 'utf8')).toBe(host + '\n' + block);
   });
-  it('[BUG-116] re-installing over a pre-sentinel copy leaves one managed copy and the user section', () => {
-    const legacy = readFileSync(join(ROOT, 'tests', 'installer', 'fixtures', 'bug116-global-2a3a811.md'), 'utf8');
+  it('[BUG-119] re-installing over a pre-sentinel copy leaves one managed copy and the user section', () => {
+    const legacy = readFileSync(join(ROOT, 'tests', 'installer', 'fixtures', 'bug119-global-legacy', '2a3a811.md'), 'utf8');
     const dir = join(home, '.claude');
     mkdirSync(dir, { recursive: true });
     writeFileSync(join(dir, 'CLAUDE.md'), `${legacy}\n## My Rules\n\nkeep me\n`);
