@@ -4,7 +4,7 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   SENTINEL_START, SENTINEL_END, detectEol, normalizeHeading,
-  mergeClaudeMdText, mergeGitignoreText, GITIGNORE_HEADER,
+  mergeClaudeMdText, mergeGitignoreText, GITIGNORE_HEADER, GLOBAL_CLAUDE_MD_LEGACY,
 } from '../../lib/installer/merge-md.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -191,6 +191,47 @@ describe('mergeClaudeMdText — BUG-049 red cases, on the shipped templates', ()
     const once = mergeClaudeMdText(tpl, host);
     expect(once.text).toBe(host + '\n' + blockOf(tpl));
     expect(mergeClaudeMdText(tpl, once.text).changed).toBe(false);
+  });
+});
+
+describe('mergeClaudeMdText — BUG-116, a pre-sentinel global copy', () => {
+  // Byte-identical to global/CLAUDE.md at 2a3a811, the last template before the
+  // sentinels, and to the head of the field file that held the content twice.
+  const LEGACY = readFileSync(join(HERE, 'fixtures', 'bug116-global-2a3a811.md'), 'utf8');
+  const tpl = realTemplate('global/CLAUDE.md');
+  const opts = { legacy: GLOBAL_CLAUDE_MD_LEGACY };
+  const title = '# Global Claude Configuration\n\n';
+  const workflows = (text) => text.split('\n').filter((l) => l.replace(/\r$/, '') === '## Workflow').length;
+
+  it('replaces a host that is only the legacy copy with the template', () => {
+    expect(mergeClaudeMdText(tpl, LEGACY, opts).text).toBe(tpl);
+  });
+  it('drops the legacy copy and keeps the user section that follows it', () => {
+    const host = `${LEGACY}\n## My own rules\n\n- keep me\n`;
+    const once = mergeClaudeMdText(tpl, host, opts);
+    expect(once.text).toBe(`${title}## My own rules\n\n- keep me\n\n${blockOf(tpl)}`);
+    expect(workflows(once.text)).toBe(1);
+    expect(mergeClaudeMdText(tpl, once.text, opts).changed).toBe(false);
+  });
+  it('heals the field shape: the legacy copy above an already appended block', () => {
+    const host = `${LEGACY}\n${blockOf(tpl).replace('## Workflow', '## Workflow\n\nold interior')}`;
+    expect(workflows(host)).toBe(2);
+    expect(mergeClaudeMdText(tpl, host, opts).text).toBe(tpl);
+  });
+  it('matches a CRLF copy and writes CRLF', () => {
+    const host = crlf(`${LEGACY}\n## Mine\n`);
+    expect(mergeClaudeMdText(tpl, host, opts).text).toBe(crlf(`${title}## Mine\n\n${blockOf(tpl)}`));
+  });
+  it('keeps every byte of a legacy copy the user edited, and appends as before', () => {
+    const host = LEGACY.replace('## Workflow', '## Workflow\n\nmy edit');
+    expect(mergeClaudeMdText(tpl, host, opts).text).toBe(host + '\n' + blockOf(tpl));
+  });
+  it('keeps the legacy copy when no fingerprints are passed (the project CLAUDE.md path)', () => {
+    expect(mergeClaudeMdText(tpl, LEGACY).text).toBe(LEGACY + '\n' + blockOf(tpl));
+  });
+  it('lists the 2a3a811 copy among the fingerprints', () => {
+    const lines = lf(LEGACY).trimEnd().split('\n').length;
+    expect(GLOBAL_CLAUDE_MD_LEGACY.some((f) => f.lines === lines)).toBe(true);
   });
 });
 
