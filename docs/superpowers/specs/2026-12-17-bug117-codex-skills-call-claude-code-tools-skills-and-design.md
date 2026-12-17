@@ -61,7 +61,12 @@ The entry leaves four questions to the spec. Each is decided here, with the reas
   available on Codex (wiki, Harness Support). `cc-metrics` reads Claude Code's session logs and
   has nothing to read in a Codex session. A skill whose only possible outcome is a refusal
   still costs every Codex session its description in context. Making either work on Codex is a
-  feature, not this fix. No other Codex skill names either one, which the AC5 test checks.
+  feature, not this fix. Three sources name `cc-orchestrate`: `cc-stack`'s step for a
+  `CLAUDE.md` that records only one of `- Specs:` and `- Plans:` (`/cc-orchestrate start halts
+  ORCH_DOC_LOCATION_INVALID until then.`), and the `--delegate` sections of `cc-spec` and
+  `cc-plan` (`continue with \`/cc-orchestrate\`, or end the run`). Behavior step 4 removes each
+  of those mentions from the Codex render, so no rendered Codex skill names either command,
+  which the AC5 test checks. No source names `cc-metrics` outside its own file.
 - **D2. The bundled skills go to the project's `.agents/skills/`, renamed with the `conductor-`
   prefix.** That folder is where the cc-* skills already go, and it is the only folder the
   `--codex` path writes skills to: writing to a user-level Codex folder would be a new location
@@ -94,7 +99,8 @@ The entry leaves four questions to the spec. Each is decided here, with the reas
 
 ### Main path
 
-1. `node lib/installer/harness-commands.mjs` (the existing `writeAll` entry point) re-renders
+1. `node lib/installer/harness-commands.mjs --write` (the existing `writeAll` entry point; without
+   `--write` it prints its usage and exits 2) re-renders
    `project-template/`. For each `cc-*` source except `cc-orchestrate` and `cc-metrics`, it
    writes `.agents/skills/<name>/SKILL.md` from `renderCodexSkill(name, text)`:
    - frontmatter `name: <name>` and the description as today
@@ -121,9 +127,22 @@ The entry leaves four questions to the spec. Each is decided here, with the reas
    - **`cc-spec` analyst and UX intake (steps 2 and 3):** with `--analyst` or `--ux`, print
      `analyst not dispatched: band agents are not installed for Codex` (or `ux …`) and
      continue without it. Step 1, the requirements document check, is unchanged.
-   - **`cc-spec` and `cc-plan`, `--delegate`:** print `spec not dispatched: …` (or
-     `plan not dispatched: …`) and write the document in this session, as the source does when
-     the envelope is refused.
+   - **`cc-spec` and `cc-plan`, `--delegate`:** one substitution per command replaces the whole
+     section body after its first sentence ("Without `--delegate` in `$ARGUMENTS`, skip this
+     section: this session writes the spec, as above.", or "the plan"): the "With it, …"
+     paragraph and steps 1 to 6, including the envelope install, the `is live in this session`
+     case that sends the user to `/cc-orchestrate`, the `Agent(...)` dispatch and the envelope
+     clear. The replacement says: with `--delegate`, print `spec not dispatched: band agents are
+     not installed for Codex` (or `plan not dispatched: …`) and write the document in this
+     session, as above, as the source does when the envelope is refused; the written spec then
+     goes through the approval wait below (for `cc-plan`: check the task ids as Task ID
+     Requirements says, then the approval and the Phase exit branch gate). The `is live in this
+     session` case is dropped rather than rewritten, because it needs a live orchestrated run,
+     which cannot start on Codex (D1). The section heading and its first sentence stay.
+   - **`cc-stack`, step 4 of the spec/plan folder step ("Exactly one line present"):** the
+     sentence ` /cc-orchestrate start halts ORCH_DOC_LOCATION_INVALID until then.` is removed from
+     the announced text, which then ends at `re-run /cc-stack.`. The rest of the step, and of
+     `cc-stack`, is unchanged.
    - **`cc-review --spec --plan`:** print `audit not dispatched: …` and run the classic review
      below.
    - **`cc-test`, role dispatch:** print `qa not dispatched: …` and run the suite in this
@@ -183,8 +202,8 @@ The entry leaves four questions to the spec. Each is decided here, with the reas
   `<role> not dispatched: band agents are not installed for Codex` in its Codex render, for the
   eight roles `analyst`, `ux`, `spec`, `plan`, `audit`, `qa`, `docs`, `release`, followed by
   the fallback that Behavior step 4 names. Pinned per role by a test.
-- [ ] **AC5.** No committed Codex skill names `cc-orchestrate` or `cc-metrics`. Pinned by the
-  AC1 test.
+- [ ] **AC5.** No committed Codex skill names `cc-orchestrate` or `cc-metrics`, including the
+  rendered `cc-stack`, `cc-spec` and `cc-plan`, whose sources do (D1). Pinned by the AC1 test.
 - [ ] **AC6.** Each entry of `CODEX_SUBSTITUTIONS` matches its source exactly once; a unit test
   feeds `renderCodexSkill` a source missing one entry's text and gets the throw from Error
   cases.
@@ -212,8 +231,10 @@ The entry leaves four questions to the spec. Each is decided here, with the reas
 - Band agents for Codex, and making `cc-orchestrate` or `cc-metrics` work on Codex (D1, D4).
 - The instructions file for Codex (`AGENTS.md`): `[BUG-118]`.
 - The `.claude/` folder a Codex-only project gets, and paths under it or under `~/.claude/`
-  that a skill reads (for example `cc-resume`'s `~/.claude/memory/conductor-version.md`):
-  `[FEAT-085]`. AC2 covers skills, agents and environment variables, as the entry does.
+  that a skill reads (for example `cc-resume`'s `~/.claude/memory/conductor-version.md`), and
+  scripts a skill runs from `.claude/scripts/` or `scripts/` (for example `cc-spec`'s step 1,
+  `requirements.mjs check`, which Behavior step 4 leaves unchanged and which a Codex-only
+  project may not have): `[FEAT-085]`. AC2 covers skills, agents and environment variables, as the entry does.
 - Installing the superpowers plugin for Codex.
 - How well Codex follows the rendered skills in a live session; the entry does not verify it,
   and this fix is checked against the rendered text.
@@ -247,12 +268,13 @@ The entry leaves four questions to the spec. Each is decided here, with the reas
   lines 320 to 410, for where the removal goes and how `report` and `warn` are called.
 - `tests/installer/harness-commands.test.js` and the Codex cases of
   `tests/installer/deploy.test.js` near line 1112.
-- The six Phase 0 sections and the eight band-dispatch sections, in
+- The six Phase 0 sections, the eight band-dispatch sections (with the whole `--delegate`
+  sections of `cc-spec` and `cc-plan`) and `cc-stack`'s spec/plan folder step, in
   `project-template/.claude/commands/` and `global/commands/`, for the exact text each
   substitution matches.
 
 ## Complexity Estimate
 
-M: one renderer, a fixed table of about 15 substitutions, two bundled renders, an installer
+M: one renderer, a fixed table of about 16 substitutions, two bundled renders, an installer
 cleanup and their tests, all in code paths that already exist; no new surface beyond two
 skill files in a folder the installer already writes.
