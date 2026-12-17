@@ -102,42 +102,42 @@ So the AC1 and AC2 rows reproduce the bug; the AC3, AC4 and parity rows are guar
 - Modify: `project-template/.claude/hooks/post-compact.sh` (byte-identical copy of the above)
 - Test: `tests/hooks/context-guard.test.js` (import line 3; four rows after the row `post-compact.sh resets turn-count.txt to 0`, lines 98-104; the parity row, line 317)
 
-- [ ] [T-001] Tests first, then the fix
-  - [ ] [T-001-A] Modify `tests/hooks/context-guard.test.js` line 3: the `fs` import adds `symlinkSync`, `lstatSync` and `readdirSync` (Decision 3).
-  - [ ] [T-001-B] Modify `tests/hooks/context-guard.test.js`: after the row `post-compact.sh resets turn-count.txt to 0`, inside the describe `context-guard.sh`, add four rows with a one-line `// BUG-116: …` comment saying why (the hook must not write through a link it did not create). A local helper `mkOutside()` makes an `mkdtempSync(join(tmpdir(), 'cg-out-'))` directory and pushes it onto `dirs` (Decision 4). Rows, names exactly as Decision 5:
+- [X] [T-001] Tests first, then the fix
+  - [X] [T-001-A] Modify `tests/hooks/context-guard.test.js` line 3: the `fs` import adds `symlinkSync`, `lstatSync` and `readdirSync` (Decision 3).
+  - [X] [T-001-B] Modify `tests/hooks/context-guard.test.js`: after the row `post-compact.sh resets turn-count.txt to 0`, inside the describe `context-guard.sh`, add four rows with a one-line `// BUG-116: …` comment saying why (the hook must not write through a link it did not create). A local helper `mkOutside()` makes an `mkdtempSync(join(tmpdir(), 'cg-out-'))` directory and pushes it onto `dirs` (Decision 4). Rows, names exactly as Decision 5:
     - (a) AC1, `it.skipIf(WIN32)('post-compact.sh leaves a symlinked memory directory\'s target untouched (BUG-116)')`: outside dir with `turn-count.txt` = `9\n`; a project `d = mkdtempSync(...)` pushed onto `dirs`, `mkdirSync(join(d, '.claude'))`, `symlinkSync(outside, join(d, '.claude', 'memory'), 'dir')`; `runPC(d)` is `0`; the outside `turn-count.txt` reads `9\n`; `readdirSync(outside)` equals `['turn-count.txt']`.
     - (b) AC2, `it.skipIf(WIN32)('post-compact.sh never opens a symlinked turn-count.txt.tmp (BUG-116)')`: `d = mkTmp(25, 42)`; outside file `secret.txt` = `secret\n`; `symlinkSync(<outside file>, <memory>/turn-count.txt.tmp)`; `runPC(d)` is `0`; the outside file reads `secret\n`; `lstatSync(<memory>/turn-count.txt).isFile()` is `true` and its content trimmed is `'0'`; `lstatSync(<memory>/turn-count.txt.tmp).isSymbolicLink()` is `true` (the link is left where it is).
     - (c) AC3, `it.skipIf(WIN32)('post-compact.sh replaces a symlinked turn-count.txt without writing its target (BUG-116)')`: `d = mkTmp(25)`; outside file `count.txt` = `7\n`; `symlinkSync(<outside file>, <memory>/turn-count.txt)`; `runPC(d)` is `0`; the outside file reads `7\n`; `lstatSync(<memory>/turn-count.txt).isFile()` is `true` and its content trimmed is `'0'`.
     - (d) AC4, `it('post-compact.sh leaves no turn-count temp file behind (BUG-116)')` (no skip, Decision 2): `d = mkTmp(25, 42)`; `runPC(d)` is `0`; `readdirSync(<memory>).filter(n => n.startsWith('turn-count.'))` equals `['turn-count.txt']`.
-  - [ ] [T-001-C] Modify `tests/hooks/context-guard.test.js` line 317: the parity row's list becomes `['context-guard.sh', 'context-guard.ps1', 'post-compact.ps1', 'post-compact.sh']` (AC5).
-  - [ ] [T-001-D] Run `npx vitest run tests/hooks/context-guard.test.js`. Expected red, the file's full match set: in `context-guard.sh`, rows (a) and (b) FAIL (outside content `0`; in (b) also `turn-count.txt` is a symlink), rows (c) and (d) PASS, every existing row PASSES; in `context-guard.sh — session reset (BUG-056)` every row PASSES; `context-guard.ps1 — session reset (BUG-056)` is SKIPPED (no PowerShell here); in `context-guard template copies (BUG-056)` all four entries PASS (the copies are identical today). Any other result halts the task.
-  - [ ] [T-001-E] Modify `.claude/hooks/post-compact.sh`: add `  if [ -L "$_mem" ]; then exit 0; fi` before line 5, and replace line 9 `  _tmp="${_mem}/turn-count.txt.tmp"` with `  _tmp=$(mktemp "${_mem}/turn-count.XXXXXX" 2>/dev/null) || exit 0`; the result is Decision 1. Nothing else in the file changes.
-  - [ ] [T-001-F] Modify `project-template/.claude/hooks/post-compact.sh` with the same two edits; then `cmp .claude/hooks/post-compact.sh project-template/.claude/hooks/post-compact.sh` exits 0.
-  - [ ] [T-001-G] Run `npx vitest run tests/hooks/context-guard.test.js tests/hooks/shell-hook.test.js tests/hooks/hook-project-root.test.js`. Expected: every row passes; the only skips are the `context-guard.ps1 — session reset (BUG-056)` describe and any skip those files already show on `main` here (`shell-hook.test.js` resets the count through `post-compact.sh`, so it exercises the new temp-file path too).
-  - [ ] [T-001-H] `git add -u .claude/hooks/post-compact.sh project-template/.claude/hooks/post-compact.sh tests/hooks/context-guard.test.js docs/superpowers/plans/2026-12-17-bug116-post-compact-hook-writes-through-a-symlinked.md`
-  - [ ] [T-001-I] `git commit -m "fix: post-compact hook refuses a symlinked memory directory and writes the count through mktemp [BUG-116]"`
+  - [X] [T-001-C] Modify `tests/hooks/context-guard.test.js` line 317: the parity row's list becomes `['context-guard.sh', 'context-guard.ps1', 'post-compact.ps1', 'post-compact.sh']` (AC5).
+  - [X] [T-001-D] Run `npx vitest run tests/hooks/context-guard.test.js`. Expected red, the file's full match set: in `context-guard.sh`, rows (a) and (b) FAIL (outside content `0`; in (b) also `turn-count.txt` is a symlink), rows (c) and (d) PASS, every existing row PASSES; in `context-guard.sh — session reset (BUG-056)` every row PASSES; `context-guard.ps1 — session reset (BUG-056)` is SKIPPED (no PowerShell here); in `context-guard template copies (BUG-056)` all four entries PASS (the copies are identical today). Any other result halts the task.
+  - [X] [T-001-E] Modify `.claude/hooks/post-compact.sh`: add `  if [ -L "$_mem" ]; then exit 0; fi` before line 5, and replace line 9 `  _tmp="${_mem}/turn-count.txt.tmp"` with `  _tmp=$(mktemp "${_mem}/turn-count.XXXXXX" 2>/dev/null) || exit 0`; the result is Decision 1. Nothing else in the file changes.
+  - [X] [T-001-F] Modify `project-template/.claude/hooks/post-compact.sh` with the same two edits; then `cmp .claude/hooks/post-compact.sh project-template/.claude/hooks/post-compact.sh` exits 0.
+  - [X] [T-001-G] Run `npx vitest run tests/hooks/context-guard.test.js tests/hooks/shell-hook.test.js tests/hooks/hook-project-root.test.js`. Expected: every row passes; the only skips are the `context-guard.ps1 — session reset (BUG-056)` describe and any skip those files already show on `main` here (`shell-hook.test.js` resets the count through `post-compact.sh`, so it exercises the new temp-file path too).
+  - [X] [T-001-H] `git add -u .claude/hooks/post-compact.sh project-template/.claude/hooks/post-compact.sh tests/hooks/context-guard.test.js docs/superpowers/plans/2026-12-17-bug116-post-compact-hook-writes-through-a-symlinked.md`
+  - [X] [T-001-I] `git commit -m "fix: post-compact hook refuses a symlinked memory directory and writes the count through mktemp [BUG-116]"`
 
 ### Task 2: Windows skip baseline and full suite
 
 **Files:**
 - Modify: `tools/skip-baseline.json` (`ci-windows-node24`)
 
-- [ ] [T-002] Baseline, then the suite
-  - [ ] [T-002-A] Modify `tools/skip-baseline.json`: in `ci-windows-node24`, insert the three identities of Decision 5, in that order, between the `tests/hooks/codex-guard.test.js > … sh -c …` line and the `… context-guard.sh unreadable threshold file — fallback 25` line. `ci-node20` and `ci-node24` are unchanged (AC6).
-  - [ ] [T-002-B] Run `node -e "const j=require('./tools/skip-baseline.json');for(const[k,v]of Object.entries(j)){const s=[...v].sort();if(JSON.stringify(s)!==JSON.stringify(v))throw k}"`. Expected: exit 0 (every key stays sorted, as `skip-baseline.mjs` sorts the measured set).
-  - [ ] [T-002-C] Run `npm test`. Expected: exit 0, no failure; the four new rows and the parity entry add passes, no new skip (Test predictions).
-  - [ ] [T-002-D] `git add -u tools/skip-baseline.json docs/superpowers/plans/2026-12-17-bug116-post-compact-hook-writes-through-a-symlinked.md`
-  - [ ] [T-002-E] `git commit -m "test: list the BUG-116 symlink rows as Windows skips [BUG-116]"`
+- [X] [T-002] Baseline, then the suite
+  - [X] [T-002-A] Modify `tools/skip-baseline.json`: in `ci-windows-node24`, insert the three identities of Decision 5, in that order, between the `tests/hooks/codex-guard.test.js > … sh -c …` line and the `… context-guard.sh unreadable threshold file — fallback 25` line. `ci-node20` and `ci-node24` are unchanged (AC6).
+  - [X] [T-002-B] Run `node -e "const j=require('./tools/skip-baseline.json');for(const[k,v]of Object.entries(j)){const s=[...v].sort();if(JSON.stringify(s)!==JSON.stringify(v))throw k}"`. Expected: exit 0 (every key stays sorted, as `skip-baseline.mjs` sorts the measured set).
+  - [X] [T-002-C] Run `npm test`. Expected: exit 0, no failure; the four new rows and the parity entry add passes, no new skip (Test predictions).
+  - [X] [T-002-D] `git add -u tools/skip-baseline.json docs/superpowers/plans/2026-12-17-bug116-post-compact-hook-writes-through-a-symlinked.md`
+  - [X] [T-002-E] `git commit -m "test: list the BUG-116 symlink rows as Windows skips [BUG-116]"`
 
 ### Task 3: closeout
 
-- [ ] [T-003] Plan ticks
-  - [ ] [T-003-A] `git add -u docs/superpowers/plans/2026-12-17-bug116-post-compact-hook-writes-through-a-symlinked.md`, `git commit -m "docs: tick the BUG-116 plan [BUG-116]"`.
+- [X] [T-003] Plan ticks
+  - [X] [T-003-A] `git add -u docs/superpowers/plans/2026-12-17-bug116-post-compact-hook-writes-through-a-symlinked.md`, `git commit -m "docs: tick the BUG-116 plan [BUG-116]"`.
 
 ## Test list
 
-- [ ] [T-101] `tests/hooks/context-guard.test.js` (Task 1): a symlinked `.claude/memory` leaves its target's count and listing unchanged (AC1); a symlinked `turn-count.txt.tmp` is never opened, its target unchanged, the count reset in a regular file (AC2); a symlinked `turn-count.txt` is replaced, its target unchanged (AC3); a normal run leaves only `turn-count.txt` (AC4); `post-compact.sh` byte-identical in `project-template` (AC5).
-- [ ] [T-102] `tools/skip-baseline.json` (Task 2): the three symlink rows listed under `ci-windows-node24`, keys sorted (AC6).
+- [X] [T-101] `tests/hooks/context-guard.test.js` (Task 1): a symlinked `.claude/memory` leaves its target's count and listing unchanged (AC1); a symlinked `turn-count.txt.tmp` is never opened, its target unchanged, the count reset in a regular file (AC2); a symlinked `turn-count.txt` is replaced, its target unchanged (AC3); a normal run leaves only `turn-count.txt` (AC4); `post-compact.sh` byte-identical in `project-template` (AC5).
+- [X] [T-102] `tools/skip-baseline.json` (Task 2): the three symlink rows listed under `ci-windows-node24`, keys sorted (AC6).
 
 ## Commit order
 
