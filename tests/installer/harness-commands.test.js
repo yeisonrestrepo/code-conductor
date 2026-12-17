@@ -133,6 +133,11 @@ describe('renderCodexSkill (BUG-117)', () => {
     expect(() => renderCodexSkill('cc-stack', source.replace(from, ''))).toThrow('cc-stack: Codex substitution 1 matched 0 times, expected 1');
     expect(() => renderCodexSkill('cc-stack', `${source}${from}`)).toThrow('cc-stack: Codex substitution 1 matched 2 times, expected 1');
   });
+  it('keeps the closing backtick of the cc-stack announcement', () => {
+    const rendered = renderCodexSkill('cc-stack', sourceOf('cc-stack'));
+    expect(rendered).toContain('re-run /cc-stack.`');
+    expect(rendered.split('`').length % 2).toBe(1);
+  });
   it('has a preamble that names no Claude Code skill, agent or origin', () => {
     for (const token of ['Claude Code', 'written for', 'Skill(', 'Agent(']) expect(CODEX_PREAMBLE).not.toContain(token);
   });
