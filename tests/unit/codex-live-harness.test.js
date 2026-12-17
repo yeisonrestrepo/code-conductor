@@ -186,6 +186,10 @@ describe('codex-live workflow [FEAT-091]', () => {
     expect(yml).toContain('os: [ubuntu-latest, windows-latest]');
   });
 
+  it('cancels a superseded run on the same ref', () => {
+    expect(yml).toMatch(/^concurrency:\n {2}group: \$\{\{ github\.workflow \}\}-\$\{\{ github\.ref \}\}\n {2}cancel-in-progress: true$/m);
+  });
+
   it('never interpolates the dispatch input into a shell line', () => {
     const runLines = yml.split('\n').filter((l) => !/^\s*(REQUESTED|EVENT|CODEX_LIVE_RECORD):/.test(l));
     expect(runLines.filter((l) => l.includes('inputs.'))).toEqual([]);

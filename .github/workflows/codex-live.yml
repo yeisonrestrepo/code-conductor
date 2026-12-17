@@ -31,6 +31,11 @@ on:
 permissions:
   contents: read
 
+# A newer push to the same ref supersedes the run in progress.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 # The pinned Codex version. It moves by hand, in its own PR, together with the wiki's
 # "checked against" line.
 env:

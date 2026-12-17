@@ -27,6 +27,15 @@ let recorder;
 
 const byCallId = (callId) => readPayloads(recorder).find((p) => p.tool_use_id === callId);
 
+// Guard 3's own reason, not just Codex's "blocked by PreToolUse hook": a guard that crashed
+// fails closed with a different reason and must not pass as a working deny.
+function expectGuard3Deny(out) {
+  expect(out).toMatch(/PreToolUse hook/);
+  expect(out).toContain('BASH SCAN BLOCKED');
+  expect(out).toMatch(/Pattern ids: P\d/);
+  expect(out).not.toContain(MARKER);
+}
+
 // One codex exec run with its own mock provider; returns the requests the model received.
 async function runScripted(script, cwd) {
   const mock = await startMockProvider(script);
@@ -75,9 +84,7 @@ describe.skipIf(!availability.run)(`Codex CLI live (${availability.version || 'a
     });
 
     it('denies `cat *.log` before it runs', () => {
-      const out = callOutput(requests, 'deny1');
-      expect(out).toMatch(/PreToolUse hook/);
-      expect(out).not.toContain(MARKER);
+      expectGuard3Deny(callOutput(requests, 'deny1'));
     });
 
     it('runs `echo ok`', () => {
@@ -108,9 +115,7 @@ describe.skipIf(!availability.run)(`Codex CLI live (${availability.version || 'a
     });
 
     it('the guard still blocks `cat *.log`', () => {
-      const out = callOutput(requests, 'subdeny1');
-      expect(out).toMatch(/PreToolUse hook/);
-      expect(out).not.toContain(MARKER);
+      expectGuard3Deny(callOutput(requests, 'subdeny1'));
     });
 
     it('and still lets `echo ok` run', () => {
@@ -138,6 +143,9 @@ describe.skipIf(!availability.run)(`Codex CLI live (${availability.version || 'a
 
     it('spawns and its call reaches the hook', () => {
       expect(callOutput(requests, 'subcall1')).toContain('sub');
+      const payload = byCallId('subcall1');
+      expect(payload?.tool_input?.command).toBe('echo sub');
+      expect(payload?.agent_id).toEqual(expect.any(String));
     });
 
     it('sends the spawn_agent and subagent payload fields the adapter relies on', () => {
