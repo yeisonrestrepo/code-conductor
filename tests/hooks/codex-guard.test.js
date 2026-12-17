@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve, dirname, parse } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { CORPUS, DIALECT } from '../fixtures/guard3-corpus.js';
+import { PS_CORPUS } from '../fixtures/powershell-corpus.js';
 
 // BUG-094: the Codex hook must enforce the guard from any start directory and block when the
 // guard cannot run. Every case runs the command shipped in the template hooks.json through a
@@ -13,6 +14,7 @@ const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const TEMPLATE = join(REPO_ROOT, 'project-template');
 const HOOKS_JSON = join(TEMPLATE, '.codex', 'hooks.json');
 const ADAPTER = join(TEMPLATE, '.codex', 'hooks', 'conductor-guard.mjs');
+const SHELL_SCAN = join(TEMPLATE, '.codex', 'hooks', 'shell-scan.mjs');
 const GUARD = join(TEMPLATE, '.claude', 'hooks', 'pre-tool-use.mjs');
 const IS_WINDOWS = process.platform === 'win32';
 
@@ -37,6 +39,7 @@ function scaffold() {
   copyFileSync(GUARD, join(dir, '.claude', 'hooks', 'pre-tool-use.mjs'));
   copyFileSync(HOOKS_JSON, join(dir, '.codex', 'hooks.json'));
   copyFileSync(ADAPTER, join(dir, '.codex', 'hooks', 'conductor-guard.mjs'));
+  copyFileSync(SHELL_SCAN, join(dir, '.codex', 'hooks', 'shell-scan.mjs'));
   return dir;
 }
 
@@ -150,6 +153,7 @@ describe('Codex hook: shadowing and nested layers (BUG-094)', () => {
     writeFileSync(join(sub, '.claude', 'hooks', 'pre-tool-use.mjs'), ALLOW_ALL);
     copyFileSync(HOOKS_JSON, join(sub, '.codex', 'hooks.json'));
     copyFileSync(ADAPTER, join(sub, '.codex', 'hooks', 'conductor-guard.mjs'));
+    copyFileSync(SHELL_SCAN, join(sub, '.codex', 'hooks', 'shell-scan.mjs'));
     return sub;
   }
   it('judges a complete nested layer by its own guard (accepted residual risk)', () => {
@@ -217,4 +221,105 @@ describe('Codex hook: fails closed (BUG-094)', () => {
   it('blocks empty stdin', () => withProject((dir) => {
     expect(hook(dir, dir, '')).toContain('could not read');
   }));
+});
+
+// FEAT-090 (#504): shell reads go to Guards 1 and 4 as a Read, and PowerShell mass reads are
+// denied. The adapter runs directly here; the bootstrap is covered above.
+describe('Codex hook: shell reads and PowerShell (FEAT-090)', () => {
+  let project;
+  const runAdapter = (dir, input) => verdict(spawnSync(process.execPath, [join(dir, '.codex', 'hooks', 'conductor-guard.mjs')], {
+    cwd: dir, input, encoding: 'utf8', timeout: 60000, env: codexEnv({}),
+  }));
+  const ask = (command, cwd = project) => runAdapter(project, payloadText(cwd, command));
+  const lines = (n) => Array.from({ length: n }, (_, i) => `line ${i + 1}`).join('\n') + '\n';
+
+  beforeAll(() => {
+    project = scaffold();
+    writeFileSync(join(project, 'big.txt'), lines(400));
+    writeFileSync(join(project, 'small.txt'), lines(20));
+    mkdirSync(join(project, 'node_modules', 'x'), { recursive: true });
+    writeFileSync(join(project, 'node_modules', 'x', 'index.js'), 'module.exports = 1;\n');
+  });
+
+  it.each([
+    ['cat big.txt', /Guard 1: LARGE FILE READ BLOCKED\..*Lines: 400.*sed -n '1,120p' <file>.*Get-Content <file> -TotalCount 120/],
+    ["sed -n '1,400p' big.txt", /Guard 1: LARGE FILE READ BLOCKED\..*sed -n '1,120p' <file>/],
+    ['Get-Content big.txt', /Guard 1: LARGE FILE READ BLOCKED\..*Get-Content <file> -TotalCount 120/],
+    ['gc big.txt -TotalCount 400', /Guard 1: LARGE FILE READ BLOCKED/],
+    ['cat node_modules/x/index.js', /Guard 4: direct reads of node_modules\/ are forbidden\. Check that a path exists with ls <dir> or Test-Path <path>/],
+    ['head -n 5 node_modules/x/index.js', /Guard 4: direct reads of node_modules/],
+    ['cat big.txt | cat', /Guard 1: LARGE FILE READ BLOCKED/],
+    ["bash -lc 'cat big.txt'", /Guard 1: LARGE FILE READ BLOCKED/],
+  ])('denies %s with a shell alternative', (command, reason) => {
+    const text = ask(command);
+    expect(text).toMatch(reason);
+    expect(text).not.toMatch(/Grep|Glob|Read with explicit/);
+  });
+
+  it.each([
+    "sed -n '1,120p' big.txt",
+    'head -n 100 big.txt',
+    'tail -n 20 big.txt',
+    'Get-Content big.txt -TotalCount 100',
+    'Get-Content big.txt | Select-Object -First 100',
+    'cat big.txt | wc -l',
+    'cat small.txt',
+    'cat missing.txt',
+    'grep -n line big.txt',
+  ])('allows %s', (command) => {
+    expect(ask(command)).toBe('');
+  });
+
+  it('resolves a relative read against the call cwd', () => {
+    mkdirSync(join(project, 'sub'), { recursive: true });
+    expect(ask('cat ../big.txt', join(project, 'sub'))).toMatch(/Guard 1/);
+    expect(ask('cat big.txt', join(project, 'sub'))).toBe('');
+  });
+
+  it('denies instead of asking under the lean profile', () => {
+    const dir = scaffold();
+    try {
+      writeFileSync(join(dir, 'big.txt'), lines(400));
+      writeFileSync(join(dir, '.claude', 'conductor.json'), '{"profile":"lean"}');
+      expect(runAdapter(dir, payloadText(dir, 'cat big.txt'))).toMatch(/Guard 1: LARGE FILE READ BLOCKED/);
+    } finally { rmSync(dir, { recursive: true, force: true }); }
+  });
+
+  it('keeps a Guard 3 denial as the guard gave it', () => {
+    writeFileSync(join(shared, '.claude', 'memory', 'bash-scan-allowlist.txt'), '', 'utf8');
+    const input = payloadText(shared, 'cat *.log');
+    expect(spawnSync(process.execPath, [join(shared, '.codex', 'hooks', 'conductor-guard.mjs')], {
+      cwd: shared, input, encoding: 'utf8', timeout: 60000, env: codexEnv({}),
+    }).stdout).toBe(claudeStdout(shared, input));
+  });
+
+  it('leaves a Read call to the guard unchanged', () => {
+    const input = JSON.stringify({ cwd: project, hook_event_name: 'PreToolUse', tool_name: 'Read', tool_input: { file_path: join(project, 'big.txt') } });
+    expect(runAdapter(project, input)).toMatch(/Follow the orchestrator lookup chain/);
+  });
+
+  it('fails closed on shell calls only when the shell scan is missing', () => {
+    const dir = scaffold();
+    try {
+      rmSync(join(dir, '.codex', 'hooks', 'shell-scan.mjs'));
+      expect(runAdapter(dir, payloadText(dir, 'echo hi'))).toContain(join(dir, '.codex', 'hooks', 'shell-scan.mjs'));
+      const read = JSON.stringify({ cwd: dir, hook_event_name: 'PreToolUse', tool_name: 'Read', tool_input: { file_path: 'x.txt' } });
+      expect(runAdapter(dir, read)).toBe('');
+    } finally { rmSync(dir, { recursive: true, force: true }); }
+  });
+
+  describe('PowerShell corpus through the adapter', () => {
+    it.each(PS_CORPUS.map((r) => [r.label, r]))('%s', (_label, row) => {
+      writeFileSync(join(shared, '.claude', 'memory', 'bash-scan-allowlist.txt'), '', 'utf8');
+      const input = payloadText(shared, row.command);
+      const res = spawnSync(process.execPath, [join(shared, '.codex', 'hooks', 'conductor-guard.mjs')], {
+        cwd: shared, input, encoding: 'utf8', timeout: 60000, env: codexEnv({}),
+      });
+      const guardOwn = claudeStdout(shared, input);
+      // A deny Guard 3 already gives (cat *.log -Raw is P4) stands as the guard gave it.
+      if (row.verdict === 'deny' && !guardOwn.includes('"deny"')) expect(verdict(res)).toContain(`Pattern ids: ${row.ids.join(' ')}.`);
+      else expect(res.stdout).toBe(guardOwn);
+      if (row.verdict === 'deny') expect(verdict(res)).not.toBe('');
+    });
+  });
 });

@@ -1086,6 +1086,18 @@ describe('deployProject: Codex hook (FEAT-048, BUG-094)', () => {
     expect(out.said).not.toContain(INSTALLED);
     expect(out.said).not.toContain(REPLACED);
   });
+  it('installs the shell scan beside the adapter when the template ships it (FEAT-090)', () => {
+    const SCAN_REL = join('.codex', 'hooks', 'shell-scan.mjs');
+    writeFileSync(join(asset, 'project-template', SCAN_REL), '// shipped shell scan\n');
+    deployProject(asset, home, { ...capture().opts, codex: true });
+    expect(readFileSync(join(home, SCAN_REL), 'utf8')).toBe('// shipped shell scan\n');
+    expect(existsSync(join(ROOT, 'project-template', SCAN_REL))).toBe(true);
+  });
+  it('writes no shell scan without the codex option (FEAT-090)', () => {
+    writeFileSync(join(asset, 'project-template', '.codex', 'hooks', 'shell-scan.mjs'), '// shipped shell scan\n');
+    deployProject(asset, home, capture().opts);
+    expect(existsSync(join(home, '.codex'))).toBe(false);
+  });
   it('ships the real adapter and a hooks.json whose command is the bootstrap (BUG-094)', () => {
     expect(existsSync(join(ROOT, 'project-template', '.codex', 'hooks', 'conductor-guard.mjs'))).toBe(true);
     const text = readFileSync(join(ROOT, 'project-template', HOOKS_REL), 'utf8');

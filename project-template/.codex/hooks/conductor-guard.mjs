@@ -9,12 +9,16 @@
 // a trustworthy verdict, answer Claude's deny shape. Exits 0 on every path.
 import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
+import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const GUARD_TIMEOUT_MS = 60000;
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const GUARD = join(ROOT, '.claude', 'hooks', 'pre-tool-use.mjs');
+// FEAT-090: the shell scan sits beside this file. A missing or broken copy fails closed,
+// for shell calls only (see withShellScan).
+const SHELL_SCAN = join(dirname(fileURLToPath(import.meta.url)), 'shell-scan.mjs');
+const shellScan = await import(pathToFileURL(SHELL_SCAN).href).catch((e) => ({ loadError: e }));
 
 const denyJson = (reason) => JSON.stringify({
   hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: reason },
@@ -47,10 +51,57 @@ function outputFor(input) {
   return isPlainObject(parsed) ? res.stdout : denyJson(`${failed}: output was not a JSON object`);
 }
 
+// ── FEAT-090 (#504): shell reads and PowerShell on Codex ──────────────────────
+// Codex reads files only through the shell. Once the guard has allowed a shell call, the
+// shell scan denies a PowerShell mass read itself, and each plain read of a named file is
+// put to the same guard as a Read (Guards 1 and 4). A Read verdict is always a deny here,
+// an ask included, because a Codex hook cannot ask.
+const decides = (output) => {
+  try { return Boolean(JSON.parse(output)?.hookSpecificOutput?.permissionDecision); } catch { return true; }
+};
+
+const reasonOf = (output) => {
+  try { return String(JSON.parse(output).hookSpecificOutput.permissionDecisionReason || ''); } catch { return ''; }
+};
+
+// The path as the guard, running at ROOT, should see it: relative inside the project.
+function guardPath(path) {
+  const rel = relative(ROOT, path);
+  return rel && !rel.startsWith('..') && !isAbsolute(rel) ? rel : path;
+}
+
+function readVerdict(payload, read) {
+  const tool_input = { file_path: guardPath(read.path) };
+  if (read.offset !== undefined) tool_input.offset = read.offset;
+  if (read.limit !== undefined) tool_input.limit = read.limit;
+  const output = outputFor(JSON.stringify({ ...payload, tool_name: 'Read', tool_input }));
+  if (!output || !decides(output)) return '';
+  return denyJson(shellScan.shellReadDenial(reasonOf(output), read));
+}
+
+function withShellScan(input, output) {
+  if (output && decides(output)) return output;
+  let payload;
+  try { payload = JSON.parse(input); } catch { return output; }
+  if (!isPlainObject(payload) || payload.tool_name !== 'Bash') return output;
+  const command = isPlainObject(payload.tool_input) ? payload.tool_input.command : undefined;
+  if (typeof command !== 'string' || command === '') return output;
+  if (shellScan.loadError) return denyJson(`code-conductor shell scan could not load (${SHELL_SCAN}): ${shellScan.loadError.message}`);
+  const cwd = typeof payload.cwd === 'string' && payload.cwd ? resolve(ROOT, payload.cwd) : ROOT;
+  const scan = shellScan.analyzeShell(command, { cwd, resolvePath: resolve, isAbsolute });
+  if (scan.denial) return denyJson(scan.denial);
+  for (const read of scan.reads) {
+    const denial = readVerdict(payload, read);
+    if (denial) return denial;
+  }
+  return output;
+}
+
 export function main() {
   let output;
   try {
-    output = outputFor(readFileSync(0, 'utf8'));
+    const input = readFileSync(0, 'utf8');
+    output = withShellScan(input, outputFor(input));
   } catch (e) {
     output = denyJson(`code-conductor guard could not read the Codex call: ${e.message}`);
   }
