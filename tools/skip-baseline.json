@@ -156,6 +156,9 @@
   ],
   "ci-windows-node24": [
     "tests/hooks/codex-guard.test.js > Codex hook: shell matrix (BUG-094) sh -c denies a deny row and allows an allow row from a subdirectory",
+    "tests/hooks/context-guard.test.js > context-guard.sh post-compact.sh leaves a symlinked memory directory's target untouched (BUG-116)",
+    "tests/hooks/context-guard.test.js > context-guard.sh post-compact.sh never opens a symlinked turn-count.txt.tmp (BUG-116)",
+    "tests/hooks/context-guard.test.js > context-guard.sh post-compact.sh replaces a symlinked turn-count.txt without writing its target (BUG-116)",
     "tests/hooks/context-guard.test.js > context-guard.sh unreadable threshold file — fallback 25",
     "tests/hooks/guard4.test.js > Guard 4 — Read blocker for node_modules/ row16: denies with PATH restricted to an empty dir",
     "tests/hooks/verbosity-remind.test.js > verbosity-remind hooks T-14: traversal cap=40 blocks verbosity.md 45 levels above; HOME fallback emits MIN",
