@@ -100,8 +100,13 @@ constraints. Each choice, and why:
    user whose Codex runs Git Bash instead keeps the Unix rules, because Guard 3 runs both rule
    sets there (Decision 4), and gets PowerShell's alternative text in denials. That is accepted
    until a Windows session is measured. The adapter overwrites any `conductor_shell` value the
-   incoming call carries. The field can only add checks and change denial text, never lift a
-   verdict.
+   incoming call carries. The field adds checks and changes denial text. It lifts one verdict
+   only: Guard 1 on a skill file (Decision 6, the owner's ruling), where a `Read` with no limit of
+   a 400-line `SKILL.md` below a `skills` directory passes with the field and is denied without
+   it. Nothing else the field changes turns a deny or an `ask` into an allow. The exemption is
+   reachable only through the field, which the Codex adapter alone sets and always overwrites
+   with its own value. Claude Code, OpenCode and Antigravity never send it, so their `Read` of a
+   `SKILL.md` is judged as today (AC16).
 4. **Guard 3's PowerShell rules, designed for any harness, delivered for Codex.** With
    `conductor_shell: "powershell"`, Guard 3 runs its Unix checks unchanged (so `cat *.log` stays
    denied) and then four PowerShell checks, and one denial lists the ids of both. The PowerShell
@@ -110,7 +115,10 @@ constraints. Each choice, and why:
      with an argument holding `*` or `?`, quoted or not (PowerShell expands wildcards in `-Path`
      inside quotes too), unless the argument follows `-LiteralPath`. This covers W1, W2 and W3.
      Like Unix P7 (`head *.log`), a count does not save a wildcard read:
-     `Get-Content *.log -TotalCount 5` is denied.
+     `Get-Content *.log -TotalCount 5` is denied. A reader's arguments end at the first unquoted
+     `|`, `;`, `&&`, `||`, `)`, `}` or newline, so what follows is another command, judged on its
+     own. `?` is also the alias of `Where-Object`, and in `gc a.txt | ? { $_ -match 'x' }` it
+     stands after the `|`, outside the reader's arguments, so the command is allowed.
    - **PS2, listing piped into a reader:** `Get-ChildItem`, `gci`, `ls` or `dir` in command
      position, with any parameters or none (`-Recurse` is not required), followed later in the
      same pipeline by a reader from PS1, directly or inside `ForEach-Object` / `%` (W4, and also
@@ -157,13 +165,30 @@ constraints. Each choice, and why:
    `SKILL.md` and which has a directory named `skills` among its ancestors, inside or outside
    the project (for example `.agents/skills/cc-plan/SKILL.md`, 276 lines). On Codex the model
    loads a skill by reading that file whole through the shell, and several shipped skills are
-   longer than 150 lines. The names match exactly, after the adapter has resolved the path with
-   that shell's rules (Decision 7). Guard 4 still applies to such a path: a `SKILL.md` under
-   `node_modules` is denied.
+   longer than 150 lines. The guard splits the resolved path (Decision 7) on both `/` and `\`,
+   and the names match exactly, case included. On Windows, whose file system ignores case,
+   `skills\x\skill.md` therefore reads the same file but is not exempt, and a whole read of it
+   over 150 lines is denied. That is accepted: every shipped skill file is named `SKILL.md` in a
+   `skills` directory, Codex reads the path its skill list gives, and the cost is a denial that
+   names a bounded form, not a missed read. Guard 4 still applies to such a path: a `SKILL.md`
+   under `node_modules` is denied.
 7. **Paths.** The `Read` payload's `file_path` is the token resolved against the call's `cwd`
    (Codex may run in a subdirectory, and the guard runs with the project root as its working
-   directory). The adapter uses Windows path rules for `powershell` and POSIX rules for `posix`.
-   A path outside the project is judged like any `Read`. Guards 1 and 4 do not confine. When
+   directory). Tokenizing follows the shell, resolving follows the host. The shell decides how
+   the command splits into tokens and which quoting applies (Decision 1). The host's `path`
+   module, the `resolve` the adapter already imports for patch paths, turns the token into
+   `file_path`. Under `powershell` the token's `\` are first turned into `/`: PowerShell takes
+   both as separators, Windows' `resolve` accepts either, and on a POSIX host `.\big.txt` becomes
+   `./big.txt`, a file the guard can `stat`. In real use the host and the shell agree
+   (Decision 3). The split matters for the tests, which force either shell on any OS while CI
+   runs on Linux and on Windows: with the shell's own path rules, `Get-Content big.txt` forced
+   to `powershell` on Linux would resolve to `\tmp\proj\big.txt`, Guard 1 could not `stat` it and
+   would pass, and AC3 would fail (and `posix` forced on Windows would break AC1 the same way).
+   What host resolution leaves out are paths that only make sense on the other OS: a drive path
+   (`C:\x`) read under a forced `powershell` on a POSIX host, or a Git Bash path (`/c/Users/x`)
+   under `posix` on Windows. Each resolves to a path that does not exist, so Guard 1 passes it,
+   a miss as for a missing file. The tests use relative paths and paths built with the host's
+   `join`. A path outside the project is judged like any `Read`. Guards 1 and 4 do not confine. When
    `cwd` is missing or not a string, the command is not a recognised read, and Guard 3 judges it
    alone. A read cannot be attributed to a file, so it is a miss, not an error.
 8. **Order and output.** A recognised read gives two payloads: the `Bash` call first, so Guard 7
@@ -257,7 +282,8 @@ alternatives each denial names.
 - A recognised read whose `Read` guard run fails (spawn error, timeout, non-JSON output): the
   adapter denies, as for any payload today.
 - A `conductor_shell` value other than `posix` or `powershell` reaching the guard (only possible
-  from a hand-made payload): the guard treats it as absent. The field cannot narrow a check.
+  from a hand-made payload): the guard treats it as absent. Apart from the skill-file exemption
+  to Guard 1 (Decisions 3 and 6), a valid value cannot narrow a check either.
 - A PowerShell command with an unclosed quote: the Unix scanner's malformed rule applies, as it
   does to every Codex command on Windows today.
 
@@ -288,11 +314,15 @@ alternatives each denial names.
   forms gives no `Read` payload.
 - [ ] **AC6 (alternatives pass).** Every command form named in the Decision 5 texts, filled with a
   sample file of 400 lines and a count of 150, is allowed through the adapter in its own shell.
+  So that a pass cannot come from a path the guard failed to find, the same test first shows
+  the whole-file read of that sample path in that shell (`cat <path>`, `Get-Content <path>`)
+  denied by Guard 1.
 - [ ] **AC7 (PowerShell corpus).** A PowerShell corpus `POWERSHELL` in
   `tests/fixtures/guard3-corpus.js`, rows `{ label, command, verdict }` as in `CORPUS`, holds W1–W6,
   the bounded forms, case variants (`GET-CONTENT`, `Gc`), `-LiteralPath`, `& gc *.log`, quoted
   wildcards, a quoted reader name that is not in command position, `Get-ChildItem -Recurse`
-  alone, `Get-ChildItem -Recurse | Select-String x`, a non-listing subexpression, and the deny
+  alone, `Get-ChildItem -Recurse | Select-String x`, a non-listing subexpression,
+  `gc a.txt | ? { $_ -match 'x' }` as allow (PS1's argument scope ends at the `|`), and the deny
   rows `Get-ChildItem *.log | Get-Content`, `gci src | gc` and `dir *.ts | % { gc $_ }`. It is run
   through the guard directly (`Bash` with `conductor_shell: "powershell"`) and through the Codex
   adapter, and both must return every row's verdict.
@@ -333,10 +363,20 @@ alternatives each denial names.
   on both shells: in a temporary project holding a copy of `project-template/.agents/skills/`,
   `cat .agents/skills/<name>/SKILL.md` (posix) and `Get-Content .agents\skills\<name>\SKILL.md`
   (powershell) pass through the adapter for every shipped skill, the 276-line `cc-plan` among
-  them. A 400-line `SKILL.md` below a `skills` directory outside the project is allowed too, a
-  400-line `notes.md` beside it is denied by Guard 1, and `cat node_modules/x/skills/y/SKILL.md`
-  is denied by Guard 4. Without the field, a `Read` of a 400-line `SKILL.md` with no limit is
-  denied as today.
+  them. As a control, a copy of `cc-plan`'s `SKILL.md` named `COPY.md` in the same directory is
+  denied by Guard 1 on both shells, so the passes come from the exemption and not from a path
+  the guard could not find. A 400-line `skills/x/skill.md`, in lower case, is denied by Guard 1
+  (exact match, Decision 6). A 400-line `SKILL.md` below a `skills` directory outside the
+  project is allowed too, a 400-line `notes.md` beside it is denied by Guard 1, and
+  `cat node_modules/x/skills/y/SKILL.md` is denied by Guard 4. Without the field, a `Read` of a
+  400-line `SKILL.md` with no limit is denied as today.
+- [ ] **AC17 (real `stat` on both runners).** The tests for AC1, AC3, AC6 and AC16 force each
+  shell on whatever OS runs them, build their files in a temporary directory with the host's
+  `join`, and use relative tokens (`big.txt`, `.\big.txt`, `node_modules\x\index.js`). Their
+  denials by Guard 1 prove the resolved `file_path` reached a real file, and they pass on both CI
+  runners (ubuntu and windows-latest, `.github/workflows/test.yml`) with no platform skip. A unit
+  test of the adapter pins Decision 7: under `powershell`, `.\a\b.txt` resolves to the host's
+  `resolve(cwd, 'a/b.txt')`, on any OS.
 
 ## Out of Scope
 
