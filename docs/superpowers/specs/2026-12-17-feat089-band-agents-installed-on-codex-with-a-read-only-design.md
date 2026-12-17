@@ -1,6 +1,6 @@
 # FEAT-089: Band agents installed on Codex, with a read-only allowance for roles without a shell
 
-**Status:** Draft (pending independent review)
+**Status:** Approved 2026-12-17 by the owner
 
 **Item:** `[FEAT-089]` (intake of issue #505, part of the full Codex support set; it builds on
 the adapter of #503, `[BUG-120]`, and the shell-read recognition of #504, `[FEAT-090]`).
