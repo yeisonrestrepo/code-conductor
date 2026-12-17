@@ -77,6 +77,8 @@ tests/.tmp/
 /docs/*
 !/docs/149/
 /docs/149/*
+!/docs/evals/
+/docs/evals/*
 !/docs/feat-040/
 /docs/feat-040/*
 !/docs/launch/
@@ -94,6 +96,7 @@ tests/.tmp/
 !/docs/149/after.png
 !/docs/149/before.png
 !/docs/RELEASE-CLOSEOUT.md
+!/docs/evals/feat084-strict-vs-lean.md
 !/docs/feat-040/after.png
 !/docs/feat-040/before.png
 !/docs/launch/LAUNCH-CHECKLIST.md
@@ -260,6 +263,7 @@ tests/.tmp/
 !/docs/superpowers/plans/2026-12-08-feat083-multi-harness-scope-in-the-public-project.md
 !/docs/superpowers/plans/2026-12-17-bug116-post-compact-hook-writes-through-a-symlinked.md
 !/docs/superpowers/plans/2026-12-17-feat084-profile-setting.md
+!/docs/superpowers/plans/2026-12-17-feat084-strict-vs-lean-profile-eval.md
 !/docs/superpowers/plans/pillar-3/2026-12-07-feat080-orchestration-eval-harness.md
 !/docs/superpowers/specs/2026-06-09-bug001-cc-compact-design.md
 !/docs/superpowers/specs/2026-06-09-bug002-spec-read-budget-design.md
@@ -412,6 +416,7 @@ tests/.tmp/
 !/docs/superpowers/specs/2026-12-08-feat083-multi-harness-scope-in-the-public-project-design.md
 !/docs/superpowers/specs/2026-12-17-bug116-post-compact-hook-writes-through-a-symlinked-design.md
 !/docs/superpowers/specs/2026-12-17-feat084-profile-setting-design.md
+!/docs/superpowers/specs/2026-12-17-feat084-strict-vs-lean-profile-eval-design.md
 !/docs/superpowers/specs/pillar-3/2026-12-07-feat080-orchestration-eval-harness-design.md
 # --- END tracked-surface block (BUG-042) ---
 
