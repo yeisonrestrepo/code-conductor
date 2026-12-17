@@ -982,6 +982,12 @@ describe('deployProject: Codex hook (FEAT-048, BUG-094)', () => {
     deployProject(asset, home, { ...capture().opts, codex: true });
     expect(readFileSync(join(home, HOOKS_REL), 'utf8')).toBe(written);
   });
+  it('installs the read-only grammar beside the adapter with the codex option (FEAT-089)', () => {
+    const rel = join('.codex', 'hooks', 'conductor-read-only.mjs');
+    writeFileSync(join(asset, 'project-template', rel), '// shipped grammar\n');
+    deployProject(asset, home, { ...capture().opts, codex: true });
+    expect(readFileSync(join(home, rel), 'utf8')).toBe('// shipped grammar\n');
+  });
   it('ships a UserPromptSubmit bootstrap that targets the context adapter and never the guard', () => {
     const command = OURS_CONTEXT.hooks[0].command;
     expect(command.startsWith('node -e "')).toBe(true);
@@ -1133,6 +1139,35 @@ describe('deployProject: cc-* commands for Antigravity and Codex (FEAT-048)', ()
     expect(readFileSync(join(home, '.agents', 'workflows', 'mine.md'), 'utf8')).toBe('host');
     expect(readFileSync(join(home, '.agents', 'skills', 'mine', 'SKILL.md'), 'utf8')).toBe('host');
     expect(readFileSync(join(home, WORKFLOW), 'utf8')).toBe('workflow\n');
+  });
+
+  // FEAT-089 (#505): the band agents ship to .codex/agents/ beside the host's own.
+  const CODEX_AGENT = join('.codex', 'agents', 'conductor-audit.toml');
+  const READ_ONLY = join('.codex', 'hooks', 'conductor-read-only.mjs');
+  const shipCodexAgent = () => {
+    mkdirSync(join(asset, 'project-template', '.codex', 'agents'), { recursive: true });
+    writeFileSync(join(asset, 'project-template', CODEX_AGENT), 'name = "conductor-audit"\n');
+  };
+  it('installs the band agents as Codex agents with codex, keeping the host\'s own (FEAT-089)', () => {
+    shipCodexAgent();
+    mkdirSync(join(home, '.codex', 'agents'), { recursive: true });
+    writeFileSync(join(home, '.codex', 'agents', 'reviewer.toml'), 'host');
+    writeFileSync(join(home, CODEX_AGENT), 'stale');
+    const out = capture();
+    deployProject(asset, home, { ...out.opts, codex: true });
+    expect(readFileSync(join(home, CODEX_AGENT), 'utf8')).toBe('name = "conductor-audit"\n');
+    expect(readFileSync(join(home, '.codex', 'agents', 'reviewer.toml'), 'utf8')).toBe('host');
+    expect(out.said).toContain('code-conductor: installed the band agents as Codex agents in .codex/agents/');
+  });
+  it('installs no Codex agent without codex (FEAT-089)', () => {
+    shipCodexAgent();
+    deployProject(asset, home, { ...capture().opts, antigravity: true, opencode: true });
+    expect(existsSync(join(home, '.codex'))).toBe(false);
+  });
+  it('the shipped template carries a Codex agent per band agent and the read-only grammar (FEAT-089)', () => {
+    const agents = readdirSync(join(ROOT, 'project-template', '.claude', 'agents')).filter((f) => f.endsWith('.md'));
+    expect(readdirSync(join(ROOT, 'project-template', '.codex', 'agents')).sort()).toEqual(agents.map((f) => `conductor-${f.slice(0, -3)}.toml`).sort());
+    expect(existsSync(join(ROOT, 'project-template', READ_ONLY))).toBe(true);
   });
 
   // BUG-117: an earlier install shipped cc-orchestrate and cc-metrics, which cannot run on Codex.

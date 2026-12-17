@@ -3,7 +3,7 @@ name: cc-lang
 description: "(Conductor) Switch response language for this session. Use when the user asks for /cc-lang or cc-lang."
 ---
 
-> code-conductor: in this skill, Read, Grep and Glob mean reading and searching files with your shell; Edit and Write mean your file-editing tool; Bash means your shell. `$ARGUMENTS` and an `ARGUMENTS:` line mean the text the user gave with the skill. Band agents are not installed for Codex: a step that would need one says what to do instead.
+> code-conductor: in this skill, Read, Grep and Glob mean reading and searching files with your shell; Edit and Write mean your file-editing tool; Bash means your shell. `$ARGUMENTS` and an `ARGUMENTS:` line mean the text the user gave with the skill. A step that dispatches a code-conductor agent names it as `conductor-<role>`: spawn that agent with `agent_type` set to exactly that name, and give it the brief the step describes as its message.
 
 
 Switch the response language for this session.

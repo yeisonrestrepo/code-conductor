@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSyn
 import { tmpdir } from 'node:os';
 import { join, resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { AGENT_NAME_PREFIX, AGENT_PREAMBLE, AGENT_SOURCE_DIR, ANTIGRAVITY_AGENT_PREAMBLE, ANTIGRAVITY_PLUGIN_DIR, CODEX_BUNDLED_SKILLS, CODEX_EXCLUDED, CODEX_PREAMBLE, CODEX_SUBSTITUTIONS, OPENCODE_PREAMBLE, PREAMBLE, SOURCE_DIRS, renderAgent, renderAll, renderAntigravityAgent, renderBundledSkill, renderCodexSkill, renderCommand, staleRenders } from '../../lib/installer/harness-commands.mjs';
+import { AGENT_NAME_PREFIX, AGENT_PREAMBLE, AGENT_SOURCE_DIR, ANTIGRAVITY_AGENT_PREAMBLE, ANTIGRAVITY_PLUGIN_DIR, CODEX_AGENT_DIR, CODEX_BUNDLED_SKILLS, CODEX_EXCLUDED, CODEX_READ_FORMS, CODEX_PREAMBLE, CODEX_SUBSTITUTIONS, OPENCODE_PREAMBLE, PREAMBLE, SOURCE_DIRS, renderAgent, renderAll, renderAntigravityAgent, renderBundledSkill, renderCodexAgent, renderCodexSkill, renderCommand, staleRenders } from '../../lib/installer/harness-commands.mjs';
 
 // FEAT-048 slice 3 (#97): agy workflows and Codex skills are rendered from the cc-* sources.
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
@@ -176,12 +176,14 @@ describe('rendered files stay in sync with the sources (drift)', () => {
     const sources = SOURCE_DIRS.flatMap((d) => readdirSync(join(ROOT, d)).filter((f) => /^cc-.*\.md$/.test(f)));
     const agents = readdirSync(join(ROOT, AGENT_SOURCE_DIR)).filter((f) => f.endsWith('.md'));
     expect(agents.length).toBeGreaterThan(0);
-    expect(rendered.size).toBe(sources.length * 2 + (sources.length - CODEX_EXCLUDED.length) + CODEX_BUNDLED_SKILLS.length + agents.length * 2);
+    expect(rendered.size).toBe(sources.length * 2 + (sources.length - CODEX_EXCLUDED.length) + CODEX_BUNDLED_SKILLS.length + agents.length * 3);
     expect([...rendered.keys()].filter((k) => k.startsWith('.opencode/command/'))).toHaveLength(sources.length);
     expect([...rendered.keys()].filter((k) => k.startsWith('.opencode/agent/')).sort())
       .toEqual(agents.map((f) => `.opencode/agent/conductor-${f}`).sort());
     expect([...rendered.keys()].filter((k) => k.startsWith(`${ANTIGRAVITY_PLUGIN_DIR}/agents/`)).sort())
       .toEqual(agents.map((f) => `${ANTIGRAVITY_PLUGIN_DIR}/agents/conductor-${f}`).sort());
+    expect([...rendered.keys()].filter((k) => k.startsWith(`${CODEX_AGENT_DIR}/`)).sort())
+      .toEqual(agents.map((f) => `${CODEX_AGENT_DIR}/conductor-${f.slice(0, -3)}.toml`).sort());
   });
   const codexSkillDirs = () => [
     ...SOURCE_DIRS.flatMap((d) => readdirSync(join(ROOT, d))).filter((f) => /^cc-.*\.md$/.test(f)).map((f) => f.slice(0, -3)).filter((n) => !CODEX_EXCLUDED.includes(n)),
@@ -308,23 +310,81 @@ describe('committed Codex skills (BUG-117)', () => {
   it.each(files)('%s says nothing about Claude Code and names no excluded command', (rel) => {
     for (const token of ['Claude Code', 'written for', 'cc-orchestrate', 'cc-metrics']) expect(read(rel)).not.toContain(token);
   });
-  const forbidden = ['Skill(', 'Agent(', 'subagent_type', 'CLAUDE_CODE_', '`Explore`', '~/.claude/skills', 'brainstorming', 'writing-plans', 'subagent-driven-development', 'Superpowers skill', 'orchestrate.mjs" envelope', 'orchestrate.mjs" start'];
+  const forbidden = ['Skill(', 'Agent(', 'subagent_type', 'CLAUDE_CODE_', '`Explore`', '~/.claude/skills', 'brainstorming', 'writing-plans', 'subagent-driven-development', 'Superpowers skill', 'orchestrate.mjs" start', 'band agents are not installed for Codex'];
   it.each(files)('%s names no tool, skill, agent or variable the Codex install lacks', (rel) => {
     const text = read(rel);
     for (const token of forbidden) expect(text).not.toContain(token);
     for (const [, name] of text.matchAll(/the `([^`]+)` skill/g)) expect(dirs).toContain(name);
   });
-  const ROLES = [
-    ['analyst', 'cc-spec', 'and continue without it.'],
-    ['ux', 'cc-spec', 'and continue without it.'],
-    ['spec', 'cc-spec', 'and write the spec in this session, as above.'],
-    ['plan', 'cc-plan', 'and write the plan in this session, as above.'],
-    ['audit', 'cc-review', 'and run the classic review below, against that spec and plan.'],
-    ['qa', 'cc-test', 'and continue with the flow below, running the suite in this session.'],
-    ['docs', 'cc-docs', 'and stop: never write the documentation in this session.'],
-    ['release', 'cc-release', 'and stop: never edit the release files in this session.'],
-  ];
-  it.each(ROLES)('%s: %s prints the not-dispatched line and its fallback', (role, skill, fallback) => {
-    expect(read(`${skill}/SKILL.md`)).toContain(`\`${role} not dispatched: band agents are not installed for Codex\` ${fallback}`);
+  // FEAT-089: the dispatch names the Codex agent and its agent_type explicitly, because Codex
+  // tells its model to omit agent_type unless asked.
+  const ROLES = [['analyst', 'cc-spec'], ['ux', 'cc-spec'], ['spec', 'cc-spec'], ['plan', 'cc-plan'], ['audit', 'cc-review'], ['qa', 'cc-test'], ['docs', 'cc-docs'], ['release', 'cc-release']];
+  it.each(ROLES)('%s: %s dispatches conductor-%s with its agent_type named', (role, skill) => {
+    const text = read(`${skill}/SKILL.md`);
+    expect(text).toContain(`the Codex agent \`conductor-${role}\` (spawn it with \`agent_type\` set to \`conductor-${role}\`)`);
+    expect(text).not.toContain(`${role} not dispatched: band agents`);
+  });
+  it.each(ROLES)('%s: the agent %s dispatches ships as a Codex agent', (role) => {
+    expect(readdirSync(join(ROOT, 'project-template', CODEX_AGENT_DIR))).toContain(`conductor-${role}.toml`);
+  });
+});
+
+// FEAT-089 (#505): band agents become Codex project agents in .codex/agents/.
+describe('renderCodexAgent', () => {
+  // A minimal TOML reader for the three keys the render writes, so the shape is checked as TOML.
+  const parseToml = (text) => {
+    const m = /^name = ("(?:[^"\\]|\\.)*")\ndescription = ("(?:[^"\\]|\\.)*")\ndeveloper_instructions = '''\n([\s\S]*)'''\n$/.exec(text);
+    return m ? { name: JSON.parse(m[1]), description: JSON.parse(m[2]), developer_instructions: m[3] } : null;
+  };
+  it('names the agent conductor-<role>, keeps the description and puts the body after the preamble', () => {
+    const toml = parseToml(renderCodexAgent('audit', AGENT('Read, Grep, Glob')));
+    expect(toml.name).toBe('conductor-audit');
+    expect(toml.description).toBe('Review it.');
+    expect(toml.developer_instructions.endsWith('\n\nYou are audit.\n')).toBe(true);
+  });
+  it('sets no model, sandbox or tool key, and drops the Claude Code-only keys', () => {
+    const text = renderCodexAgent('proxy', AGENT('Read').replace('default-model: opus', 'model: haiku'));
+    expect(text).not.toMatch(/^(model|sandbox_mode|tools|default-model|omitClaudeMd)\b/m);
+    expect(text).not.toContain('haiku');
+  });
+  it('tells a role without a shell the read-only forms, and no edit tool unless it has one', () => {
+    const text = renderCodexAgent('audit', AGENT('Read, Grep, Glob'));
+    expect(text).toContain('You have no shell.');
+    for (const form of CODEX_READ_FORMS) expect(text).toContain(`\`${form}\``);
+    expect(text).not.toContain('apply_patch');
+    expect(renderCodexAgent('docs', AGENT('Read, Grep, Glob, Edit'))).toContain('apply_patch');
+  });
+  it('tells a role with a shell that Bash is its shell, not the read-only list', () => {
+    const text = renderCodexAgent('qa', AGENT('Read, Grep, Glob, Bash'));
+    expect(text).toContain('Bash means your shell');
+    expect(text).not.toContain('You have no shell.');
+  });
+  it('keeps a description with quotes and backslashes parseable', () => {
+    const text = renderCodexAgent('audit', '---\ndescription: "Say \\"hi\\" C:\\\\x"\ntools: Read\n---\n\nbody\n');
+    expect(parseToml(text).description).toBe('Say "hi" C:\\x');
+  });
+  it("throws when the body holds ''', which a TOML literal string cannot", () => {
+    expect(() => renderCodexAgent('odd', `${AGENT('Read')}x '''\n`)).toThrow("odd: the body contains '''");
+  });
+  it('throws naming the agent and the tool when a tool has no Codex mapping', () => {
+    expect(() => renderCodexAgent('odd', AGENT('Read, WebFetch'))).toThrow('odd: tool "WebFetch" has no Codex mapping');
+  });
+  it('renders a CRLF source like its LF form', () => {
+    expect(renderCodexAgent('audit', AGENT('Read').replace(/\n/g, '\r\n'))).toBe(renderCodexAgent('audit', AGENT('Read')));
+  });
+  it('every committed Codex agent parses and is named after its file', () => {
+    const dir = join(ROOT, 'project-template', CODEX_AGENT_DIR);
+    const files = readdirSync(dir);
+    expect(files.length).toBe(readdirSync(join(ROOT, AGENT_SOURCE_DIR)).filter((f) => f.endsWith('.md')).length);
+    for (const f of files) expect(parseToml(readFileSync(join(dir, f), 'utf8'))?.name, f).toBe(f.slice(0, -5));
+  });
+});
+
+// The forms the preamble names must be ones the read-only grammar accepts, or a role would be
+// told to run a command the guard then denies.
+describe('CODEX_READ_FORMS', () => {
+  it('matches the grammar shipped beside the Codex guard', async () => {
+    const { READ_ONLY_FORMS } = await import('../../project-template/.codex/hooks/conductor-read-only.mjs');
+    expect(CODEX_READ_FORMS).toEqual(READ_ONLY_FORMS);
   });
 });
