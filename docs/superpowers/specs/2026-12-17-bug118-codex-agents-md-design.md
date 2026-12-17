@@ -72,6 +72,13 @@ Causes: `MERGED_ROOT_FILES` in `lib/installer/deploy.mjs` maps `CLAUDE.md` to `C
   commands find the rules file there. Until then, a field written to `CLAUDE.md` by a Claude Code command in a
   `--codex` project must be copied to `AGENTS.md` by hand.
 
+### Review round 2 (security)
+
+- **No repository-controlled text reaches a file outside the project.** The carry-over copies `- <Field>: <value>`
+  lines from the checkout's `CLAUDE.md`. When `AGENTS.md` resolves, through a symlink, outside the project's real
+  path, the carry-over is skipped with a warning. That target can still receive only the fixed template block, as a
+  symlinked `CLAUDE.md` always could; the `@AGENTS.md` import is fixed text too.
+
 ## Acceptance criteria
 
 - AC1 `--project --codex` in an empty project writes `AGENTS.md` (the template, byte for byte) and no `CLAUDE.md`.
