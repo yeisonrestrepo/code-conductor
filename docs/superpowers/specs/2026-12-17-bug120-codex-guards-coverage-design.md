@@ -24,12 +24,19 @@ is already `.*`, so nobody has to trust the hooks again).
 2. **`apply_patch`.** `tool_input.command` is parsed with the OpenCode plugin's strict grammar
    (same `MARKER`, pinned by a test). Each file becomes one guard call: `Add File` → `Write`,
    `Update File` / `Delete File` → `Edit`, a `Move to` target → `Write`. Paths resolve against
-   the call's `cwd` and must sit strictly inside the project. A patch that does not parse, names
-   no file, or has a `\`, absolute or outside path is denied. The first denial denies the patch.
-3. **Collaboration tools.** Matched with and without the `collaboration` namespace:
+   the call's `cwd` and must sit strictly inside the project, judged on the real path (the
+   deepest existing ancestor is resolved, so a symlink or junction pointing out is caught; a
+   dangling link denies). A patch that does not parse, names no file, or has a `\`, absolute or
+   outside path is denied. Inside a file section only hunk lines (`+`, `-`, space, `@@`, empty)
+   and exact markers are accepted; outside one only exact markers and empty lines. A line whose
+   first text after Unicode White_Space or U+FEFF is `***` must be an exact marker, because
+   Codex's Rust parser trims U+0085 where JS `trim()` does not. The first denial denies the patch.
+3. **Collaboration tools.** Matched by name with or without any namespace prefix:
    `spawn_agent` → `Agent` (`agent_type`, `task_name`, `message` → `subagent_type`, `description`,
    `prompt`), `send_message`, `followup_task`, `send_input`, `resume_agent` → `SendMessage`. Any
-   other `collaboration*` tool called by a band role is denied; from anyone else it passes as today.
+   other tool whose name contains `collab`, `agent`, `spawn`, `followup`, `send_input` or
+   `send_message` (for example `close_agent`, `spawn_agents_on_csv`) is denied for a band role;
+   from anyone else it passes as today.
 4. **No ask reaches Codex.** A guard `ask` is rewritten to `deny`, with the guard's reason and a
    note that Codex cannot ask. Every other reply passes byte for byte, as before.
 5. **Lean on Codex** means deny. The installer reports it when `--codex` and `--profile lean`
@@ -53,7 +60,12 @@ installer report line and the wiki's Codex table change.
   `apply_patch` instructions ask for relative paths, so the cost should be small.
 - **`send_input` and `resume_agent`** (the older multi-agent tool names) are mapped to
   `SendMessage` in addition to the issue's three, so the older catalogue is covered too.
-- **Unknown `collaboration*` tools from the main session or a non-band subagent pass** (the
+- **A bare `agent_type` such as `docs` stays `codex:docs`**, as the issue's table and BUG-108
+  require. Taking it for a band role would also exempt it from Guard 6's write surface during a
+  run, which band roles skip. `conductor-<role>`, the name #505 installs, is the band role.
+- **Lines outside a file section other than markers and empty lines are denied**, so a patch
+  wrapped in a heredoc (`apply_patch <<'EOF'`) is refused; the issue says Codex sends the bare patch.
+- **Unknown multi-agent tools from the main session or a non-band subagent pass** (the
   guard allows tool names it does not know); only band roles are denied, as the issue states.
 - **Guard 2 now denies on Codex for the main session too**: overwriting with `Add File` is
   refused with a note; editing with `Update File` remains the path.

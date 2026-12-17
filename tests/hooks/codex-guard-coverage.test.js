@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { spawnSync } from 'node:child_process';
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -165,6 +165,42 @@ describe('patch: judged file by file, fails closed (BUG-120)', () => {
   ])('denies an apply_patch with %s', (_label, tool_input) => {
     expect(decision(call({ tool_name: 'apply_patch', tool_input }))).toBe('deny');
   });
+  // Review of 0decdee: Rust's trim strips U+0085, so Codex may read these as markers.
+  it.each(['\u0085', '\u00a0', '\u2028', '\ufeff', '\u3000'])('denies a marker hidden behind U+%s', (ws) => {
+    for (const target of ['../evil.txt', 'src/existing.js']) {
+      const r = call(applyPatch(patch('*** Add File: ok.txt', '+x', `${ws}*** Add File: ${target}`, '+y')));
+      expect(decision(r)).toBe('deny');
+    }
+  });
+  it.each([
+    ['a non-hunk line in a file section', patch('*** Update File: src/existing.js', 'junk', '-one', '+uno'), 'not part of a hunk'],
+    ['a line outside any file section', ['*** Begin Patch', 'junk', '*** Add File: src/n.js', '+x', '*** End Patch'].join('\n'), 'outside any file section'],
+    ['a line after End Patch', [patch('*** Add File: src/n.js', '+x'), 'junk'].join('\n'), 'outside any file section'],
+  ])('denies %s', (_label, text, why) => {
+    expect(reason(call(applyPatch(text)))).toContain(why);
+  });
+  it('denies a path through a junction or directory link that points outside the project', () => {
+    const outside = realpathSync(mkdtempSync(join(tmpdir(), 'cc-codex-out-')));
+    try {
+      symlinkSync(outside, join(dir, 'out'), 'junction');
+      const r = call(applyPatch(patch('*** Add File: out/x.txt', '+x')));
+      expect(decision(r)).toBe('deny');
+      expect(reason(r)).toContain('outside the project');
+    } finally { rmSync(outside, { recursive: true, force: true }); }
+  });
+  it('denies a path through a file symlink that points outside the project, where symlinks can be made', (ctx) => {
+    const outside = realpathSync(mkdtempSync(join(tmpdir(), 'cc-codex-out-')));
+    try {
+      writeFileSync(join(outside, 'secret.txt'), 's');
+      try { symlinkSync(join(outside, 'secret.txt'), join(dir, 'src', 'link.txt'), 'file'); } catch { ctx.skip(); }
+      const r = call(applyPatch(patch('*** Update File: src/link.txt', '@@', '-s', '+t')));
+      expect(reason(r)).toContain('outside the project');
+    } finally { rmSync(outside, { recursive: true, force: true }); }
+  });
+  it('denies a path through a dangling link, where symlinks can be made', (ctx) => {
+    try { symlinkSync(join(dir, 'nowhere'), join(dir, 'dangling'), 'dir'); } catch { ctx.skip(); }
+    expect(reason(call(applyPatch(patch('*** Add File: dangling/x.txt', '+x'))))).toContain('does not resolve');
+  });
   it('keeps the strict marker grammar identical to the OpenCode plugin', () => {
     const marker = (file) => /^const MARKER = (.*);$/m.exec(readFileSync(file, 'utf8'))?.[1];
     expect(marker(ADAPTER)).toBeTruthy();
@@ -189,6 +225,13 @@ describe('identity and collaboration tools (BUG-120)', () => {
     const r = call({ tool_name: 'collaborationclose_agent', tool_input: {}, agent_type: 'conductor-audit' });
     expect(decision(r)).toBe('deny');
     expect(reason(r)).toContain('collaborationclose_agent');
+  });
+  it.each(['spawn_agents_on_csv', 'close_agent', 'wait_agent'])('the unknown multi-agent tool %s from a band role is denied', (tool_name) => {
+    expect(decision(call({ tool_name, tool_input: {}, agent_type: 'conductor-audit' }))).toBe('deny');
+  });
+  it('multi_agent__spawn_agent from a band role in a live run is denied as Agent', () => {
+    liveRun();
+    expect(reason(call({ tool_name: 'multi_agent__spawn_agent', tool_input: {}, agent_type: 'conductor-audit' }))).toContain('ORCH_NESTED_DISPATCH: Agent');
   });
   it('an unknown collaboration tool from the main session passes', () => {
     expect(call({ tool_name: 'collaborationclose_agent', tool_input: {} })).toBeNull();

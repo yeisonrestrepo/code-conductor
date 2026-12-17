@@ -11,8 +11,8 @@
 // whenever the guard cannot give a trustworthy verdict, answer Claude's deny shape.
 // Exits 0 on every path.
 import { spawnSync } from 'node:child_process';
-import { readFileSync, realpathSync } from 'node:fs';
-import { dirname, join, resolve, sep } from 'node:path';
+import { lstatSync, readFileSync, realpathSync } from 'node:fs';
+import { dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const GUARD_TIMEOUT_MS = 60000;
@@ -32,18 +32,40 @@ const realOr = (p) => { try { return realpathSync(p); } catch { return resolve(p
 // The grammar is the OpenCode plugin's (FEAT-048); a test keeps MARKER identical to it.
 // A patch path must stay inside the project. No `\`, no absolute form, and the resolved
 // path must sit strictly below the project directory (the directory itself is refused).
+// Containment is judged on the real path: the deepest existing ancestor is resolved, so a
+// symlink or junction inside the project that points out of it is caught.
 function confine(p, cwd) {
   if (p.includes('\\')) return { why: 'contains "\\"' };
   if (p.startsWith('/') || /^[A-Za-z]:/.test(p)) return { why: 'is absolute' };
   const root = realOr(ROOT);
-  const abs = resolve(cwd, p);
-  if (!abs.startsWith(root + sep)) return { why: 'resolves outside the project' };
-  return { path: abs };
+  const real = realTarget(resolve(cwd, p));
+  if (!real) return { why: 'has a link in its path that does not resolve' };
+  if (!real.startsWith(root + sep)) return { why: 'resolves outside the project' };
+  return { path: real };
+}
+
+// The real path of abs: its deepest existing ancestor resolved, plus the parts that do not
+// exist yet. null when a part exists but cannot be resolved (a dangling link), so it fails closed.
+function realTarget(abs) {
+  for (let dir = abs; ; dir = dirname(dir)) {
+    try { return join(realpathSync(dir), relative(dir, abs)); } catch {
+      try { lstatSync(dir); return null; } catch { /* absent: try the parent */ }
+    }
+    if (dirname(dir) === dir) return null;
+  }
 }
 
 // Exact, column-0 markers only. The path group admits no leading or trailing whitespace
 // and cannot be empty, so every malformed marker fails the match and blocks the patch.
 const MARKER = /^\*\*\* (?:(Begin Patch|End Patch|End of File)|(Add File|Update File|Delete File|Move to): (\S(?:.*\S)?))$/;
+
+// Rust's str::trim, which Codex's parser uses, strips Unicode White_Space (U+0085 included);
+// JS trim() does not strip U+0085 but does strip U+FEFF. Both sets count as leading space here.
+const LEADING_SPACE = /^[\p{White_Space}\uFEFF]*/u;
+const looksLikeMarker = (line) => line.replace(LEADING_SPACE, '').startsWith('***');
+// Inside a file section only the hunk grammar is accepted: added, removed and context lines,
+// @@ headers and empty lines. Anything else could be read as something else by Codex.
+const HUNK_LINE = /^(?:[+\- ]|@@|$)/;
 
 const patchDenied = (why) => ({ block: `code-conductor guard blocked "apply_patch": ${why}` });
 
@@ -53,9 +75,10 @@ function parsePatch(text, cwd) {
   let cur = null;
   for (const raw of text.split('\n')) {
     const line = raw.replace(/\r$/, '');
-    if (line.trim().startsWith('***')) {
+    if (looksLikeMarker(line)) {
       const m = MARKER.exec(line);
       if (!m) return patchDenied(`the patch has a \`***\` line that is not an exact marker: ${JSON.stringify(line)}`);
+      if (m[1] === 'End Patch') cur = null;
       if (m[1]) continue;
       const where = confine(m[3], cwd);
       if (where.why) return patchDenied(`the patch path ${JSON.stringify(m[3])} ${where.why}`);
@@ -68,7 +91,9 @@ function parsePatch(text, cwd) {
       files.push(cur);
       continue;
     }
-    if (!cur) continue;
+    if (!cur && line === '') continue;
+    if (!cur) return patchDenied(`the patch has a line outside any file section: ${JSON.stringify(line)}`);
+    if (!HUNK_LINE.test(line)) return patchDenied(`the patch has a line that is not part of a hunk: ${JSON.stringify(line)}`);
     if (line.startsWith('+')) cur.added.push(line.slice(1));
     else if (line.startsWith('-')) cur.removed.push(line.slice(1));
   }
@@ -94,8 +119,7 @@ function patchCalls(input, cwd) {
 
 // ── Collaboration tools (Guard 6) and identity (Guards 5, 6, 7) ───────────────────
 // Codex joins a tool's namespace and name (collaborationspawn_agent); the model catalogue
-// decides which multi-agent version runs, so each name is matched with and without it.
-const COLLAB_NS = 'collaboration';
+// decides which multi-agent version runs, so each name is matched with or without a namespace.
 const COLLAB_TOOLS = {
   spawn_agent: 'Agent',
   send_message: 'SendMessage',
@@ -103,7 +127,10 @@ const COLLAB_TOOLS = {
   send_input: 'SendMessage',
   resume_agent: 'SendMessage',
 };
-const bareName = (name) => (name.startsWith(COLLAB_NS) ? name.slice(COLLAB_NS.length).replace(/^(?:__|[._:/])/, '') : name);
+// Any namespace counts, not only collaboration: multi_agent__spawn_agent is spawn_agent.
+const bareName = (name) => Object.keys(COLLAB_TOOLS).find((bare) => name === bare || name.endsWith(bare));
+// A tool name that sounds like multi-agent work but is not one the adapter knows.
+const COLLAB_VERBS = /collab|agent|spawn|followup|send_input|send_message/i;
 
 // The installer names the band agents conductor-<role>; the guard knows them by role. Any
 // other name is namespaced, so a host agent named after a role is never taken for it (BUG-108).
@@ -111,7 +138,8 @@ const AGENT_PREFIX = 'conductor-';
 const roleOf = (agent) => (agent.startsWith(AGENT_PREFIX) && agent.length > AGENT_PREFIX.length ? agent.slice(AGENT_PREFIX.length) : `codex:${agent}`);
 
 function collabCall(name, input) {
-  const tool = COLLAB_TOOLS[bareName(name)];
+  const bare = bareName(name);
+  const tool = bare && COLLAB_TOOLS[bare];
   if (tool === 'Agent') {
     const subagent = isText(input.agent_type) ? roleOf(input.agent_type) : undefined;
     return ['Agent', { ...input, subagent_type: subagent, description: input.task_name, prompt: input.message }];
@@ -126,7 +154,7 @@ function mapCall(payload, isBandRole) {
   if (name === 'apply_patch') return patchCalls(input, typeof payload.cwd === 'string' ? realOr(payload.cwd) : realOr(ROOT));
   const collab = collabCall(name, input);
   if (collab) return { calls: [collab] };
-  if (name.startsWith(COLLAB_NS) && isBandRole) {
+  if (COLLAB_VERBS.test(name) && isBandRole) {
     return { block: `code-conductor guard blocked "${name}": a band role may not use a collaboration tool the guard does not know` };
   }
   return { asIs: true };
