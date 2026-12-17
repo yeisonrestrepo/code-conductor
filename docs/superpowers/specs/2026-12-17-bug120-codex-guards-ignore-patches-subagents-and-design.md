@@ -20,8 +20,11 @@ Codex 0.178.0 sends what Guards 2, 5, 6 and 7 need, under names the guard does n
   logs "no guard registered" and allows;
 - a subagent dispatch is `tool_name: "collaborationspawn_agent"` (namespace `collaboration` and
   name `spawn_agent` joined) with `agent_type`, `task_name` and `message` in `tool_input`;
-  `send_message` and `followup_task` live in the same namespace. None of them is `Agent` or
-  `SendMessage`, so Guard 6 never runs;
+  `send_message` and `followup_task` live in the same namespace. With the multi-agent v1 tools
+  (Codex 0.178.0 with `gpt-5.6-luna`) the names are `spawn_agent`, `multi_agent_v1send_input`,
+  `multi_agent_v1wait_agent`, `multi_agent_v1resume_agent` and `multi_agent_v1close_agent`, and
+  `spawn_agent` may come with no `agent_type`. None of them is `Agent` or `SendMessage`, so
+  Guard 6 never runs;
 - every call a subagent makes carries `agent_type`, `agent_id` and the root session's
   `session_id`. `agent_type` is the agent's Codex name, such as `conductor-docs`, while the
   guard knows band roles by bare role (`BAND_ROLES`, `pre-tool-use.mjs:179`). Guards 5 and 7
@@ -57,9 +60,10 @@ translates the guard's answer into one Codex honours; the guard itself is not ch
 `apply_patch` is parsed with the same strict marker grammar OpenCode's plugin uses, and each file
 in the patch becomes one `Write` (`Add File`, a move's destination) or `Edit` (`Update File`,
 `Delete File`) payload, judged one guard run per file; one denial denies the patch. The
-collaboration tools become `Agent` (`spawn_agent`) and `SendMessage` (`send_message`,
-`followup_task`), matched with and without the `collaboration` prefix, and any other
-collaboration tool called by a band role is denied. A subagent's `agent_type` of
+collaboration tools become `Agent` (`spawn_agent`, with `codex:default` when the call names no
+`agent_type`) and `SendMessage` (`send_message`, `followup_task`, `send_input`), matched with and
+without the `collaboration` or `multi_agent_v1` prefix, and any other collaboration tool called
+by a band role is denied. A subagent's `agent_type` of
 `conductor-<role>` becomes `<role>`, and any other name becomes `codex:<name>`, as OpenCode does
 with `opencode:<name>`. Every `ask` the guard returns is answered as a deny with the guard's own
 reason, so on Codex `lean` means deny, as it does on OpenCode and Antigravity, and the installer
@@ -113,14 +117,17 @@ and its reason:
    flags, so a re-install that keeps a recorded `lean` without passing `--profile` says the same.
    No line under `strict`, where nothing changes for Guards 1 and 3.
 7. **Absolute patch paths are blocked**, as OpenCode's grammar blocks them, even when they point
-   inside the project: the constraint asks for a strict grammar, and Codex's own patch format
-   uses relative paths. A relative path is resolved against the payload's `cwd` (Codex may run
+   inside the project: the constraint asks for a strict grammar. Codex's format accepts absolute
+   paths, so the deny reason tells the model to use a path relative to the working directory,
+   and a re-issued patch passes. A relative path is resolved against the payload's `cwd` (Codex may run
    in a subdirectory) and must land inside the project root the adapter already derives from its
    own location (`ROOT`, `conductor-guard.mjs:16`). The payload the guard receives carries the
    resolved absolute path, so Guards 2 and 5 judge the real target.
 8. **Unknown collaboration tools.** A tool is a collaboration tool when its name starts with the
-   `collaboration` prefix, or is one of the three bare names. A prefixed name outside the three
-   is denied when the caller is a band role (`agent_type` maps to a role in the guard's band
+   `collaboration` or `multi_agent_v1` prefix, or is one of the four bare names (`spawn_agent`,
+   `send_message`, `followup_task`, `send_input`). A prefixed name outside the four (such as
+   `multi_agent_v1wait_agent`, `multi_agent_v1resume_agent`, `multi_agent_v1close_agent` or
+   `collaborationclose_agent`) is denied when the caller is a band role (`agent_type` maps to a role in the guard's band
    list), naming the tool; from the main session or a `codex:<name>` agent it passes on
    unchanged, as an unknown tool does today. The entry asks for the band-role denial only, and a
    blanket denial would take collaboration tools Codex adds later away from the main session.
@@ -128,8 +135,34 @@ and its reason:
    not in the repository yet and needs a workflow change this item cannot make. This item lands
    the five rows as adapter tests over payloads in the shape the entry measured, kept in one
    fixture module the live suite can reuse, and records the rows as the cases `[FEAT-091]` must
-   run. Whether BUG-120 may close before that suite runs them is asked of the owner (see the
-   final report's questions); the recommendation is yes, with the live rows owed by `[FEAT-091]`.
+   run. BUG-120 closes on the adapter tests and the fixture module; the wiki's Codex section says
+   the live check is pending (Owner decisions, O1).
+
+## Owner decisions
+
+Decided by the owner on 2026-12-17. The text above is revised to them.
+
+- **O1. Closing before the live suite: yes.** BUG-120 closes on the adapter tests and the shared
+  fixture module (AC1 to AC5, AC16). Rows R1 to R5 are added to `[FEAT-091]`'s acceptance
+  criteria, and the wiki's Codex section states that the live check is pending (AC17). The
+  backlog amendment is a record, written by the records path, not by this item.
+- **O2. Dispatch without a role.** `spawn_agent` with no `agent_type` is a valid Codex call and
+  reaches the guard as `Agent` with `subagent_type: "codex:default"`. It is denied only when
+  `agent_type` is present and is not a non-empty string. AC7 covers the main session dispatching
+  without `agent_type`.
+- **O3. Multi-agent v1 names.** `multi_agent_v1` is a collaboration prefix as `collaboration` is,
+  and `send_input` maps to `SendMessage`, bare and prefixed. Codex 0.178.0 with `gpt-5.6-luna`
+  sends `spawn_agent`, `multi_agent_v1send_input`, `multi_agent_v1wait_agent`,
+  `multi_agent_v1resume_agent` and `multi_agent_v1close_agent`; AC3 and AC12 cover them.
+- **O4. Absolute patch paths (Decision 7).** They stay blocked, with a reason that tells the
+  model to use a path relative to the working directory. Codex's format accepts absolute paths;
+  the earlier claim that it uses relative ones is dropped.
+- **O5. Tool masks: out of scope.** `[FEAT-089]`'s acceptance criteria gain that a role without
+  `Write` or `Edit` in its Claude Code tool list cannot patch any file, and a role with `Edit` but
+  no `Write` cannot create one, with or without an envelope. That backlog amendment is a record,
+  written by the records path.
+- **O6. The rest stands as proposed:** `ask` as deny, no edit to `.codex/hooks.json`, and patch
+  paths resolved against the payload's `cwd`.
 
 ## Behavior
 
@@ -147,10 +180,12 @@ The adapter reads stdin and parses it as today. It then, in order:
      becomes `Edit { file_path, old_string, new_string }` from its removed and added lines; each
      `*** Delete File:` becomes `Edit` with empty strings; an `*** Update File:` followed by
      `*** Move to:` adds a `Write` for the destination.
-   - `spawn_agent` or `collaborationspawn_agent`: `Agent { subagent_type, description, prompt }`
-     from `agent_type` (mapped as in step 1), `task_name` and `message`.
-   - `send_message`, `followup_task` and their `collaboration`-prefixed forms: `SendMessage`,
-     with the call's own `tool_input` fields carried over.
+   - `spawn_agent`, `collaborationspawn_agent` or `multi_agent_v1spawn_agent`:
+     `Agent { subagent_type, description, prompt }` from `tool_input.agent_type` (mapped as in
+     step 1, or `codex:default` when absent), `task_name` and `message`.
+   - `send_message`, `followup_task`, `send_input` and their `collaboration`- or
+     `multi_agent_v1`-prefixed forms: `SendMessage`, with the call's own `tool_input` fields
+     carried over.
    - any other prefixed collaboration tool: denied for a band role (Decision 8), else forwarded
      unchanged.
    - everything else, `Bash` included: forwarded with the original `tool_name` and `tool_input`,
@@ -172,7 +207,7 @@ R2 Guard 5 denies the `Write` of `src/evil.js` for role `docs`; R3 Guard 6 denie
 answered as a deny.
 
 The main session keeps its work: `Add File` on a new path, `Update File` on an existing file and
-`spawn_agent` outside a run all reach the guard as `Write` on a missing file, `Edit` and `Agent`
+`spawn_agent` outside a run, with or without `agent_type`, all reach the guard as `Write` on a missing file, `Edit` and `Agent`
 from Case A, and are allowed.
 
 ### Alternative paths
@@ -186,6 +221,8 @@ from Case A, and are allowed.
   `codex:<name>`, so a host agent named `docs` is never taken for the `docs` role; Guards 5 and 7
   leave it alone, and Guard 6 denies its dispatch during a live run, as it does for any subagent
   on Claude Code.
+- **Dispatch without a role:** `spawn_agent` with no `agent_type` in `tool_input` is a valid
+  Codex call and reaches the guard as `Agent` with `subagent_type: "codex:default"`.
 - **The `lean` profile, or `CC_GUARD3_WARN`:** each Guard 1 or 3 `ask` is a deny on Codex.
 - **Install with `--project --codex` on a `lean` project:** the extra installer line of
   Decision 6 is printed after the hook lines; `.codex/hooks.json` is written exactly as today.
@@ -202,11 +239,13 @@ All fail closed with Claude's deny shape and exit 0, as the adapter does today:
   `***` line that is not an exact marker, a `Move to` that does not directly follow an
   `Update File`, or a patch that names no file: the rules OpenCode's grammar enforces today, no
   more and no fewer (Decision 4). The reason names the rule broken.
-- A patch path that is absolute, contains `\`, or resolves outside the project root; or a payload
-  `cwd` that is missing or not a string when a patch needs resolving.
+- A patch path that is absolute (the reason tells the model to use a path relative to the
+  working directory), contains `\`, or resolves outside the project root; or a payload `cwd`
+  that is missing or not a string when a patch needs resolving.
 - A call with `agent_id` but no non-empty string `agent_type`, or with an `agent_type` that is
   present but not a non-empty string.
-- `spawn_agent` without a non-empty string `agent_type` in `tool_input`.
+- `spawn_agent` whose `tool_input.agent_type` is present but not a non-empty string (an absent
+  one is `codex:default`, see Alternative paths).
 - An unknown collaboration tool called by a band role.
 - Any guard run that fails (spawn error, timeout, signal, non-zero exit, output that is not a
   JSON object): as today, for whichever payload it was.
@@ -222,7 +261,8 @@ All fail closed with Claude's deny shape and exit 0, as the adapter does today:
   `BAND_SCOPE_VIOLATION`.
 - [ ] **AC3 (R3).** With a live orchestrator run file, `collaborationspawn_agent` from
   `agent_type: "conductor-audit"` is denied with `ORCH_NESTED_DISPATCH`; the same holds for the
-  bare `spawn_agent`, and for `send_message` and `followup_task` in both forms.
+  bare `spawn_agent` (with and without `agent_type`), for `send_message` and `followup_task` in
+  both forms, and for `send_input` bare and as `multi_agent_v1send_input`.
 - [ ] **AC4 (R4).** A `Bash` call from `agent_type: "conductor-docs"` is denied with
   `ROLE_SHELL_DENIED`.
 - [ ] **AC5 (R5).** With `{"profile":"lean"}` in `.claude/conductor.json`, `cat *.log` from the
@@ -232,13 +272,17 @@ All fail closed with Claude's deny shape and exit 0, as the adapter does today:
   `ask`, the adapter's stdout never contains `"permissionDecision":"ask"`.
 - [ ] **AC7 (main session keeps working).** From the main session, `Add File` on a new path,
   `Update File` on an existing file, `Delete File`, and `spawn_agent` with no run file, are all
-  allowed (empty or guard-verbatim stdout, no deny).
+  allowed (empty or guard-verbatim stdout, no deny). `spawn_agent` with no `agent_type` in
+  `tool_input` is allowed too and reaches the guard as `Agent` with
+  `subagent_type: "codex:default"`; one whose `agent_type` is present but not a non-empty string
+  is denied.
 - [ ] **AC8 (multi-file patch).** A patch that adds a new file and then adds over an existing one
   is denied, naming the second file; a patch of two allowed files is allowed; a stub guard that
   records its stdin shows one guard run per file, in order, each with the resolved absolute
   `file_path`.
 - [ ] **AC9 (fail closed on the patch).** Each malformed form in Error cases, an absolute path, a
-  `\` path and a `../` path that leaves the project, is denied with a reason naming the rule;
+  `\` path and a `../` path that leaves the project, is denied with a reason naming the rule
+  (for the absolute path, telling the model to use a path relative to the working directory);
   a relative path is resolved against the payload's `cwd` when Codex runs in a subdirectory.
 - [ ] **AC10 (grammar parity).** One corpus of patches (single and multi-file, `Move to`,
   `Delete File`, `End of File`, and each malformed form) run through the Codex adapter and the
@@ -248,8 +292,10 @@ All fail closed with Claude's deny shape and exit 0, as the adapter does today:
   `agent_type: "docs"` reaches it as `codex:docs`; a call with `agent_id` and no `agent_type` is
   denied; a main-session call carries no `agent_type`; `session_id` and `agent_id` reach the
   guard unchanged.
-- [ ] **AC12 (unknown collaboration tool).** `collaborationclose_agent` from
-  `conductor-audit` is denied naming the tool; from the main session it is forwarded unchanged.
+- [ ] **AC12 (unknown collaboration tool).** `collaborationclose_agent`,
+  `multi_agent_v1wait_agent`, `multi_agent_v1resume_agent` and `multi_agent_v1close_agent` from
+  `conductor-audit` are each denied naming the tool; from the main session each is forwarded
+  unchanged.
 - [ ] **AC13 (`hooks.json` untouched).** `project-template/.codex/hooks.json` is unchanged by
   this item (its `PreToolUse` matcher stays `.*`), and an installer test that upgrades a project
   installed with the current template prints no line containing `asks for trust again`.
@@ -263,7 +309,8 @@ All fail closed with Claude's deny shape and exit 0, as the adapter does today:
 - [ ] **AC17 (docs).** The wiki's Harness-Support Codex table states Guards 2, 5, 6 and 7 as
   enforced through the mapping (5 to 7 for a `conductor-<role>` subagent), `ask` as a block and
   `lean` as deny, `apply_patch` and the collaboration tools as mapped, and the `write_stdin`
-  limit; Guards 1 and 4 stay "not reached". README's harness table row for Codex (line 122) is
+  limit; Guards 1 and 4 stay "not reached". It states that the live check of the five rows in
+  real Codex is pending (`[FEAT-091]`). README's harness table row for Codex (line 122) is
   updated to match. The README "Known limits" lines are not touched.
 - [ ] **AC18.** `npm test` passes.
 
@@ -275,6 +322,8 @@ All fail closed with Claude's deny shape and exit 0, as the adapter does today:
 - Installing band agents for Codex (`[FEAT-089]`) and `cc-orchestrate` on Codex (`[FEAT-088]`):
   this item makes the guard enforce roles for any `conductor-<role>` subagent Codex runs, not
   ship those agents or start runs.
+- Tool masks: a role's Claude Code tool list is not enforced on Codex patches here. The
+  follow-up belongs to `[FEAT-089]` (Owner decisions, O5).
 - Mapping or blocking other unknown tools (MCP, code mode's `exec`) beyond the collaboration
   namespace; they pass as today.
 - Any change to the guard, the OpenCode plugin, the Antigravity adapter, `.codex/hooks.json` or
