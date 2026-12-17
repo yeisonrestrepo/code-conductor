@@ -100,6 +100,12 @@ describe('writeProfile [FEAT-084]', () => {
     writeProfile(home, 'lean', true);
     expect(written()).toEqual({ profile: 'lean', note: 'mine' });
   });
+  it('keeps the other keys of an existing file that starts with a UTF-8 BOM', () => {
+    mkdirSync(join(home, '.claude'), { recursive: true });
+    writeFileSync(cpath(), '\uFEFF' + JSON.stringify({ profile: 'strict', note: 'mine' }));
+    writeProfile(home, 'lean', true);
+    expect(written()).toEqual({ profile: 'lean', note: 'mine' });
+  });
   it('replaces an unreadable existing file', () => {
     mkdirSync(join(home, '.claude'), { recursive: true });
     writeFileSync(cpath(), '{ not json');
