@@ -1,8 +1,8 @@
-# FEAT-087: Lean instruction text
+# FEAT-084: Lean instruction text
 
 **Status:** Approved 2026-12-17 (pre-approved by the user for the lean-profile epic #471)
 
-**Item:** `[FEAT-087]` (issue #474, part of epic #471). Pillar 3: multi-agent software factory.
+**Item:** `[FEAT-084]` (issue #474, part of epic #471). Pillar 3: multi-agent software factory.
 
 ## Problem
 
@@ -34,10 +34,15 @@ direction replaces the block. Sections that the guidance does not touch stay byt
 enforces that. For the skills, the installer copies the strict tree as today and then overwrites the three
 `SKILL.md` files with their lean variants.
 
-The profile comes from `resolveProfile(cwd, env)` in `project-template/.claude/hooks/profile.mjs` (the shared
-contract of the epic): `CC_PROFILE`, then `.claude/conductor.json`, then `strict`. `deployGlobal` and
-`deployProject` take a `profile` option that defaults to `strict`. Once #472's `--profile` flag merges, the CLI
-should pass the parsed flag ahead of `resolveProfile` at the single call site in `bin/code-conductor.mjs`.
+The profile is resolved before any deploy, so a first run with `--profile lean` installs lean text. An explicit
+choice is the parsed `--profile` flag (#472), then `CC_PROFILE`. The project text follows the explicit choice, else
+`resolveProfile(cwd)` (the project's `.claude/conductor.json`). The global files (`~/.claude/CLAUDE.md` and the three
+skills) are shared by every project, so a project's `conductor.json` never decides them: an explicit choice is
+recorded in `~/.claude/conductor.json`, and an install without one keeps the variant that file records
+(`resolveProfile(home)`, strict when absent). `--profile` without `--project` therefore sets the global profile only.
+
+The lean project template sets `- Proxy: off`, because routing every request through the `proxy` agent is the
+article's forced-delegation pattern, and its Response Tags describe each tag by when it is useful.
 
 ### Lean text rules
 
@@ -45,7 +50,8 @@ should pass the parsed flag ahead of `resolveProfile` at the single call site in
   fixes and changes the user spelled out skip them. Human approval of the spec stays.
 - Delegation says when it pays off instead of requiring it.
 - Verify once at the end against the done criteria, with at most two retries.
-- No uppercase boosters (MUST, NEVER, IMPORTANT, ALWAYS) and no "No exceptions"; each rule says when and why.
+- No boosters (must, never, important, always, in any case) and no "No exceptions" in the rewritten text; each rule
+  says when and why. The kept safety rules keep their "Never".
 - The destructive-command and secrets rules keep their strict wording.
 
 ## Done when
@@ -54,3 +60,5 @@ should pass the parsed flag ahead of `resolveProfile` at the single call site in
   no `lean` path.
 - A lean install writes the lean sections; re-running it changes nothing and leaves one managed block.
 - The lean text keeps spec approval, the destructive-command rule and the secrets rule, and has no boosters.
+- A lean project install leaves the global text alone, and a later install with no explicit choice keeps a recorded
+  global lean choice.

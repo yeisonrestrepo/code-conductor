@@ -34,13 +34,13 @@ Delegating to a sub-agent is worth it when a lookup spans many files and you nee
 
 ## Simplicity
 
-The code-simplifier skill is always active. Apply its rules to every change:
+The code-simplifier skill applies to every change, because simple code is cheaper to review and to change:
 
 - No speculative abstractions — solve today's problem only
 - Functions do one thing, max 30 lines
 - Flat over nested — guard clauses and early returns
 - Descriptive names — no Base/Abstract/Generic/Manager/Handler
-- Comments explain why, never what
+- Comments explain why, not what
 
 ## Language
 
@@ -78,7 +78,7 @@ Tag responses when it helps the reader find things:
 
 ## Active Skills
 
-- `code-simplifier` — always active, loaded automatically
+- `code-simplifier` — active by default, loaded automatically
 - `impeccable`, `emil-design-eng`, `design-taste-frontend` — frontend design skills; `code-conductor --project` offers them on frontend projects and installs them into the project's `.claude/skills/`
 - `verbosity` — reads the level from `memory/verbosity.md` (default: MIN)
 - `memory-first` — the cheapest lookup order, for when a question may already be answered

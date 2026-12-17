@@ -152,7 +152,7 @@ More: [Orchestrator Guide](Orchestrator-Guide), [Band Roles & Agents](Band-Roles
 ```mermaid
 flowchart TD
   a["1. nodeMajorAtLeast 20"]
-  b["2. resolveAssetRoot, parseArgs<br/>--project, --verbosity, --opencode, --antigravity, --codex,<br/>--with-plugins, --with-frontend-skills, --version, --help;<br/>unknown arguments warn and are ignored"]
+  b["2. resolveAssetRoot, parseArgs<br/>--project, --verbosity, --profile, --opencode, --antigravity, --codex,<br/>--with-plugins, --with-frontend-skills, --version, --help;<br/>unknown arguments warn and are ignored"]
   c["3. resolveHome"]
   d["4. Pre-flight: assertAssets, assertMergeTargets,<br/>assertNotSelfInstall when --project"]
   e["5. deployGlobal<br/>copy global/ and skills/ to ~/.claude,<br/>merge CLAUDE.md, seed host-owned files"]

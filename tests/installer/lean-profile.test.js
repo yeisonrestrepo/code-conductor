@@ -1,4 +1,4 @@
-// FEAT-087: lean instruction text. A strict install must stay byte-identical to the
+// FEAT-084: lean instruction text. A strict install must stay byte-identical to the
 // shipped sources, and a lean install must swap in the lean text without ever
 // duplicating a section on re-run.
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
@@ -118,8 +118,8 @@ describe('lean install', () => {
 
 describe('lean sources', () => {
   const PAIRS = [
-    ['global/CLAUDE.md', ['', '## Workflow', '## Token Efficiency', '## Orchestrator Protocol', '## Safety', '## Stack Detection', '## Delegation', '## Response Format', '## Active Skills', '## Loaded Profiles']],
-    ['project-template/CLAUDE.md', ['## Agent Identity', '## Session Initialization', '## Operational Philosophy', '## Execution Rules', '## Verbosity Protocol', '## Hard Constraints']],
+    ['global/CLAUDE.md', ['', '## Workflow', '## Token Efficiency', '## Orchestrator Protocol', '## Safety', '## Simplicity', '## Stack Detection', '## Delegation', '## Response Format', '## Active Skills', '## Loaded Profiles']],
+    ['project-template/CLAUDE.md', ['## Agent Identity', '## Session Initialization', '## Operational Philosophy', '## Execution Rules', '## Response Tags', '## Verbosity Protocol', '## Hard Constraints']],
   ];
 
   it.each(PAIRS)('%s keeps the strict headings and every section it does not rewrite', (rel, rewritten) => {
@@ -131,9 +131,12 @@ describe('lean sources', () => {
     }
   });
 
-  it('keeps the Proxy-First protocol verbatim', () => {
-    const proxy = (t) => t.slice(t.indexOf('### Proxy-First'), t.indexOf('### Search-First'));
-    expect(proxy(src('lean', 'project-template', 'CLAUDE.md'))).toBe(proxy(src('project-template', 'CLAUDE.md')));
+  it('turns the proxy front door off, since routing every request through it is forced delegation', () => {
+    const lean = src('lean', 'project-template', 'CLAUDE.md');
+    const proxy = lean.slice(lean.indexOf('### Proxy-First'), lean.indexOf('### Search-First'));
+    expect(proxy).toMatch(/^- Proxy: off$/m);
+    expect(proxy).not.toContain('dispatch `proxy`');
+    expect(src('project-template', 'CLAUDE.md')).not.toMatch(/^- Proxy: off$/m);
   });
 
   it('keeps human spec approval, the destructive-command rule and the secrets rule', () => {
@@ -147,15 +150,26 @@ describe('lean sources', () => {
     expect(global).toMatch(/`\/cc-spec`[^\n]*waits for the user's approval/);
   });
 
+  // Case-insensitive, over the rewritten sections and the lean skills. The kept safety
+  // rules are the one place "Never" stays: they are hard limits, not emphasis.
+  const KEPT_SAFETY = /^- Never (hardcode secrets|run `rm -rf`|run destructive shell commands)/;
+  const BOOSTER = /\b(must|never|important|always)\b|no exceptions/i;
+  const rewrittenText = (rel, rewritten) => Object.entries(sections(src('lean', rel)))
+    .filter(([k]) => rewritten.includes(k)).map(([, v]) => v).join('');
+
   it('has no emphatic boosters in the rewritten text', () => {
-    const files = [
-      ['lean', 'global', 'CLAUDE.md'],
-      ['lean', 'project-template', 'CLAUDE.md'],
-      ...LEAN_SKILLS.map((n) => ['lean', 'skills', n, 'SKILL.md']),
+    const texts = [
+      ...PAIRS.map(([rel, rewritten]) => [rel, rewrittenText(rel, rewritten)]),
+      ...LEAN_SKILLS.map((n) => [`skills/${n}`, src('lean', 'skills', n, 'SKILL.md')]),
     ];
-    for (const f of files) {
-      expect(src(...f), f.join('/')).not.toMatch(/\b(MUST|NEVER|IMPORTANT|ALWAYS)\b|No exceptions/);
+    for (const [name, text] of texts) {
+      const hits = text.split('\n').filter((l) => !KEPT_SAFETY.test(l) && BOOSTER.test(l));
+      expect(hits, name).toEqual([]);
     }
+  });
+
+  it('describes [CHANGES] by when it is useful, not as always', () => {
+    expect(src('lean', 'project-template', 'CLAUDE.md')).toMatch(/^\| \[CHANGES\] +\| When files changed/m);
   });
 
   it('lean skills keep their names and the verbosity hook version line', () => {
@@ -167,16 +181,58 @@ describe('lean sources', () => {
 });
 
 describe('CLI', () => {
-  const cli = (env, cwd) => runCli(['--project'], env, { cwd, log: () => {}, isInteractive: false, spawn: () => ({ status: 1 }), classify: () => ({ type: 'none' }) });
+  const cli = (argv, env, cwd) => runCli(['--project', ...argv], env, { cwd, log: () => {}, isInteractive: false, spawn: () => ({ status: 1 }), classify: () => ({ type: 'none' }) });
+  const globalText = (home) => readFileSync(join(home, '.claude', 'CLAUDE.md'), 'utf8');
+  const projectText = (cwd) => readFileSync(join(cwd, 'CLAUDE.md'), 'utf8');
+  const projectConfig = (cwd, profile) => {
+    mkdirSync(join(cwd, '.claude'), { recursive: true });
+    writeFileSync(join(cwd, '.claude', 'conductor.json'), JSON.stringify({ profile }));
+  };
 
-  it('installs lean text when CC_PROFILE=lean, and strict text without it', () => {
+  it('a first run with --profile lean installs lean text, global and project', () => {
+    const [home, cwd] = dirs('home', 'cwd');
+    expect(cli(['--profile', 'lean'], { HOME: home }, cwd)).toBe(0);
+    expect(globalText(home)).toBe(src('lean', 'global', 'CLAUDE.md'));
+    expect(projectText(cwd)).toBe(src('lean', 'project-template', 'CLAUDE.md'));
+    expect(readFileSync(join(home, '.claude', 'skills', 'verbosity', 'SKILL.md'), 'utf8')).toBe(src('lean', 'skills', 'verbosity', 'SKILL.md'));
+  });
+
+  it('the flag wins over CC_PROFILE, which wins over the project file', () => {
     const [home, cwd, home2, cwd2] = dirs('home', 'cwd', 'home2', 'cwd2');
-    expect(cli({ HOME: home, CC_PROFILE: 'lean' }, cwd)).toBe(0);
-    expect(readFileSync(join(home, '.claude', 'CLAUDE.md'), 'utf8')).toBe(src('lean', 'global', 'CLAUDE.md'));
-    expect(readFileSync(join(cwd, 'CLAUDE.md'), 'utf8')).toBe(src('lean', 'project-template', 'CLAUDE.md'));
-    expect(cli({ HOME: home2 }, cwd2)).toBe(0);
-    expect(readFileSync(join(home2, '.claude', 'CLAUDE.md'), 'utf8')).toBe(src('global', 'CLAUDE.md'));
-    expect(readFileSync(join(cwd2, 'CLAUDE.md'), 'utf8')).toBe(src('project-template', 'CLAUDE.md'));
+    expect(cli(['--profile', 'strict'], { HOME: home, CC_PROFILE: 'lean' }, cwd)).toBe(0);
+    expect(globalText(home)).toBe(src('global', 'CLAUDE.md'));
+    expect(projectText(cwd)).toBe(src('project-template', 'CLAUDE.md'));
+    projectConfig(cwd2, 'strict');
+    expect(cli([], { HOME: home2, CC_PROFILE: 'lean' }, cwd2)).toBe(0);
+    expect(globalText(home2)).toBe(src('lean', 'global', 'CLAUDE.md'));
+    expect(projectText(cwd2)).toBe(src('lean', 'project-template', 'CLAUDE.md'));
+    expect(JSON.parse(readFileSync(join(home2, '.claude', 'conductor.json'), 'utf8')).profile).toBe('lean');
+  });
+
+  it('a project whose conductor.json says lean gets lean project text and leaves the global text alone', () => {
+    const [home, cwd] = dirs('home', 'cwd');
+    projectConfig(cwd, 'lean');
+    expect(cli([], { HOME: home }, cwd)).toBe(0);
+    expect(projectText(cwd)).toBe(src('lean', 'project-template', 'CLAUDE.md'));
+    expect(globalText(home)).toBe(src('global', 'CLAUDE.md'));
+    expect(readFileSync(join(home, '.claude', 'skills', 'memory-first', 'SKILL.md'), 'utf8')).toBe(src('skills', 'memory-first', 'SKILL.md'));
+  });
+
+  it('a later install elsewhere with no explicit choice keeps a recorded global lean choice', () => {
+    const [home, cwd, other] = dirs('home', 'cwd', 'other');
+    expect(cli(['--profile', 'lean'], { HOME: home }, cwd)).toBe(0);
+    expect(cli([], { HOME: home }, other)).toBe(0);
+    expect(globalText(home)).toBe(src('lean', 'global', 'CLAUDE.md'));
+    expect(readFileSync(join(home, '.claude', 'skills', 'agent-delegation', 'SKILL.md'), 'utf8')).toBe(src('lean', 'skills', 'agent-delegation', 'SKILL.md'));
+    expect(projectText(other)).toBe(src('project-template', 'CLAUDE.md'));
+  });
+
+  it('installs strict text everywhere with no choice at all', () => {
+    const [home, cwd] = dirs('home', 'cwd');
+    expect(cli([], { HOME: home }, cwd)).toBe(0);
+    expect(globalText(home)).toBe(src('global', 'CLAUDE.md'));
+    expect(projectText(cwd)).toBe(src('project-template', 'CLAUDE.md'));
+    expect(readdirSync(join(home, '.claude'))).not.toContain('conductor.json');
   });
 });
 

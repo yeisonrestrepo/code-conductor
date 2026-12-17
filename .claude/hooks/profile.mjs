@@ -5,10 +5,15 @@ import { join } from 'node:path';
 
 export const PROFILES = ['strict', 'lean'];
 
+// Trimmed and lower-cased, like the installer's --profile, so CC_PROFILE=Lean works.
+const normalise = (value) => (typeof value === 'string' ? value.trim().toLowerCase() : '');
+
 export function resolveProfile(cwd = process.cwd(), env = process.env) {
-  if (PROFILES.includes(env.CC_PROFILE)) return env.CC_PROFILE;
+  const fromEnv = normalise(env.CC_PROFILE);
+  if (PROFILES.includes(fromEnv)) return fromEnv;
   try {
-    const raw = readFileSync(join(cwd, '.claude', 'conductor.json'), 'utf8');
+    // PowerShell 5.1 `Set-Content -Encoding utf8` writes a BOM, which JSON.parse rejects.
+    const raw = readFileSync(join(cwd, '.claude', 'conductor.json'), 'utf8').replace(/^\uFEFF/, '');
     const { profile } = JSON.parse(raw);
     return PROFILES.includes(profile) ? profile : 'strict';
   } catch {

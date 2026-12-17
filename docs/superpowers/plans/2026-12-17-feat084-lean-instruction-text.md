@@ -1,9 +1,9 @@
-# FEAT-087: lean instruction text, implementation plan
+# FEAT-084: lean instruction text, implementation plan
 
 **Goal:** when the resolved profile is `lean`, the installer writes lean CLAUDE.md blocks and lean memory-first,
 agent-delegation and verbosity skills; a strict install stays byte-identical.
 
-**Spec:** `docs/superpowers/specs/2026-12-17-feat087-lean-instruction-text-design.md` (approved).
+**Spec:** `docs/superpowers/specs/2026-12-17-feat084-lean-instruction-text-design.md` (approved).
 
 **Tech stack:** Node ESM, vitest.
 
