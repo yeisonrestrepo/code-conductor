@@ -76,19 +76,38 @@ The spec fixes the behavior; these are the technical choices it leaves to the pl
    all case-insensitive, each reading the masked string for structure and the stripped string (`pre`, same length,
    pinned by the port suite) for argument text:
    - `PS_POS = '(^|[;|({]|&&|\\$\\(|&' + SP + ')' + SP + '*'`, `PS_READERS = '(get-content|gc|cat|type)'`,
-     `PS_LISTERS = '(get-childitem|gci|ls|dir)'`, `PS_END = '(?=' + SP + '|$|[;|)}])'`.
+     `PS_LISTERS = '(get-childitem|gci|ls|dir)'`, `PS_END = '(?=' + SP + '|$|[;|)}(])'`. `PS_END` accepts `(` so
+     `Get-Content(Get-ChildItem -Recurse)` is a reader followed by its argument (owner decision on this plan).
+   - **Name boundary (owner decision on this plan).** Every reader and lister name that PS1, PS2 and PS3 look for
+     is written `PS_POS + PS_READERS + PS_END` or `PS_POS + PS_LISTERS + PS_END`, and a reader inside a PS2 block
+     is `PS_POS + PS_READERS + PS_END` too, so a longer word that starts with a name (`gcc`, `gcloud`, `typeperf`,
+     `lsof`, `dirname`, `concatenate`) is never a reader or a lister. One helper, `psNameAt(masked, names)`,
+     returns the end offsets of every such match, and PS1, PS2 and PS3 all call it.
    - `psArgs(pre, masked, from)`: the reader's arguments run from `from` to the first `|`, `;`, `)`, `}` or `&&`
      of the masked string (`||` starts with `|`; quoted text is `x` there, so only unquoted stops count; newlines
      are already `;`). That span is split on the masked string's `SP` runs and each token is taken from `pre` at the
      same offsets, so a quoted wildcard stays visible.
-   - `g3PsReaderWildcard` (PS1): any reader at `PS_POS` whose argument tokens hold `*` or `?`, unless the token
-     before it is `-LiteralPath`.
-   - `g3PsListingPiped` (PS2): any lister at `PS_POS`; its pipeline runs to the next masked `;`, `&&` or `||`;
-     it fires when that tail matches `'\\|' + SP + '*((foreach-object|%)' + SP + '*\\{' + SP + '*)?' + PS_READERS + PS_END`.
-   - `g3PsComputedListing` (PS3): any reader at `PS_POS` whose masked argument text matches
+   - `g3PsReaderWildcard` (PS1): any reader at `PS_POS + PS_READERS + PS_END` whose argument tokens hold `*` or
+     `?`, unless the token before it is `-LiteralPath`.
+   - `g3PsListingPiped` (PS2): any lister at `PS_POS + PS_LISTERS + PS_END`. `psPipeline(masked, from)` gives its
+     pipeline: it walks the masked string from the lister, counting `{`/`}` and `(`/`)` depth from 0, and stops at
+     a `;`, `&&` or `||` at depth 0, or at a `)` or `}` that takes the depth below 0 (the group the lister sits in
+     closes), or at the end. So a `;`, `&&` or `||` inside `{ }` or `( )` does not end the pipeline (owner decision
+     on this plan), and `(gci src).Count; gc a.txt -Head 5` gives the pipeline `gci src`. PS2 fires when, in that
+     pipeline, a `|` is followed by `SP*` and either
+     - a reader: `PS_READERS + PS_END`; or
+     - a ForEach-Object block: `'(foreach-object|foreach|%)(' + SP + '+-process)?' + SP + '*\\{'` (the `foreach`
+       alias and an explicit `-Process` before the block, owner decision on this plan), whose body, up to its
+       matching `}` by the same depth count, holds a reader at `PS_POS + PS_READERS + PS_END` anywhere, not only
+       as its first command (`{` and `;` are in `PS_POS`, so `{ Write-Host $_.Name; Get-Content $_ }` holds one).
+     The two helpers keep `g3PsListingPiped` under 30 lines and flat.
+   - `g3PsComputedListing` (PS3): any reader at `PS_POS + PS_READERS + PS_END` whose masked argument text matches
      `'\\$?\\(' + SP + '*(get-childitem|gci|ls|dir|resolve-path)' + PS_END`.
-   - `g3PsNested` (PS4): on the masked string, `PS_POS + '(powershell|pwsh)(\\.exe)?(' + SP + '+-' + NSP + '*)*?' + SP + '+-c(o(m(m(a(n(d)?)?)?)?)?)?(' + SP + '+|$)'`;
-     the rest of `pre` after the match, trimmed, with one surrounding `'…'` or `"…"` pair removed, is masked with
+   - `g3PsNested` (PS4): on the masked string, `PS_POS + '(powershell|pwsh)(\\.exe)?(' + SP + '+-' + NSP + '*(' + SP + '+[^- \\t\\n\\r\\f\\v]' + NSP + '*)?)*?' + SP + '+-c(o(m(m(a(n(d)?)?)?)?)?)?(' + SP + '+|$)'`:
+     an option before `-Command` may carry one value, a token that does not start with `-` (owner decision on this
+     plan), so `powershell -ExecutionPolicy Bypass -Command "…"` and
+     `powershell -NoProfile -ExecutionPolicy Bypass -Command "…"` reach the inner command. The rest of `pre` after
+     the match, trimmed, with one surrounding `'…'` or `"…"` pair removed, is masked with
      `g3Scan('mask', inner).result` and run through PS1 to PS3; any hit fires `PS4`.
    `guard3BashScan` keeps its loop and its pinned lines, then appends
    `if (conductorShell(payload) === 'powershell') ids.push(...g3PsIds(pre, masked));` before the allowlist line, so
@@ -145,6 +164,33 @@ The spec fixes the behavior; these are the technical choices it leaves to the pl
     `CORPUS`/`DIALECT` that turn deny under `powershell`, `{ label, id }`, predicted in Test predictions).
     `EXCEPTIONS` keeps its single row. `POWERSHELL` holds no `python3` text (`repo-invariants.test.js:93`).
 
+## Owner decisions on this plan
+
+Decided by the owner on 2026-12-17, approving the plan at `bc3b96d2` with changes to Decision 4 and its corpus.
+They are folded into Decision 4, T-001-A and Test predictions above and below; the rest of the plan stands as written.
+
+1. **Name boundary.** Every reader and lister name in PS1, PS2 and PS3 is followed by `PS_END`, and `PS_END` also
+   accepts `(`. New allow rows: `gcc *.c -o app`, `gcloud storage ls gs://b/*.log`, `typeperf "*" -sc 1`,
+   `lsof -i | cat`, `dirname src/a.ts | cat`. New deny row: `Get-Content(Get-ChildItem -Recurse)` [PS3].
+2. **PS2 block.** A reader in command position anywhere inside the ForEach-Object block counts, not only as its
+   first command. A `;`, `&&` or `||` inside `{ }` or `( )` does not end the pipeline. New deny rows:
+   `Get-ChildItem *.ts | % { Write-Host $_.Name; Get-Content $_ }` and
+   `Get-ChildItem src -File | ForEach-Object { "== $($_.Name)"; Get-Content $_.FullName }`, both [PS2]. New allow
+   rows: `gci src | % { $_.Name }; gc a.txt -Head 5` and `(gci src).Count; gc a.txt -Head 5`.
+3. **PS2 names.** The `foreach` alias and an explicit `-Process` before the block are accepted. New deny rows:
+   `Get-ChildItem *.ts | foreach { gc $_ }` and `Get-ChildItem *.ts | ForEach-Object -Process { gc $_ }`, both [PS2].
+4. **PS4 options.** An option before `-Command` may carry a value. New deny rows:
+   `powershell -ExecutionPolicy Bypass -Command "Get-Content *.log"` and
+   `powershell -NoProfile -ExecutionPolicy Bypass -Command "Get-ChildItem -Recurse | Get-Content"`, both [PS4].
+5. **Predictions.** The corpus row counts and every total that depends on them are recomputed before any run
+   (Test predictions). `POWERSHELL_FLIPS` stays at the four predicted rows: the boundary only narrows PS1 to PS3,
+   and no allow row of `CORPUS` or `DIALECT` holds a reader before `(`, a `foreach` block or a PowerShell option
+   with a value. The seven new allow rows were run through today's guard with `conductor_shell: "powershell"` in
+   this session and are all allowed, so they pass both before and after the checks.
+6. **The other audit finding** (AC5 proved at payload level for one unrecognised form only) changes neither these
+   rules nor the spec's owner decisions, so this plan resolves it: `Codex adapter: order, identity and lean` gains
+   two recording-stub rows, a wrapper and a parameter abbreviation, each giving one payload (T-003-C).
+
 ## Test predictions
 
 - Today (HEAD `112cc67`, `origin/main` @ `68aa48a4` plus the spec commits, measured in this session on Linux,
@@ -168,10 +214,10 @@ The spec fixes the behavior; these are the technical choices it leaves to the pl
   entry`) and `quoted entry used as data lifts the denial, as unquoted does` stay allowed, because the allowlist
   lifts PowerShell ids too (Decision 4). The two `U+00A0`/`U+2028` `DIALECT` rows stay allowed (`SP` class).
 - T-001-C (red, `npx vitest run tests/hooks/guard3-powershell.test.js tests/hooks/guard3.test.js tests/hooks/guard3-port.test.js`):
-  `guard3` 178 PASS, `guard3-port` 192 PASS (the red table above). `guard3-powershell.test.js`, 397 tests:
-  - `Guard 3 PowerShell corpus (FEAT-090, AC7)`: the 22 deny rows FAIL (no PowerShell check; `Unix form still
-    denied: cat *.log` is denied today but its reason lacks `PS1` and the PowerShell alternatives); the 16 allow rows
-    PASS.
+  `guard3` 178 PASS, `guard3-port` 192 PASS (the red table above). `guard3-powershell.test.js`, 411 tests:
+  - `Guard 3 PowerShell corpus (FEAT-090, AC7)`, 52 rows: the 29 deny rows FAIL (no PowerShell check; `Unix form
+    still denied: cat *.log` is denied today but its reason lacks `PS1` and the PowerShell alternatives); the 23 allow
+    rows PASS (the seven allow rows the owner added were measured allowed today, Owner decisions on this plan, item 5).
   - `Guard 3 with conductor_shell over the Unix corpus (FEAT-090, AC8)`: `posix: <label>` 175 PASS;
     `powershell: <label>` 171 PASS and the 4 `POWERSHELL_FLIPS` rows FAIL; `the flip table names allow rows of the
     Unix corpus` PASS.
@@ -180,7 +226,7 @@ The spec fixes the behavior; these are the technical choices it leaves to the pl
     `the reference header records the seventh exception`; FAIL — `posix: a denial names the Unix bounded forms and
     no host tool`, `powershell: one denial lists the Unix and PowerShell ids`, `powershell: a denial names the
     PowerShell bounded forms`, `a PowerShell denial is recorded as Guard 3 in the flow log`.
-  Totals: 30 FAIL, 367 PASS. Any other state halts the task.
+  Totals: 37 FAIL, 374 PASS. Any other state halts the task.
 - T-001-F (green): the three files pass whole.
 - T-002-B (red, `npx vitest run tests/hooks/guard-shell-read.test.js`), 20 tests: PASS — `Guard 1's reason is
   today's text`, `a Read with limit 400 of a 400-line file passes`, `Guard 4's reason is today's text`, `a Read of a
@@ -194,7 +240,7 @@ The spec fixes the behavior; these are the technical choices it leaves to the pl
   check`, `powershell: …` (2) (8). Any other state halts the task.
 - T-002-D (green): `guard-shell-read.test.js`, `guard4`, `guard-profile`, `pre-tool-use-contract` and
   `guard3-powershell.test.js` pass whole.
-- T-003-D (red, `npx vitest run tests/hooks/codex-guard.test.js`, the whole file is the filter), 620 tests:
+- T-003-D (red, `npx vitest run tests/hooks/codex-guard.test.js`, the whole file is the filter), 636 tests:
   - the existing describes outside the corpus loop: 84 PASS, 3 skipped, as today.
   - `Codex hook: Guard 3 corpus from the root` and `… from a subdirectory` (175 rows each): the 92 deny rows FAIL in
     each (the adapter does not send the field yet, so its denial carries `Authorized alternatives` and the guard's
@@ -202,9 +248,9 @@ The spec fixes the behavior; these are the technical choices it leaves to the pl
   - every new FEAT-090 describe FAILS whole: the helper `forced` finds no `outputFor` export and the namespace
     import finds no `shellRead`, `shellOf`, `readPath`: `the measured shell rows` 13, `bounded forms pass` 9,
     `the alternatives pass` 15, `the read recogniser` 53, `shell selection and paths` 6, `order, identity and
-    lean` 6, `skill files` 42, `the PowerShell corpus through the adapter` 38, `flow log` 1 (183).
-  Totals: 367 FAIL, 250 PASS, 3 skipped. Any other state halts the task.
-- T-003-F (green): `codex-guard.test.js` passes whole, 617 passed and 3 skipped; `codex-patch-parity` 14 pass.
+    lean` 8, `skill files` 42, `the PowerShell corpus through the adapter` 52, `flow log` 1 (199).
+  Totals: 383 FAIL, 250 PASS, 3 skipped. Any other state halts the task.
+- T-003-F (green): `codex-guard.test.js` passes whole, 633 passed and 3 skipped; `codex-patch-parity` 14 pass.
 - T-004-C: `tests/wiki` and `tests/tools/repo-invariants.test.js` pass whole.
 - Full suite (T-005-A): exit 0. CI legs: no new skip on either leg. Every new row forces its shell on any OS and
   builds paths with the host's `join`, so `tools/skip-baseline.json` does not change for `ci-node20` or the Windows
@@ -227,11 +273,11 @@ The spec fixes the behavior; these are the technical choices it leaves to the pl
 - Test: `tests/hooks/guard3-powershell.test.js`
 
 - [ ] [T-001] Corpus, header and tests first, then the checks
-  - [ ] [T-001-A] Modify `tests/fixtures/guard3-corpus.js` per Decision 10, with a comment saying `POWERSHELL` is the authority for the PowerShell checks (owner ruling Q1, `[FEAT-090]`) and is judged with `conductor_shell: "powershell"`. `POWERSHELL`, 22 deny rows (`ids` in brackets): `W1 Get-Content *.log` [PS1]; `W2 gc *.ts` [PS1]; `W3 type *.log` [PS1]; `W4 Get-ChildItem -Recurse | Get-Content` [PS2]; `W5 Get-Content (Get-ChildItem -Recurse -Filter *.js)` [PS3]; `W6 powershell -Command "Get-Content *.log"` [PS4]; `GET-CONTENT *.log` [PS1]; `Gc *.ts` [PS1]; `& gc *.log` [PS1]; `Get-Content '*.log'` [PS1]; `Get-Content -Path "*.log"` [PS1]; `Get-Content *.log -TotalCount 5` [PS1]; `Get-ChildItem *.log | Get-Content` [PS2]; `gci src | gc` [PS2]; `dir *.ts | % { gc $_ }` [PS2]; `Get-ChildItem | ForEach-Object { Get-Content $_ }` [PS2]; `Get-Content $(gci -Recurse)` [PS3]; `gc (Resolve-Path *.md)` [PS3]; `pwsh -c 'gc *.log'` [PS4]; `powershell.exe -NoProfile -Command "Get-ChildItem -Recurse | Get-Content"` [PS4]; `Set-Location src; gc *.log` [PS1]; `cat *.log` labelled `Unix form still denied` [P4, PS1]. 16 allow rows: `Get-Content big.txt -TotalCount 100`; `Get-Content big.txt -Head 100`; `Get-Content big.txt | Select-Object -First 50`; `Select-String -Pattern x -Path big.txt`; `Get-Content -LiteralPath '*.log'`; `Get-Content -LiteralPath *.log`; `Write-Output 'gc *.log'`; `echo "Get-Content *.log"` (a quoted reader name is not in command position); `Get-ChildItem -Recurse`; `Get-ChildItem -Recurse | Select-String x`; `Get-ChildItem src -Name`; `Get-Content (Join-Path $d 'a.txt')` (a subexpression that lists nothing); `gc a.txt | ? { $_ -match 'x' }` (PS1's arguments end at the `|`); `Test-Path node_modules\x\index.js`; `Get-Content big.txt`; `Get-ChildItem *.log` (a listing with no reader). Labels are the command text, prefixed where the list above names a prefix. `POWERSHELL_FLIPS`: the four rows of Test predictions, each `id: 'PS1'`.
+  - [ ] [T-001-A] Modify `tests/fixtures/guard3-corpus.js` per Decision 10, with a comment saying `POWERSHELL` is the authority for the PowerShell checks (owner ruling Q1, `[FEAT-090]`) and is judged with `conductor_shell: "powershell"`. `POWERSHELL`, 29 deny rows (`ids` in brackets): `W1 Get-Content *.log` [PS1]; `W2 gc *.ts` [PS1]; `W3 type *.log` [PS1]; `W4 Get-ChildItem -Recurse | Get-Content` [PS2]; `W5 Get-Content (Get-ChildItem -Recurse -Filter *.js)` [PS3]; `W6 powershell -Command "Get-Content *.log"` [PS4]; `GET-CONTENT *.log` [PS1]; `Gc *.ts` [PS1]; `& gc *.log` [PS1]; `Get-Content '*.log'` [PS1]; `Get-Content -Path "*.log"` [PS1]; `Get-Content *.log -TotalCount 5` [PS1]; `Get-ChildItem *.log | Get-Content` [PS2]; `gci src | gc` [PS2]; `dir *.ts | % { gc $_ }` [PS2]; `Get-ChildItem | ForEach-Object { Get-Content $_ }` [PS2]; `Get-Content $(gci -Recurse)` [PS3]; `gc (Resolve-Path *.md)` [PS3]; `pwsh -c 'gc *.log'` [PS4]; `powershell.exe -NoProfile -Command "Get-ChildItem -Recurse | Get-Content"` [PS4]; `Set-Location src; gc *.log` [PS1]; `cat *.log` labelled `Unix form still denied` [P4, PS1]; `Get-Content(Get-ChildItem -Recurse)` [PS3]; `Get-ChildItem *.ts | % { Write-Host $_.Name; Get-Content $_ }` [PS2]; `Get-ChildItem src -File | ForEach-Object { "== $($_.Name)"; Get-Content $_.FullName }` [PS2]; `Get-ChildItem *.ts | foreach { gc $_ }` [PS2]; `Get-ChildItem *.ts | ForEach-Object -Process { gc $_ }` [PS2]; `powershell -ExecutionPolicy Bypass -Command "Get-Content *.log"` [PS4]; `powershell -NoProfile -ExecutionPolicy Bypass -Command "Get-ChildItem -Recurse | Get-Content"` [PS4] (the last seven from the owner's decisions on this plan). 23 allow rows: `Get-Content big.txt -TotalCount 100`; `Get-Content big.txt -Head 100`; `Get-Content big.txt | Select-Object -First 50`; `Select-String -Pattern x -Path big.txt`; `Get-Content -LiteralPath '*.log'`; `Get-Content -LiteralPath *.log`; `Write-Output 'gc *.log'`; `echo "Get-Content *.log"` (a quoted reader name is not in command position); `Get-ChildItem -Recurse`; `Get-ChildItem -Recurse | Select-String x`; `Get-ChildItem src -Name`; `Get-Content (Join-Path $d 'a.txt')` (a subexpression that lists nothing); `gc a.txt | ? { $_ -match 'x' }` (PS1's arguments end at the `|`); `Test-Path node_modules\x\index.js`; `Get-Content big.txt`; `Get-ChildItem *.log` (a listing with no reader); and, from the owner's decisions on this plan, `gcc *.c -o app`, `gcloud storage ls gs://b/*.log`, `typeperf "*" -sc 1`, `lsof -i | cat`, `dirname src/a.ts | cat` (a longer word that starts with a reader or lister name is neither), `gci src | % { $_.Name }; gc a.txt -Head 5` (a block with no reader, and the `;` after it ends the pipeline) and `(gci src).Count; gc a.txt -Head 5` (the `)` closing the lister's group ends its pipeline). Labels are the command text, prefixed where the list above names a prefix. `POWERSHELL_FLIPS`: the four rows of Test predictions, each `id: 'PS1'`.
   - [ ] [T-001-B] Modify the header of `tests/fixtures/guard3-reference.sh`: line 7 gains "for the Unix shell dialect" after "the behavioral authority"; `Six sanctioned exceptions exist.` becomes `Seven sanctioned exceptions exist.`; after item 6 (line 63) add item 7: this file's authority covers the Unix dialect only; the PowerShell checks PS1 to PS4, which the port runs when a call carries `conductor_shell` `"powershell"`, have no counterpart here, and their authority is the `POWERSHELL` corpus in `tests/fixtures/guard3-corpus.js` with its expected verdicts, run by `tests/hooks/guard3-powershell.test.js`; an owner ruling under `[FEAT-090]`, recorded in `docs/superpowers/specs/2026-12-17-feat090-guards-1-and-4-for-shell-reads-on-codex-and-design.md`; no executable line moved. `# Nothing else in this file moves.` stays the header's last line. Every changed line starts with `#`.
   - [ ] [T-001-C] Create `tests/hooks/guard3-powershell.test.js`. Helper `runGuard({ command, allowlist, shell, cwd })`: a throwaway `mkdtempSync` cwd, the allowlist written as in `guard3-port.test.js`, spawn `.claude/hooks/pre-tool-use.mjs` with `{ tool_name: 'Bash', tool_input: { command }, ...(shell === undefined ? {} : { conductor_shell: shell }) }`, env without `CLAUDE_PROJECT_DIR` and with `CC_FLOW_OFF: '1'`, returning `{ stdout, decision }`. Describes and rows as listed in Test predictions (T-001-C): `Guard 3 PowerShell corpus (FEAT-090, AC7)` `it.each(POWERSHELL)` (deny: `deny`, `/BASH SCAN BLOCKED/`, contains `Bounded alternatives in this shell: 1. Select-String`, no `Grep`, `Glob` or `Read with`, every `ids` entry in the `Pattern ids:` list; allow: no decision); `Guard 3 with conductor_shell over the Unix corpus (FEAT-090, AC8)` with `posix: %s` over the 175 `Bash` rows of `CORPUS` + `DIALECT` (the row's own verdict), `powershell: %s` over the same rows (deny for a deny row, deny naming the flip's id for a `POWERSHELL_FLIPS` label, else the row's verdict), and `the flip table names allow rows of the Unix corpus` (every flip label exists once with `verdict: 'allow'`); `Guard 3 denial text by shell (FEAT-090)` with the eight rows of Test predictions: the byte-identical row compares the `cat *.ts` reason's tail with today's `G3_ALTERNATIVES` literal written in the test; `an unknown conductor_shell is treated as absent` sends `'cmd'` and `42` and expects stdout equal to the no-field run for `cat *.ts` and an allow for `Get-Content *.log`; the flow-log row runs `gc *.log` with `cwd` = the temp dir, `CC_FLOW_OFF` removed and `.claude/` created, and reads `.claude/.flow-events.jsonl`'s last event (`guard: 3`, `code` containing `PS1`); the header row reads the reference and expects `Seven sanctioned exceptions exist.`, `POWERSHELL` and `[FEAT-090]`.
   - [ ] [T-001-D] Run `npx vitest run tests/hooks/guard3-powershell.test.js tests/hooks/guard3.test.js tests/hooks/guard3-port.test.js`. Expected red exactly as Test predictions (T-001-C), including the empty red table for the two authority suites. Any other result halts the task.
-  - [ ] [T-001-E] Modify `.claude/hooks/pre-tool-use.mjs` per Decisions 1, 2 (Guard 3 part) and 4: `CONDUCTOR_SHELLS`, `conductorShell`, `G3_SHELL_ALTERNATIVES`, `g3Alternatives`, `g3Blocked` using it, the PowerShell constants and `psArgs`, `g3PsReaderWildcard`, `g3PsListingPiped`, `g3PsComputedListing`, `g3PsNested`, `G3_PS_CHECKS`, `g3PsIds(pre, masked)`, `g3PatternDenial(payload, ids)`, and the one `ids.push` line in `guard3BashScan`. Comments say why (Codex on Windows runs PowerShell; the authority for these checks is the `POWERSHELL` corpus). Then copy the file over `project-template/.claude/hooks/pre-tool-use.mjs`.
+  - [ ] [T-001-E] Modify `.claude/hooks/pre-tool-use.mjs` per Decisions 1, 2 (Guard 3 part) and 4: `CONDUCTOR_SHELLS`, `conductorShell`, `G3_SHELL_ALTERNATIVES`, `g3Alternatives`, `g3Blocked` using it, the PowerShell constants, `psNameAt`, `psArgs`, `psPipeline`, `g3PsReaderWildcard`, `g3PsListingPiped`, `g3PsComputedListing`, `g3PsNested`, `G3_PS_CHECKS`, `g3PsIds(pre, masked)`, `g3PatternDenial(payload, ids)`, and the one `ids.push` line in `guard3BashScan`. Comments say why (Codex on Windows runs PowerShell; the authority for these checks is the `POWERSHELL` corpus). Then copy the file over `project-template/.claude/hooks/pre-tool-use.mjs`.
   - [ ] [T-001-F] Run `npx vitest run tests/hooks/guard3-powershell.test.js tests/hooks/guard3.test.js tests/hooks/guard3-port.test.js`. Expected: all three pass whole.
   - [ ] [T-001-G] Check each new or changed function in the guard: none over 30 lines, no nesting a guard clause would flatten. Fix by splitting, then re-run T-001-F.
   - [ ] [T-001-H] Run `cmp .claude/hooks/pre-tool-use.mjs project-template/.claude/hooks/pre-tool-use.mjs` (expected: no output, exit 0) and `git diff origin/main -- tests/fixtures/guard3-reference.sh | grep '^[-+][^-+#]'` (expected: no output: every changed line is a comment).
@@ -270,13 +316,13 @@ The spec fixes the behavior; these are the technical choices it leaves to the pl
     - `Codex adapter: the alternatives pass (FEAT-090, AC6)`: controls `posix: cat big.txt is denied by Guard 1` and `powershell: Get-Content big.txt is denied by Guard 1`; allowed — posix `grep -n line big.txt`, `git ls-files '*.txt'`, `ls .`, `sed -n '1,150p' big.txt`, `head -n 150 big.txt`, `ls node_modules/x/index.js`; powershell `Select-String -Pattern line -Path big.txt`, `Get-ChildItem . -Name`, `Get-Content big.txt -TotalCount 150`, `Get-Content big.txt | Select-Object -Skip 0 -First 150`, `Test-Path node_modules\x\index.js`; and `the posix texts name these forms` / `the powershell texts name these forms` (the Guard 3 denial of `cat *.log`, Guard 1's of `big.txt` and Guard 4's of `node_modules/x/index.js` in that shell contain each form's command word and flags) (15).
     - `Codex adapter: the read recogniser (FEAT-090, AC5)`, unit rows on `adapter.shellRead(command, shell)`. Recognised, posix: `cat big.txt` {token}, `cat -n big.txt` {token}, `less big.txt`, `more big.txt`, `head big.txt` {limit 10}, `tail big.txt` {limit 10}, `head -n 20 big.txt`, `head -n20 big.txt`, `tail -20 big.txt`, `tail --lines=20 big.txt` {limit 20}, `sed -n '5p' big.txt` {offset 5, limit 1}, `sed -n 5,9p big.txt` {offset 5, limit 5}, `sed -n "1,400p" big.txt` {offset 1, limit 400}, `cat 'my file.txt'` {token `my file.txt`}, `  cat "big.txt"  ` {token}; powershell: `Get-Content big.txt`, `gc big.txt`, `cat big.txt`, `type big.txt`, `Get-Content -Path big.txt`, `Get-Content -LiteralPath big.txt`, `Get-Content big.txt -Raw`, `Get-Content -Encoding utf8 big.txt` {token}, `GET-CONTENT big.txt -TOTALCOUNT 5`, `Get-Content big.txt -Head 5`, `-First 5`, `-Tail 5`, `-Last 5`, `gc -TotalCount 5 -Path big.txt` {limit 5}, `Get-Content .\a\b.txt` {token `.\a\b.txt`} (30). Not recognised (`null`), posix: `cat big.txt | wc -l`, `cat big.txt > out.txt`, `cat < big.txt`, `cat a.txt; cat b.txt`, `cat $F`, `cat *.txt`, `cat ~/x.txt`, `head -c 100 big.txt`, `sed -n '5,$p' big.txt`, `tail -n +5 big.txt`, `bash -c 'cat big.txt'`, `cat --number big.txt`, `cat a.txt b.txt`, `sed -n '9,5p' big.txt`, `head -n 0 big.txt`, `cat a\ b.txt`; powershell: `powershell -Command "Get-Content big.txt"`, `Get-Content big.txt -Tot 5`, `Get-Content -Pa big.txt`, `Get-Content a.txt b.txt`, `Get-Content big.txt -Wait`, `Get-Content $env:F`, `Get-Content big.txt | Select-Object -First 5` (23).
     - `Codex adapter: shell selection and paths (FEAT-090, AC11, AC17)`: `win32 maps to powershell`; `it.each(['linux', 'darwin'])` `%s maps to posix`; `main() passes process.platform` (the adapter source contains `outputFor(readFileSync(0, 'utf8'), process.platform)`); `under powershell .\a\b.txt resolves to the host's resolve(cwd, 'a/b.txt')`; `under posix a/b.txt resolves against cwd` (6).
-    - `Codex adapter: order, identity and lean (FEAT-090, AC10)`, on a relay project (the guard replaced by a stub that appends its stdin to `payloads.jsonl` and relays to the real guard copied as `.claude/hooks/real-guard.mjs`, with `profile.mjs` beside it): `a recognised read runs Bash then Read with one identity` (`asSubagent(codexCall(join(dir, 'sub'), 'Bash', { command: 'cat big.txt' }), 'conductor-code')`, `big.txt` in `sub`: two payloads `Bash`, `Read`, both `agent_type: 'code'`, `session_id: ROOT_SESSION`, `conductor_shell: 'posix'`, `Read`'s `file_path` = `join(dir, 'sub', 'big.txt')`); `conductor-docs running cat big.txt is denied by Guard 7 and no Read is judged` (`ROLE_SHELL_DENIED`, one payload recorded); `lean: S1 is denied with the Codex line and no ask` (`writeProfile(dir, 'lean')`, reason contains `LARGE FILE READ BLOCKED` and `CODEX_ASK_LINE`, stdout without `"permissionDecision":"ask"`); `an incoming conductor_shell is overwritten` (call carries `conductor_shell: 'powershell'` under `linux`; both recorded payloads carry `posix`); `a call with no cwd gives no Read` (one payload recorded); `a command that is not a recognised read gives one payload` (`cat big.txt | wc -l`) (6).
+    - `Codex adapter: order, identity and lean (FEAT-090, AC10)`, on a relay project (the guard replaced by a stub that appends its stdin to `payloads.jsonl` and relays to the real guard copied as `.claude/hooks/real-guard.mjs`, with `profile.mjs` beside it): `a recognised read runs Bash then Read with one identity` (`asSubagent(codexCall(join(dir, 'sub'), 'Bash', { command: 'cat big.txt' }), 'conductor-code')`, `big.txt` in `sub`: two payloads `Bash`, `Read`, both `agent_type: 'code'`, `session_id: ROOT_SESSION`, `conductor_shell: 'posix'`, `Read`'s `file_path` = `join(dir, 'sub', 'big.txt')`); `conductor-docs running cat big.txt is denied by Guard 7 and no Read is judged` (`ROLE_SHELL_DENIED`, one payload recorded); `lean: S1 is denied with the Codex line and no ask` (`writeProfile(dir, 'lean')`, reason contains `LARGE FILE READ BLOCKED` and `CODEX_ASK_LINE`, stdout without `"permissionDecision":"ask"`); `an incoming conductor_shell is overwritten` (call carries `conductor_shell: 'powershell'` under `linux`; both recorded payloads carry `posix`); `a call with no cwd gives no Read` (one payload recorded); `a command that is not a recognised read gives one payload` (`cat big.txt | wc -l`); `a wrapper gives one payload` (`bash -c 'cat big.txt'` under `linux`); `a parameter abbreviation gives one payload` (`Get-Content big.txt -Tot 5` under `win32`, `big.txt` of 400 lines in the project, the one payload a `Bash` carrying `conductor_shell: 'powershell'`) (8).
     - `Codex adapter: skill files (FEAT-090, AC16)`: one scaffold with `project-template/.agents/skills/` copied to `.agents/skills/` (`cpSync`), plus `COPY.md` = `cc-plan/SKILL.md` beside it; `it.each` over the 18 shipped skill names × 2 shells: `cat .agents/skills/<name>/SKILL.md` (posix) and `Get-Content .agents\skills\<name>\SKILL.md` (powershell) allowed (36); `COPY.md is denied by Guard 1` in each shell (2); `a lower-case skills/x/skill.md of 400 lines is denied`; `a 400-line SKILL.md below a skills directory outside the project is allowed` and `a 400-line notes.md beside it is denied` (`cwd` = a second temp dir holding `skills/y/SKILL.md` and `skills/y/notes.md`, relative tokens); `cat node_modules/x/skills/y/SKILL.md is denied by Guard 4` (42). The skill list is read from the template directory, and the test asserts it has 18 entries and includes `cc-plan`.
-    - `Codex adapter: the PowerShell corpus through the adapter (FEAT-090, AC7)`: `it.each(POWERSHELL)` under `win32` on the shared scaffold, each row's verdict (38).
+    - `Codex adapter: the PowerShell corpus through the adapter (FEAT-090, AC7)`: `it.each(POWERSHELL)` under `win32` on the shared scaffold, each row's verdict (52).
     - `Codex adapter: flow log (FEAT-090, AC13)`: under `linux` with `CC_FLOW_OFF: ''`, `cat big.txt` on a 400-line file at the root: the last event of `.claude/.flow-events.jsonl` is `{ tool: 'Read', verdict: 'deny', guard: 1, target: 'big.txt' }` (1).
   - [ ] [T-003-D] Run `npx vitest run tests/hooks/codex-guard.test.js`. Expected red exactly as Test predictions (T-003-D). Any other result halts the task.
   - [ ] [T-003-E] Modify `project-template/.codex/hooks/conductor-guard.mjs` per Decisions 5 and 6: header comment gains one sentence (Codex has no read tool, so a plain shell read of one file is also judged as a `Read`, and the call names its shell so the guard can run that shell's checks and texts, FEAT-090); the exported `shellOf`, `shellTokens`, `shellRead`, `readPath`, `outputFor`; `posixRead`, `psRead`, `shellCall`; `mapCall`, `fullPayload`, `blockedAnswer`, `outputFor` and `main` as Decisions 5 and 6 say. `main()` keeps exiting 0 on every path.
-  - [ ] [T-003-F] Run `npx vitest run tests/hooks/codex-guard.test.js tests/hooks/codex-patch-parity.test.js`. Expected: both pass whole, `codex-guard` 617 passed and 3 skipped.
+  - [ ] [T-003-F] Run `npx vitest run tests/hooks/codex-guard.test.js tests/hooks/codex-patch-parity.test.js`. Expected: both pass whole, `codex-guard` 633 passed and 3 skipped.
   - [ ] [T-003-G] Check each adapter function: none over 30 lines, flat. Fix and re-run T-003-F.
   - [ ] [T-003-H] `git add -u project-template/.codex/hooks/conductor-guard.mjs tests/fixtures/codex-payloads.js tests/hooks/codex-guard.test.js docs/superpowers/plans/2026-12-17-feat090-guards-1-and-4-for-shell-reads-on-codex-and.md`
   - [ ] [T-003-I] `git commit -m "feat: the Codex adapter judges a plain shell read of one file as a Read and tells the guard its shell [FEAT-090]"`
@@ -305,7 +351,7 @@ The spec fixes the behavior; these are the technical choices it leaves to the pl
 
 ## Test list
 
-- [ ] [T-101] `tests/fixtures/guard3-corpus.js` (Task 1): `POWERSHELL`, 22 deny and 16 allow rows covering W1-W6, case variants, the call operator, quoted wildcards, `-LiteralPath`, the widened PS2 rows and the allow shapes of AC7; `POWERSHELL_FLIPS` (AC8).
+- [ ] [T-101] `tests/fixtures/guard3-corpus.js` (Task 1): `POWERSHELL`, 29 deny and 23 allow rows covering W1-W6, case variants, the call operator, quoted wildcards, `-LiteralPath`, the widened PS2 rows, the name boundary, the PS2 block, alias and `-Process` rows, the PS4 option values and the allow shapes of AC7; `POWERSHELL_FLIPS` (AC8).
 - [ ] [T-102] `tests/hooks/guard3-powershell.test.js` (Task 1): the PowerShell corpus through the guard (AC7); the Unix corpus under `posix` and `powershell` with the exact flip table (AC8); today's alternatives without the field, `Get-Content *.log` allowed without it, an unknown value treated as absent (AC9); shell texts and both id sets in one denial (AC2, Decision 5); the flow log records Guard 3 (AC13); the reference header's seventh exception (AC12).
 - [ ] [T-103] `tests/hooks/guard-shell-read.test.js` (Task 2): today's Guard 1 and Guard 4 texts and the `limit` 400 pass without the field (AC9); the wide-range rule and the skill-file exemption with the field, with their controls (Decision 6, AC16); the shell texts of Guards 1 and 4 (AC1, AC3, Decision 5); lean asks with the shell's text.
 - [ ] [T-104] `tests/fixtures/codex-payloads.js` (Task 3): `writeLines` and `SHELL_ROWS` S1-S3, W1-W6.
