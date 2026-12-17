@@ -5,6 +5,7 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { run as runCli } from '../../bin/code-conductor.mjs';
 import { fallbackLine } from '../../lib/installer/plugins.mjs';
+import { PROJECT_HOST_OWNED, hostOwnedFilter } from '../../lib/installer/host-owned.mjs';
 
 const binPath = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'bin', 'code-conductor.mjs');
 let home, cwd, logs;
@@ -503,6 +504,12 @@ describe('--profile [FEAT-085]', () => {
     run(['--project', '--profile', 'lean'], { HOME: home }, { cwd, log });
     run(['--project'], { HOME: home }, { cwd, log });
     expect(profileOf()).toBe('lean');
+  });
+  it('marks conductor.json host-owned so a future template copy can never overwrite it', () => {
+    const templateClaude = join(dirname(binPath), '..', 'project-template', '.claude');
+    expect(PROJECT_HOST_OWNED.get('conductor.json')).toBe('skip');
+    expect(existsSync(join(templateClaude, 'conductor.json'))).toBe(false);
+    expect(hostOwnedFilter(templateClaude, PROJECT_HOST_OWNED)(join(templateClaude, 'conductor.json'))).toBe(false);
   });
   it('warns and writes nothing without --project', () => {
     expect(run(['--profile', 'lean'], { HOME: home }, { cwd, log })).toBe(0);
