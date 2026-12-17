@@ -153,6 +153,30 @@ case "$LEVEL" in
     [Vv][Ee][Rr][Bb][Oo][Ss][Ee])          LEVEL="VERBOSE" ;;
 esac
 
+# ── Profile default (FEAT-084) ───────────────────────────────────────────────
+# With no level set, the lean profile means INFO rather than MIN. The profile comes
+# from profile.mjs beside this hook, the resolver pre-tool-use.mjs uses, so the two
+# never disagree; the project root is the nearest ancestor holding
+# .claude/conductor.json, as there. Any failure (no node, no resolver) means strict.
+if [ -z "$LEVEL" ]; then
+    # A Windows caller can pass the script path with backslashes, so both separators count.
+    case "${BASH_SOURCE[0]}" in
+        */*|*\\*) _resolver="${BASH_SOURCE[0]%[/\\]*}/profile.mjs" ;;
+        *)        _resolver="./profile.mjs" ;;
+    esac
+    _profile=$(node -e '
+        const { dirname, join, resolve } = require("path");
+        const { existsSync } = require("fs");
+        const start = resolve(process.argv[2]);
+        let dir = start;
+        while (!existsSync(join(dir, ".claude", "conductor.json")) && dirname(dir) !== dir) dir = dirname(dir);
+        if (!existsSync(join(dir, ".claude", "conductor.json"))) dir = start;
+        import(require("url").pathToFileURL(resolve(process.argv[1])).href)
+            .then((m) => process.stdout.write(m.resolveProfile(dir)), () => process.stdout.write("strict"));
+    ' "$_resolver" "${CLAUDE_PROJECT_DIR:-${_start:-.}}" 2>/dev/null) || _profile="strict"
+    [ "$_profile" = "lean" ] && LEVEL="INFO"
+fi
+
 # ── Stage 3: sanity guard + emit ─────────────────────────────────────────────
 case "$LEVEL" in
     MIN|INFO|VERBOSE) ;;

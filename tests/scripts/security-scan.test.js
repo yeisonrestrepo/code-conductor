@@ -191,8 +191,8 @@ describe('scripts/security-scan.mjs [FEAT-034]', () => {
     const base = commit();
     const hookPath = join(root, '.claude/hooks/pre-tool-use.mjs');
     const text = readFileSync(hookPath, 'utf8');
-    expect(text).toContain('function guard3BashScan(input) {');
-    writeFileSync(hookPath, text.replace('function guard3BashScan(input) {', 'function guard3BashScan(input) { return null;'));
+    expect(text).toContain('function guard3BashScan(input, payload) {');
+    writeFileSync(hookPath, text.replace('function guard3BashScan(input, payload) {', 'function guard3BashScan(input, payload) { return null;'));
     put('package.json', pkg({ build: 'cat src/*.js' }));
     expect(lines(scan(base).out)[0]).toMatch(/^- \[blocker\] package\.json:4 — high script: scripts\.build; /);
   });
