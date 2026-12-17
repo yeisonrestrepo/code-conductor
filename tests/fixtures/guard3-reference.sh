@@ -4,10 +4,10 @@
 # The bash Guard 3 implementation as it stood at 1.27.2. It ships to no one: the
 # installer deploys project-template/.claude/hooks/pre-tool-use.mjs, whose Guard 3
 # slot is declared and empty. These twelve patterns are the behavioral authority
-# the [BUG-037] port is verified against, exercised unchanged by the 108 cases in
+# for the Unix shell dialect the [BUG-037] port is verified against, exercised unchanged by the 108 cases in
 # tests/hooks/guard3.test.js. Do not edit to make a port pass.
 #
-# Six sanctioned exceptions exist. The first two are recorded in
+# Seven sanctioned exceptions exist. The first two are recorded in
 # docs/superpowers/specs/2026-09-25-bug037-guard3-port-and-first-ship-design.md:
 #   1. The allowlist is populated from .claude/memory/bash-scan-allowlist.txt
 #      instead of an array literal, so both subjects read one source.
@@ -61,6 +61,14 @@
 #      The bare boundaries are unchanged. An owner redesign under [BUG-045], which
 #      replaced a boundary-append form that measurably opened four traversal shapes and
 #      two concatenation shapes on both subjects. The quoted-path corpus rows record it.
+#   7. This file's authority covers the Unix dialect only. The PowerShell checks PS1 to
+#      PS4, which the port runs when a call carries conductor_shell "powershell", have
+#      no counterpart here. Their authority is the POWERSHELL corpus in
+#      tests/fixtures/guard3-corpus.js with its expected verdicts, run by
+#      tests/hooks/guard3-powershell.test.js. An owner ruling under [FEAT-090],
+#      recorded in
+#      docs/superpowers/specs/2026-12-17-feat090-guards-1-and-4-for-shell-reads-on-codex-and-design.md.
+#      No executable line moved.
 # Nothing else in this file moves.
 
 set -euo pipefail
