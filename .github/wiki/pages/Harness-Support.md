@@ -48,8 +48,8 @@ The adapter needs `node` on `PATH`. If the guard cannot run, crashes or prints s
 
 | On Codex CLI | Status |
 |---|---|
-| Guard 3 on shell commands | Enforced after hook trust |
-| Guards 1 and 4 | Not reached: Codex has no separate read tool, so reads go through the shell, where Guard 3 applies |
+| Guard 3 on shell commands | Enforced after hook trust. On Windows, where Codex runs PowerShell, it also runs the PowerShell checks (`Get-Content`, `gc`, `cat` or `type` with a wildcard, a listing piped into a reader, a reader over a computed listing, PowerShell inside PowerShell). Every denial names that shell's bounded forms instead of Grep, Glob and Read |
+| Guards 1 and 4 | Enforced after hook trust on a shell read of one named file: `cat`, `less`, `more`, `head`, `tail` and `sed -n 'A,Bp'`, or PowerShell's `Get-Content`, `gc`, `cat` and `type` with `-TotalCount`, `-Head`, `-First`, `-Tail` or `-Last`. The adapter asks the guard about it as a `Read`; a range over 150 lines counts as a whole-file read, and a skill's `SKILL.md` read whole passes. A pipe, a wrapper, a variable, a glob or several files leave the command to Guard 3 alone |
 | Guard 2 (patches) | Enforced after hook trust. `apply_patch` is judged file by file: `Add File` and a move's destination as a write, `Update File` and `Delete File` as an edit. A patch over an existing file is blocked; so is a patch that does not parse, an absolute path (use a path relative to the working directory) or a path outside the project |
 | Guards 5, 6 and 7 | Enforced after hook trust for a `conductor-<role>` subagent. Codex's `spawn_agent`, `send_message`, `followup_task` and `send_input`, with or without the `collaboration` or `multi_agent_v1` prefix, are judged as `Agent` and `SendMessage`, and any other collaboration tool is blocked for a band role. Any other subagent is judged as `codex:<name>` |
 | Questions (`ask`) | Codex cannot ask, so every guard question is a block. The `lean` profile means deny on Codex, as on OpenCode and Antigravity, and the installer says so |
@@ -61,6 +61,8 @@ The adapter needs `node` on `PATH`. If the guard cannot run, crashes or prints s
 | Band agents | Not installed for Codex (out of scope per `[FEAT-048]`'s design). A step that would dispatch one prints `<role> not dispatched: band agents are not installed for Codex` and continues in the session; `cc-release <version>` and `cc-docs --release` stop there instead. Since `[BUG-118]`, `--codex` writes the project rules to `AGENTS.md`, the file Codex reads, and no `CLAUDE.md`; a `CLAUDE.md` already in the project keeps its content, has its filled fields copied to `AGENTS.md` and gains an `@AGENTS.md` import |
 
 The five rows measured on `codex-cli` 0.178.0 (a patch over an existing file, a `docs` subagent writing outside its scope, an `audit` subagent dispatching during a run, a `docs` subagent running a shell command, and `cat *.log` under `lean`) are pinned by the adapter tests; their live check in real Codex is pending (`[FEAT-091]`).
+
+The nine rows measured for `[FEAT-090]` (three Unix shell reads, six PowerShell mass reads) are pinned by the adapter tests with the shell forced; a Windows Codex session has not been measured live (`[FEAT-091]`).
 
 Checked live against Codex CLI 0.171.0: after trust, `cat *.log` was refused with `Command blocked by PreToolUse hook: BASH SCAN BLOCKED`. Checked live against 0.172.0: the verbosity line reached the session as `hooks.additional_context`. Editing `.codex/hooks.json` later, including by re-running the installer when it adds an entry, makes Codex ask for trust again.
 
