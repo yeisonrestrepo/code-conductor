@@ -23,6 +23,7 @@ import { tmpdir } from 'node:os';
 import { basename, delimiter, dirname, isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { PROXY_ROUTES, parseIntent } from '../scripts/proxy-intent.mjs';
+import { PROFILES, decideDefault, renderReport, summarizeProfiles } from './orch-eval/profile-report.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(HERE, '..');
@@ -33,6 +34,7 @@ const PROXY_OFF_LINE = '- Proxy: off';
 const DEFAULT_CORPUS_DIR = join(HERE, 'orch-eval', 'corpus');
 const DEFAULT_OUT = 'tools/orch-eval/results/';
 const ARMS = ['on', 'off', 'both'];
+const FLOW_EVENTS_FILE = '.claude/.flow-events.jsonl';
 
 // The closed layer-1 check vocabulary (spec section 2): kind -> required arguments.
 export const CHECK_KINDS = {
@@ -129,7 +131,7 @@ function usage(message) {
 const DEFAULT_TIMEOUT_SECONDS = 600;
 
 function parseFlags(argv) {
-  const flags = { items: null, arms: 'both', reps: 3, out: DEFAULT_OUT, yes: false, timeout: DEFAULT_TIMEOUT_SECONDS };
+  const flags = { items: null, arms: 'both', reps: 3, out: DEFAULT_OUT, yes: false, timeout: DEFAULT_TIMEOUT_SECONDS, profiles: null };
   const args = [...argv];
   while (args.length) {
     const arg = args.shift();
@@ -163,10 +165,17 @@ function parseFlags(argv) {
         throw usage(`ORCH_EVAL_USAGE: --timeout must be a positive integer of seconds; got ${value}`);
       }
       flags.timeout = n;
+    } else if (name === '--profiles') {
+      // FEAT-088: the same items run once per named profile, via CC_PROFILE.
+      const names = (take() ?? '').split(',').map((t) => t.trim()).filter(Boolean);
+      if (names.length === 0 || names.some((p) => !PROFILES.includes(p))) {
+        throw usage(`ORCH_EVAL_USAGE: --profiles needs a comma-separated list of ${PROFILES.join(', ')}`);
+      }
+      flags.profiles = [...new Set(names)];
     } else if (name === '--yes') {
       flags.yes = true;
     } else {
-      throw usage(`ORCH_EVAL_USAGE: unknown flag ${arg}; known flags are --items, --arms, --reps, --out, --yes, --timeout`);
+      throw usage(`ORCH_EVAL_USAGE: unknown flag ${arg}; known flags are --items, --arms, --reps, --out, --yes, --timeout, --profiles`);
     }
   }
   return flags;
@@ -176,16 +185,21 @@ function parseFlags(argv) {
 // dispatch plus one judge dispatch, both through claude -p, so both are counted.
 export function buildPlan(items, flags) {
   const arms = flags.arms === 'both' ? ['on', 'off'] : [flags.arms];
+  // No --profiles means no profile dimension: one pass with profile null, as before FEAT-088.
+  const profiles = flags.profiles ?? [null];
   const runs = [];
   for (const item of items) {
-    for (const arm of arms) {
-      for (let rep = 1; rep <= flags.reps; rep += 1) runs.push({ item, arm, rep });
+    for (const profile of profiles) {
+      for (const arm of arms) {
+        for (let rep = 1; rep <= flags.reps; rep += 1) runs.push({ item, profile, arm, rep });
+      }
     }
   }
   return {
     runs,
     items,
     arms,
+    profiles: flags.profiles,
     armsFlag: flags.arms,
     reps: flags.reps,
     outDir: flags.out,
@@ -213,6 +227,7 @@ function printPlan(out, plan, estimate) {
   out('orch-eval run plan');
   out(`  items (${plan.items.length}): ${plan.items.map((i) => i.id).join(', ')}`);
   out(`  arms: ${armLabel}`);
+  if (plan.profiles) out(`  profiles: ${plan.profiles.join(', ')} (CC_PROFILE set per task session)`);
   out(`  repetitions: ${plan.reps}`);
   out(`  dispatches: ${plan.totalDispatches} total = ${plan.taskRuns} task runs + ${plan.judgeCalls} judge calls, every one through claude -p`);
   out(`  cost: $${estimate.usd.toFixed(2)} — an estimate from tools/orch-eval/cost-model.json (model ${estimate.model}, assumptions recorded ${estimate.recorded.join(', ')})`);
@@ -291,6 +306,41 @@ export function parseVerdict(text) {
   const reason = reasonLines[0].slice('REASON:'.length).trim();
   if (reason === '') throw invalid('REASON is empty');
   return { score, reason };
+}
+
+// FEAT-088: guard denials of one session, counted from the pre-tool-use hook's
+// flow log in the scratch workspace. Blank and torn lines are skipped; an 'ask'
+// (Guard 2) is not a denial.
+export function countGuardDenials(files) {
+  const log = files?.[FLOW_EVENTS_FILE];
+  if (typeof log !== 'string') return 0;
+  let denials = 0;
+  for (const line of log.split('\n')) {
+    try {
+      if (JSON.parse(line).verdict === 'deny') denials += 1;
+    } catch {
+      // blank or torn line
+    }
+  }
+  return denials;
+}
+
+// FEAT-088: claude -p --output-format json prints one object whose result is the
+// session's final text and whose usage holds the token counts. Anything else is
+// kept as raw text with tokens null, so an unmeasured run is never counted as free.
+export function parseSessionOutput(stdout) {
+  let parsed;
+  try {
+    parsed = JSON.parse(stdout);
+  } catch {
+    return { text: stdout, tokens: null };
+  }
+  if (parsed === null || typeof parsed !== 'object' || typeof parsed.result !== 'string') return { text: stdout, tokens: null };
+  const usage = parsed.usage;
+  if (usage === null || typeof usage !== 'object') return { text: parsed.result, tokens: null };
+  const fields = ['input_tokens', 'output_tokens', 'cache_creation_input_tokens', 'cache_read_input_tokens'];
+  const tokens = fields.reduce((sum, f) => sum + (typeof usage[f] === 'number' ? usage[f] : 0), 0);
+  return { text: parsed.result, tokens };
 }
 
 // Route accuracy (spec AC7): the proxy's intent file parsed with the one
@@ -384,16 +434,18 @@ function buildJudgePrompt(judgePrompt, item, artifacts) {
 function persistArtifacts(outDir, row, artifacts) {
   const dir = join(outDir, 'artifacts', row.item);
   mkdirSync(dir, { recursive: true });
-  writeFileSync(join(dir, `${row.arm}-rep${row.rep}.json`), JSON.stringify({ item: row.item, arm: row.arm, rep: row.rep, ...artifacts }, null, 2));
+  const prefix = row.profile ? `${row.profile}-` : '';
+  writeFileSync(join(dir, `${prefix}${row.arm}-rep${row.rep}.json`), JSON.stringify({ item: row.item, profile: row.profile, arm: row.arm, rep: row.rep, ...artifacts }, null, 2));
 }
 
 // One run = one item x one arm x one rep. Per-run failures (workspace install,
 // dispatch, invalid verdict) are recorded against the run's row; the engine
 // continues with the remaining runs. A nonzero SESSION exit is a recorded
 // outcome scored from its artifacts, never a harness error.
-async function executeRun({ item, arm, rep }, ctx) {
+async function executeRun({ item, profile, arm, rep }, ctx) {
   const row = {
     item: item.id,
+    profile,
     arm,
     rep,
     score: null,
@@ -404,6 +456,9 @@ async function executeRun({ item, arm, rep }, ctx) {
     route_actual: null,
     session_exit: null,
     judge_prompt_sha256: ctx.judgeSha,
+    tokens: null,
+    wall_ms: null,
+    guard_denials: 0,
     error: null,
   };
   let workspace = null;
@@ -417,9 +472,13 @@ async function executeRun({ item, arm, rep }, ctx) {
     }
     if (row.error === null) {
       try {
-        const session = await ctx.s.dispatch({ kind: 'task', itemId: item.id, arm, rep, workspace, prompt: item.request, timeoutMs: ctx.timeoutMs });
+        const started = ctx.s.now().getTime();
+        const session = await ctx.s.dispatch({ kind: 'task', itemId: item.id, profile, arm, rep, workspace, prompt: item.request, timeoutMs: ctx.timeoutMs });
+        row.wall_ms = ctx.s.now().getTime() - started;
         artifacts = { transcript: session.transcript ?? '', exitCode: session.exitCode, files: readTree(workspace) };
         row.session_exit = session.exitCode;
+        row.tokens = typeof session.tokens === 'number' ? session.tokens : null;
+        row.guard_denials = countGuardDenials(artifacts.files);
       } catch (e) {
         row.error = `ORCH_EVAL_DISPATCH: ${e.message}`;
       }
@@ -443,7 +502,7 @@ async function executeRun({ item, arm, rep }, ctx) {
   if (artifacts !== null) {
     persistArtifacts(ctx.outDir, row, artifacts);
     try {
-      const verdict = await ctx.s.dispatch({ kind: 'judge', itemId: item.id, arm, rep, prompt: buildJudgePrompt(ctx.judgePrompt, item, artifacts), timeoutMs: ctx.timeoutMs });
+      const verdict = await ctx.s.dispatch({ kind: 'judge', itemId: item.id, profile, arm, rep, prompt: buildJudgePrompt(ctx.judgePrompt, item, artifacts), timeoutMs: ctx.timeoutMs });
       const parsed = parseVerdict(verdict.transcript);
       row.score = parsed.score;
       row.reason = parsed.reason;
@@ -518,6 +577,12 @@ async function executePlan(plan, s, io) {
   }
   printSummary(io.out, plan, rows);
   io.out(`  results: ${resultsPath}`);
+  if (plan.profiles) {
+    const summary = summarizeProfiles(rows);
+    const reportPath = join(plan.outDir, `profile-report-${stamp}.md`);
+    writeFileSync(reportPath, renderReport(summary, decideDefault(summary), { source: resultsPath }));
+    io.out(`  profile report: ${reportPath}`);
+  }
   const failed = rows.filter((r) => r.error !== null);
   if (failed.length) {
     io.err(`orch-eval: ${failed.length} of ${rows.length} planned run(s) did not complete and score: ${failed.map((r) => `${r.item}/${r.arm}/rep${r.rep}`).join(', ')}`);
@@ -532,7 +597,12 @@ async function defaultDispatch(call) {
   const claude = defaultFindClaude();
   if (!claude) throw new Error('no claude CLI found on PATH');
   const args = ['-p', call.prompt];
+  let env = process.env;
   if (call.kind === 'task') {
+    // FEAT-088: JSON output carries the session's token usage; the profile, when
+    // the plan names one, reaches the installed hooks through CC_PROFILE.
+    args.push('--output-format', 'json');
+    if (call.profile) env = { ...process.env, CC_PROFILE: call.profile };
     // Non-interactive sessions deny edits and shell by default; without this a
     // --yes run bills the account while every layer-1 check fails in both arms.
     args.push('--permission-mode', 'acceptEdits', '--allowedTools', 'Read Edit Write Glob Grep Bash');
@@ -544,6 +614,7 @@ async function defaultDispatch(call) {
   try {
     const result = spawnSync(claude, args, {
       cwd: call.kind === 'task' ? call.workspace : judgeDir,
+      env,
       encoding: 'utf8',
       maxBuffer: 64 * 1024 * 1024,
       timeout: timeoutMs,
@@ -554,6 +625,10 @@ async function defaultDispatch(call) {
       return { exitCode: 124, transcript: `${result.stdout ?? ''}${result.stderr ?? ''}\norch-eval: session expired after ${timeoutMs / 1000}s and was recorded as a timeout` };
     }
     if (result.error) throw result.error;
+    if (call.kind === 'task') {
+      const session = parseSessionOutput(result.stdout ?? '');
+      return { exitCode: result.status ?? 1, transcript: `${session.text}${result.stderr ?? ''}`, tokens: session.tokens };
+    }
     return { exitCode: result.status ?? 1, transcript: `${result.stdout ?? ''}${result.stderr ?? ''}` };
   } finally {
     if (judgeDir) rmSync(judgeDir, { recursive: true, force: true });

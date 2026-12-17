@@ -12,6 +12,7 @@ Each instrument carries the test that pins its semantics, because an instrument 
 | `skip-baseline.mjs` | invariant | `.github/workflows/test.yml` on every matrix leg, after the suite; the sharded Windows leg passes one `--report` per shard to its own job; report-only by hand |
 | `records-guard.mjs` | invariant | `.github/workflows/records-guard.yml` on every non-owner PR; by hand with `--base`/`--head` |
 | `orch-eval.mjs` | eval | a person, by hand, opt-in only; never CI, never the installer, never a hook — each run bills the runner's own Claude account via `claude -p` |
+| `orch-eval/profile-report.mjs` | eval report | a person, by hand, after an `orch-eval.mjs --profiles` run; reads a results file and writes the strict vs lean table, dispatches nothing ([FEAT-088]) |
 
 The `eval` kind is a **paid measurement**, not an invariant: it answers "does the proxy arm produce better outcomes than the proxy-off arm" by dispatching real `claude -p` sessions, so it runs only when a person chooses to pay for the answer. Its semantics are pinned by `tests/tools/orch-eval.test.js`, which also pins its absence from CI, the installer, the hooks and the project template. It was written after reading the registry below (spec §1): it reads no self-authored evidence back as proof, it carries no default that outlives a release (every cost-model figure is dated, the judge prompt is hashed into every result row), and a run whose artifacts are missing is a named failure on every check, never a silent skip.
 
