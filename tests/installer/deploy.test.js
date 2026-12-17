@@ -972,6 +972,14 @@ describe('deployProject: Codex hook (FEAT-048, BUG-094)', () => {
     expect(JSON.parse(readFileSync(join(home, HOOKS_REL), 'utf8')).hooks.UserPromptSubmit).toEqual([OURS_CONTEXT]);
     expect(out.said).toContain(CONTEXT_INSTALLED);
   });
+  it('says that lean denies on Codex when installed with both flags (BUG-120)', () => {
+    const lean = capture();
+    deployProject(asset, home, { ...lean.opts, codex: true, profile: 'lean' });
+    expect(lean.said).toContain('code-conductor: Codex hooks cannot ask, so under the lean profile the guards deny on Codex where Claude Code would ask');
+    const strict = capture();
+    deployProject(asset, home, { ...strict.opts, codex: true });
+    expect(strict.said.some((line) => line.includes('cannot ask'))).toBe(false);
+  });
   it('keeps a host UserPromptSubmit entry and adds ours once across re-runs (FEAT-048 slice 5)', () => {
     const mine = { hooks: [{ type: 'command', command: 'node my-prompt.mjs' }] };
     mkdirSync(join(home, '.codex'), { recursive: true });
