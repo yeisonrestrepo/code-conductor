@@ -118,17 +118,38 @@ The entry leaves three questions to the spec and fixes several constraints. Each
    - the command is a read the `[FEAT-090]` grammar recognises (`shellRead`,
      `conductor-guard.mjs:258`), in the shell `conductor_shell` names, except `less` and `more`.
      That grammar already requires one simple command with no `;`, `&`, `|`, `<`, `>`, newline,
-     backtick, `$`, `(`, `)`, `{`, `}`, glob character or leading `~`, a known reader, known
-     options only, and one file operand. The pagers are left out because they run input
-     preprocessors and commands named by the environment (`LESSOPEN`), which a reader must not;
+     backtick, `$`, `(`, `)`, `{`, `}`, glob character or leading `~`, a known reader, and one
+     file operand. The pagers are left out because they run input preprocessors and commands
+     named by the environment (`LESSOPEN`), which a reader must not. The adapter's `cat` takes
+     any `-[A-Za-z]+` option cluster (`conductor-guard.mjs:222`), because recognising a read
+     there only feeds Guards 4 and 1; the allowance is a permission, so its copy narrows `cat` to
+     no option or `-n` alone. `head`, `tail`, `sed` and the PowerShell readers keep the
+     adapter's closed option sets (a count, `-n 'N,Mp'`, `-TotalCount`/`-Head`/`-First`/`-Tail`/
+     `-Last`, `-Raw`, `-Encoding <name>`), so every option the allowance accepts is a known one;
    - the command also has no `#`, `,`, `@` or `:` anywhere. `#` starts a comment and `,` builds a
      list of paths in PowerShell (`gc a.txt,b.txt` reads two files). `@` splats a variable into
      PowerShell parameters. `:` is a PowerShell provider or drive prefix (`Env:`, `Variable:`,
      `HKLM:`, `C:`), which would read environment variables or the registry;
-   - the payload's `cwd` is an absolute path, and the file operand, resolved against it as
-     `[FEAT-090]` Decision 7 does and then through `realpath`, is a regular file inside the project
-     root (`CLAUDE_PROJECT_DIR`, which the adapter sets to its own root, `conductor-guard.mjs:34`).
-     A symlink out of the project, a directory, a device, a FIFO or a missing file is denied;
+   - the `Bash` payload's `tool_input` holds the key `command` and no other. Codex's shell takes
+     its own working directory (`workdir`), and a read checked against the payload's `cwd` but
+     run in another directory would read a file the check never saw; the repository closed the
+     same vector on OpenCode (`[BUG-071]`, `tests/hooks/opencode-guard.test.js:417`). Any other
+     key (`workdir`, `cwd`, `timeout_ms`, anything Codex adds later) gets
+     `ROLE_SHELL_READ_DENIED` naming the keys. With only `command`, the spec takes as given that
+     Codex runs the command in the payload's `cwd`; the fixture rows trim the payload to the
+     fields the adapter reads, so this is not measured, and it is a `[FEAT-091]` row (O1): a
+     plain read from a conductor role carries only `command` and runs in `cwd`. If Codex turns
+     out to send another key on every shell call, the allowance denies every read (it fails
+     closed), and the live row catches it;
+   - the payload's `cwd` is an absolute path, and the file operand is checked in two steps, in
+     this order. First lexically: an operand starting with `\\` or `//` (a UNC or network path)
+     is denied, and the operand resolved against `cwd` as `[FEAT-090]` Decision 7 does, with no
+     filesystem access, must lie inside the project root (`CLAUDE_PROJECT_DIR`, which the adapter
+     sets to its own root, `conductor-guard.mjs:34`). Only then is it passed through `realpath`
+     and checked again to be a regular file inside the root. So the guard never touches a path
+     outside the project, and `gc \\host\share\x` cannot make the guard itself open a
+     connection to a remote host. A symlink out of the project, a directory, a device, a FIFO or
+     a missing file is denied;
    - Guards 4 and 1 pass a `Read` of that file with the command's range, run by Guard 7 itself on
      a payload it builds. Guard 7 does not rely on the adapter sending its own `Read` payload. A
      whole read of a 400-line file is therefore denied, `sed -n '1,150p'` of it passes, and
@@ -182,10 +203,20 @@ The entry leaves three questions to the spec and fixes several constraints. Each
    character than a newline or a tab fails the render with an error naming the file. No `model`,
    `sandbox` or approval key (Decision 1; the entry notes Codex ignores the last two in an agent
    file). The body takes the substitutions the skills take (`CLAUDE.md` becomes `AGENTS.md`,
-   `[BUG-118]`) plus a fixed list that must each match once, as `CODEX_SUBSTITUTIONS` does:
-   `define-review`'s `~/.claude/skills/critical-review/SKILL.md` becomes
-   `.agents/skills/conductor-critical-review/SKILL.md`, the copy a Codex install ships, which also
-   lies inside the project the allowance confines reads to. The Codex agent preamble says that
+   `[BUG-118]`) plus a fixed list that must each match once, as `CODEX_SUBSTITUTIONS` does. The
+   list applies to the `description` and the body alike, and holds three entries:
+   - `define-review`'s `~/.claude/skills/critical-review/SKILL.md` becomes
+     `.agents/skills/conductor-critical-review/SKILL.md`, the copy a Codex install ships, which
+     also lies inside the project the allowance confines reads to;
+   - `proxy`'s description `Reads one raw developer request on the fast model,` becomes
+     `Reads one raw developer request in its own context,`;
+   - `proxy`'s body `You run on the fast model so the core model reads only clean, structured
+     work.` becomes `You run in your own context, on the session's model, so the core model
+     reads only clean, structured work.`
+   On Codex `proxy` runs on the session's model (Decision 1), so "the fast model" would be false
+   there. "The core model" stays: in `proxy`'s text it names the main session's work, which is
+   still true on Codex. No other source names a model outside its frontmatter, which the render
+   drops. The Codex agent preamble says that
    `Read` means one allowed read through the shell and names the forms (Decision 3), that `Grep`
    and `Glob` have no Codex counterpart so the role works from the paths it is given, that `Edit`
    and `Write` mean `apply_patch`, that `Bash` means the shell for the roles that have one, and
@@ -211,7 +242,9 @@ The entry leaves three questions to the spec and fixes several constraints. Each
     rows land as adapter tests through the real guard, with their payloads added to
     `tests/fixtures/codex-payloads.js` for the live suite to reuse, and the wiki says the live
     check is pending. The item closes on those (Owner decisions, O1), and the rows listed there
-    join `[FEAT-091]`'s acceptance criteria.
+    join `[FEAT-091]`'s acceptance criteria, with one more that Decision 3 rests on: a plain read
+    from a conductor role reaches the hook with `tool_input` holding only `command`, and runs in
+    the payload's `cwd`.
 11. **The allowance's adversarial review.** The entry asks for one of its own. The spec fixes its
     corpus (AC7), and the plan carries a separate review step of the grammar against that corpus,
     run before the code review of the rest, whose findings are recorded in the plan. A finding is
@@ -322,6 +355,11 @@ dispatches `conductor-release` in the same way.
   too. Any other command gets today's Guard 7 reason.
 - **`docs` or `release` move a file** (`Update File` with `Move to`): the destination is a `Write`,
   denied by the mask.
+- **`docs` or `release` send an `Update File` with context lines only, or one whose only change
+  adds or removes a single empty line:** the adapter joins the `-` and `+` lines
+  (`conductor-guard.mjs:125`), so both strings are empty, the same payload as a `Delete File`,
+  and the mask denies it as a deletion. It over-denies, which is safe: the reason says the role
+  may not delete a file, and any other edit carries a non-empty string. AC9 has a row for each.
 - **`spec` or `plan` create or delete a file inside the envelope's scope:** allowed by the mask and
   judged by Guard 5 as today; outside the scope, Guard 5 denies.
 - **A read under `.agents/skills/`:** a `SKILL.md` longer than 150 lines read whole passes Guard 1
@@ -345,8 +383,9 @@ All deny, with a reason naming the rule:
 - A conductor role's shell call that is not an allowed read and, for a shell role, not a recorded
   command: `ROLE_SHELL_DENIED` for a role without a shell, today's reasons for a shell role. The
   reason for a role without a shell names the allowed forms.
-- An allowed-looking read whose file is outside the project, is not a regular file, or is missing,
-  or whose payload `cwd` is missing or relative: `ROLE_SHELL_READ_DENIED`, naming which.
+- An allowed-looking read whose file is outside the project or a network path, is not a regular
+  file, or is missing, whose payload `cwd` is missing or relative, or whose `tool_input` carries
+  a key other than `command`: `ROLE_SHELL_READ_DENIED`, naming which.
 - Guards 4 or 1 deny the built `Read`: their own reason, with `[FEAT-090]`'s shell text.
 - A patch payload or dispatch the role's tool list does not allow: `ROLE_TOOL_DENIED`, naming the
   role and the missing tool.
@@ -366,8 +405,10 @@ All deny, with a reason naming the rule:
 
 - [ ] **AC1 (render).** `renderAll` returns `.codex/agents/conductor-<role>.toml` for each of the
   13 sources. Each has exactly `name`, `description` and `developer_instructions`, in that order;
-  `name` is `conductor-<role>`, and no file contains `model`, `haiku`, `opus`, `sonnet`,
-  `CLAUDE.md` or `~/.claude/`. A test reverses the string escaping and gets back the Codex agent
+  `name` is `conductor-<role>`; so no file has a `model`, `sandbox` or approval key (no line
+  of the file matches `^\s*(model|sandbox|approval)\w*\s*=`), and no file contains `haiku`, `opus`,
+  `sonnet`, `fast model`, `CLAUDE.md` or `~/.claude/`. `conductor-proxy.toml` holds the two
+  `proxy` substitutions of Decision 7. A test reverses the string escaping and gets back the Codex agent
   preamble plus the substituted body; a source with a forbidden control character throws.
 - [ ] **AC2 (drift).** The files under `project-template/.codex/agents/` equal a fresh render, and
   `staleRenders` reports a `conductor-*.toml` there that no source produces.
@@ -404,16 +445,23 @@ All deny, with a reason naming the rule:
   `cat ../outside.txt`, a symlink inside the project pointing out of it, `cat /proc/self/environ`),
   a directory and a FIFO; and under `powershell`: `gc a.txt,b.txt`, `gc @p`, `gc Env:PATH`,
   `Get-Content Variable:x`, `gc HKLM:\x`, `gc C:\x`, `gc (ls)`, `gc a.txt; id`,
-  `Get-Content -Path a.txt -Stream x`, and parameter abbreviations (`gc a.txt -Tot 5`). Every row
-  names its class in the test title.
+  `Get-Content -Path a.txt -Stream x`, and parameter abbreviations (`gc a.txt -Tot 5`); a
+  network path (`gc \\host\share\x` under `powershell`, `cat //host/share/x` under `posix`),
+  denied with the lexical reason, so before any `realpath`; a `cat` option outside `-n`
+  (`cat -v a.txt`); and a plain `cat small.txt` whose `tool_input` also carries
+  `workdir: "/tmp"`, `cwd: "/tmp"` or `timeout_ms: 1000`, each denied with
+  `ROLE_SHELL_READ_DENIED` naming the extra key. Every row names its class in the test title.
 - [ ] **AC8 (grammar parity).** One corpus run through the adapter's `shellRead` and the guard's
   copy: every command the allowance accepts is recognised by the adapter with the same file token
   and range, and the only commands the adapter recognises that the allowance's grammar does not
-  are the `less` and `more` forms.
+  are the `less` and `more` forms and `cat` with an option other than `-n` (`cat -v a.txt`,
+  `cat -An a.txt`), each with a corpus row.
 - [ ] **AC9 (masks, O5).** On Codex: `audit`, `define-review`, `proxy`, `ux`, `qa` and `security`
   (no `Write` or `Edit`) are denied every patch, `Add File`, `Update File` and `Delete File`, with
   and without an installed envelope; `docs` and `release` (`Edit` only) are denied `Add File`,
-  `Delete File` and a `Move to`, and an `Update File` inside their envelope's scope is allowed;
+  `Delete File` and a `Move to`, and an `Update File` inside their envelope's scope is allowed,
+  except the two edge forms of Behavior (context lines only, a single empty line added), which
+  are denied as a deletion;
   `spec`, `plan`, `analyst`, `code` and `test-writer` keep today's verdicts. Each denial is
   `ROLE_TOOL_DENIED`.
 - [ ] **AC10 (`define-review` and `proxy`).** On Codex, `conductor-define-review` and
