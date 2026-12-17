@@ -263,6 +263,7 @@ tests/.tmp/
 !/docs/superpowers/plans/2026-12-08-feat083-multi-harness-scope-in-the-public-project.md
 !/docs/superpowers/plans/2026-12-17-bug116-post-compact-hook-writes-through-a-symlinked.md
 !/docs/superpowers/plans/2026-12-17-bug117-codex-skills-call-claude-code-tools-skills-and.md
+!/docs/superpowers/plans/2026-12-17-bug118-codex-agents-md.md
 !/docs/superpowers/plans/2026-12-17-bug119-claude-md-duplicate.md
 !/docs/superpowers/plans/2026-12-17-bug120-codex-guards-ignore-patches-subagents-and.md
 !/docs/superpowers/plans/2026-12-17-feat084-guards-follow-profile.md
@@ -421,6 +422,7 @@ tests/.tmp/
 !/docs/superpowers/specs/2026-12-08-feat083-multi-harness-scope-in-the-public-project-design.md
 !/docs/superpowers/specs/2026-12-17-bug116-post-compact-hook-writes-through-a-symlinked-design.md
 !/docs/superpowers/specs/2026-12-17-bug117-codex-skills-call-claude-code-tools-skills-and-design.md
+!/docs/superpowers/specs/2026-12-17-bug118-codex-agents-md-design.md
 !/docs/superpowers/specs/2026-12-17-bug119-claude-md-duplicate-design.md
 !/docs/superpowers/specs/2026-12-17-bug120-codex-guards-ignore-patches-subagents-and-design.md
 !/docs/superpowers/specs/2026-12-17-feat084-guards-follow-profile-design.md
