@@ -281,8 +281,25 @@ The entry leaves three questions to the spec and fixes several constraints. Each
     `snap-build.mjs`, `snap-validate.mjs`) and from every `git` call; `release.mjs` from `git` and
     `spawnCheck`; `docs-sync.mjs` from `git`; `ticket.mjs` from `gh`. The scripts
     `orchestrate.mjs` runs as children start none of their own, so none of them change.
-    `security-scan.mjs` is run by the `security` role, not by these scripts, and stays with the
-    other four in `[FEAT-088]` (`conductor-db`, `resume-read`, `session-id`, `session-metrics`).
+    `orchestrate.mjs` does reach one more script that starts children: `baseScan`
+    (`scripts/orchestrate.mjs:1195-1208`, called from `securityHandback` at `:1281`) takes the
+    base commit's `security-scan.mjs` with `git show` (`:1198`, a `git` call, so it goes through
+    `runChild`), writes it to a temporary directory, imports it and calls `scanChanges`, whose
+    `spawnSync` calls (`security-scan.mjs:50`, `:139`, `:197`, `:219`, `:274`) start `git` and
+    `node`. That copy stays on `spawnSync` in this item, a deviation from O2's "any script they
+    call" stated for the owner to confirm (O2):
+    - what runs is the base commit's copy, not the branch's, on purpose (C17: the diff under scan
+      may change the work-tree scanner), so a change to `security-scan.mjs` here reaches no
+      `baseScan` until it is committed into a later base;
+    - the copy is imported from a temporary directory, where a relative
+      `import './child-process.mjs'` does not resolve, so routing it through the helper needs a
+      different loading scheme for the base scanner, which is a change to the security gate;
+    - `baseScan` runs only from `orchestrate.mjs handback security` inside a `cc-orchestrate` run,
+      and `cc-orchestrate` is not installed on Codex (`CODEX_EXCLUDED`,
+      `lib/installer/harness-commands.mjs:21`). None of the dispatches this item rewrites, and no
+      `envelope` verb, reach it.
+    `security-scan.mjs` therefore stays with the other four in `[FEAT-088]` (`conductor-db`,
+    `resume-read`, `session-id`, `session-metrics`), which brings `cc-orchestrate` to Codex.
     A test asserts that the four scripts import nothing from `node:child_process`.
 
 ## Owner decisions
@@ -301,6 +318,10 @@ These were decided by the owner on this spec and are part of it:
   removed, used by `orchestrate.mjs`, `release.mjs` and `docs-sync.mjs` and by any script they call
   that starts a child process. The other scripts stay in `[FEAT-088]`. Output and exit codes stay
   the same on every harness (Decision 12, AC16, AC17).
+  **Deviation for the owner to confirm:** the base commit's `security-scan.mjs`, which
+  `orchestrate.mjs`'s `baseScan` imports and runs inside a `cc-orchestrate` security handback,
+  keeps `spawnSync` and stays in `[FEAT-088]`; the reasons are in Decision 12. If the owner
+  declines, the plan routes the scanner through the helper and changes how `baseScan` loads it.
 - **O3. Tool mask: deny by default.** For the 13 conductor roles on Codex, any tool that does not
   map to one in the role's `tools:` line is denied with `ROLE_TOOL_DENIED`, `mcp__*` and
   `view_image` included (Decision 5, AC6, AC10, AC13).
@@ -504,13 +525,17 @@ All deny, with a reason naming the rule:
   `ticket.mjs` import nothing from `node:child_process` and start every child through `runChild`
   (a source test). Their existing suites pass unchanged, which pins their output, halt codes and
   exit codes on Claude Code. `envelope audit`, `envelope qa` and `envelope --clear` in Codex's
-  default sandbox are `[FEAT-091]` rows (O1).
+  default sandbox are `[FEAT-091]` rows (O1). The base commit's `security-scan.mjs` that
+  `baseScan` imports is not one of the four and keeps `spawnSync` (Decision 12, O2's deviation).
 
 ## Out of Scope
 
 - `cc-orchestrate` on Codex, and with it `- Role models:` naming a Codex model, the session id
   resolver that accepts `CODEX_SESSION_ID`, and the helper's use in `conductor-db`, `resume-read`,
-  `security-scan`, `session-id` and `session-metrics` (`[FEAT-088]`, O2).
+  `security-scan`, `session-id` and `session-metrics` (`[FEAT-088]`, O2). `security-scan`
+  includes the base commit's copy that `orchestrate.mjs`'s `baseScan` runs in a
+  `cc-orchestrate` security handback, a deviation from O2's wording that the owner confirms
+  (Decision 12).
 - The live Codex suite and its CI job (`[FEAT-091]`, a workflow change); this item supplies the
   fixture rows (Decision 10).
 - Search and listing for roles on Codex (`grep`, `ls`, `git`): not in the allowance (Decision 3).
@@ -538,7 +563,9 @@ All deny, with a reason naming the rule:
   `scripts/` into `.claude/scripts/` by the existing copy (`deploy.mjs:482`), no installer change.
 - `scripts/orchestrate.mjs` (`runScript` and every `git` call), `scripts/release.mjs` (`git`,
   `spawnCheck`), `scripts/docs-sync.mjs` (`git`), `scripts/ticket.mjs` (`gh`) — `spawnSync`
-  replaced by `runChild`, no change in output or exit codes.
+  replaced by `runChild`, no change in output or exit codes. In `orchestrate.mjs` that includes
+  `baseScan`'s `git show` (line 1198); the base scanner it imports keeps `spawnSync`
+  (Decision 12, O2's deviation).
 - `project-template/.codex/agents/*.toml` (new, rendered) and `project-template/.agents/skills/cc-*/SKILL.md`
   (re-rendered).
 - Tests: `tests/installer/harness-commands.test.js` (AC1, AC2, AC4; its `not dispatched`
@@ -569,7 +596,8 @@ All deny, with a reason naming the rule:
 - `scripts/orchestrate.mjs` `runScript` and its `git` calls (lines 573-585, 655, 780, 856, 883,
   1198, 1677), `scripts/release.mjs` (lines 37, 620-630), `scripts/docs-sync.mjs` (line 32),
   `scripts/ticket.mjs` (lines 30, 69-75) — each `spawnSync` the helper replaces, and how its
-  result is read.
+  result is read. `baseScan` (lines 1195-1208) is read for its `git show` and to confirm it is
+  reached only from `handback security` (line 1376); `scripts/security-scan.mjs` is not changed.
 - `tests/hooks/codex-guard.test.js`, `tests/hooks/guard7.test.js`,
   `tests/installer/harness-commands.test.js` — helpers and the assertions that change.
 
