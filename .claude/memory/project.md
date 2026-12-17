@@ -3898,3 +3898,41 @@ Known limits: the `[BUG-116]` line is removed, since it ships closed. BUG-115, B
 Not verified at landing: #489 reports the first two symlink rows red against the old hook and green after, and a full suite green except the two `tests/unit/staging-convention.test.js` cases that depend on the local git version's `git add -u` behaviour on an untracked path, the same sandbox failure reported at 1.62.3 and 1.64.1, unrelated to the change. CI on the release PR is the authority.
 
 Upgrade note: reinstalling with `--project` updates `.claude/hooks/post-compact.sh`; the reset behaves as before in a normal project. A project whose `.claude/memory` is a symlink no longer has its turn counter reset on compaction.
+
+## Release: 1.65.0 batch landing 2026-12-17
+
+Four PRs merged since `v1.64.3`, two changes. Two existing ids closed, no new id proposed:
+
+- FEAT-084 (#492, #495 and #493 by Ludocius, opt-in lean profile, epic #471). This release closes all four sub-issues under the one id:
+  - **Profile setting (#472):** landed through #492, which carries #490's commits; #490 is not in the merged-PR list. `resolveProfile` in `.claude/hooks/profile.mjs` (both copies) reads `CC_PROFILE`, then `.claude/conductor.json`, then defaults to `strict`. The installer's `--profile strict|lean` resolves flag, then `CC_PROFILE`, then the recorded profile. `writeProfile` writes only for an explicit choice. The global files follow only an explicit choice, recorded in `~/.claude/conductor.json`, and `--profile` without `--project` sets the global profile. That supersedes #490's spec rule "warns and writes nothing". `conductor.json` is host-owned `skip`.
+  - **Lean instruction text (#474, #492):** a new top-level `lean/` folder, added to `package.json` `files`, holds lean CLAUDE.md variants and the `memory-first`, `agent-delegation` and `verbosity` skills, merged through `mergeClaudeMdText`. The lean text sets `- Proxy: off`. Human spec approval and the destructive-command and secrets rules are kept word for word.
+  - **Guards and hooks (#473, #495):** under lean, Guard 1 and Guard 3 ask instead of deny; Guards 2 and 4 to 7 are byte-identical; `verbosity-remind.sh` defaults to INFO. The hook imports the resolver dynamically, with a strict fallback for the copies that `security-scan.mjs` and the adapter suites make.
+  - **Eval (#475, #493):** `orch-eval.mjs --profiles` records tokens, wall time and guard deny/ask counts. The new `tools/orch-eval/profile-report.mjs` renders `docs/evals/feat084-strict-vs-lean.md` with the lean-eligible rule.
+  - **Tests:** new `tests/hooks/profile.test.js`, `tests/installer/lean-profile.test.js`, `tests/hooks/guard-profile.test.js` and `tests/tools/orch-eval-profiles.test.js`, plus cases in `cli`, `config` and `manifest`; the `payload` signature string in `security-scan.test.js` is updated.
+  - **Why it closes `[X]`:** the acceptance criteria ask that a strict versus lean eval exist before any change of default, not that it have run. The default stays `strict`.
+- BUG-119 (#491 by Ludocius, global instructions twice in `~/.claude/CLAUDE.md`). The root cause differs from the issue's suspicion. A pre-sentinel install left a sentinel-less copy of `global/CLAUDE.md`, which BUG-049's rule keeps as user text, so re-installs appended the block below it. `GLOBAL_CLAUDE_MD_LEGACY` (line count and sha256 of the six pre-sentinel texts) and `mergeClaudeMdText`'s `{ legacy }` option drop an exact leading match. Only `deployGlobal` passes it. Edited copies keep every byte. Tests: nine cases in `merge-md.test.js`, one in `deploy.test.js`, and six committed fixtures under `tests/installer/fixtures/bug119-global-legacy/`. The branch name says `bug116` because it predates the id. Intake of issue #476.
+
+All four PRs also add their spec and plan leaves to the `.gitignore` tracked-surface block.
+
+Minted (proposed, owner-blessed at approval): none. FEAT-084 was reserved by triage (#471) and BUG-119 by triage (#476). Reserved ids not yet on `main` (FEAT-064, FEAT-067, FEAT-069 to FEAT-074, BUG-109, BUG-110) are untouched.
+
+Known limits: the `[BUG-119]` line is removed, since it ships closed. BUG-115, BUG-117 and BUG-118 remain the open filed defects, and the three open dossiers are unchanged. The Instruments section already names `orch-eval/profile-report.mjs`, from #493.
+
+Open after this release, owner's call:
+- Issue #475 stays open, by its PR's own statement, until a billed `--profiles strict,lean --yes` run fills `docs/evals/feat084-strict-vs-lean.md` and the default decision is posted on #471. No paid run was made.
+- #495 lists four "needs owner OK" items not done:
+  - Guard 1 keeps 150 lines under lean;
+  - context-guard budget figures are deferred;
+  - `.agents/hooks/conductor-guard.mjs` is unchanged;
+  - Antigravity and OpenCode treat an ask as a block, so lean does not loosen Guards 1 and 3 there.
+- The commit message of 72593c9 says FEAT-087 for what is FEAT-084.
+
+Not verified at landing:
+- #493 ran seven affected suites locally (185 passed).
+- #491 ran seven installer suites with gh neutralised (242 passed, 13 skipped), and an independent reviewer approved after cc5892e.
+- #492 ran seventeen affected files (443 passed, 12 skipped).
+- #495 ran nineteen files (1690 passed, 5 skipped).
+
+None ran the full suite; CI on the release PR is the authority.
+
+Upgrade note: with no `--profile` and no `CC_PROFILE`, a re-install behaves as before apart from BUG-119. A re-install over a `~/.claude/CLAUDE.md` that holds an unedited pre-sentinel copy now removes that copy and keeps one managed block. `--profile lean`, or `CC_PROFILE=lean` at install, installs the lean text, and a project or global `conductor.json` makes Guards 1 and 3 ask. `tools/orch-eval/` is repository tooling outside the npm `files` list.
