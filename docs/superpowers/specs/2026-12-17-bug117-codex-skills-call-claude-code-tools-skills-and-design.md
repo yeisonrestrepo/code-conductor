@@ -1,6 +1,6 @@
 # BUG-117: Codex skills call Claude Code tools, skills and agents that Codex does not provide
 
-**Status:** Draft (pending independent review)
+**Status:** Approved 2026-12-17 by independent review (round 2)
 
 **Item:** `[BUG-117]` (intake of issue #486, part 3 of 3). Pillar 5: infrastructure, ecosystem and QA.
 
