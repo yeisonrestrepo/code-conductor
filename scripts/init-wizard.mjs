@@ -8,7 +8,7 @@
 // forever. The split lives in the caller: cc-init.md asks and applies, CI runs report
 // and stops.
 import { readFileSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { FIELDS, FIELD_KEYS, fieldByKey, canonicalLine, unresolvedReason } from './claude-md-fields.mjs';
 import { instructionsFile } from './instructions-file.mjs';
@@ -50,11 +50,12 @@ export function stripOneTerminator(raw) {
   return raw;
 }
 
-export function applyToText(text, field, value) {
+// fileName: the rules file read (CLAUDE.md, or AGENTS.md since BUG-118), named in the error.
+export function applyToText(text, field, value, fileName = 'CLAUDE.md') {
   const re = lineMatcher(field);
   if (!re.test(text)) {
     const err = new Error(
-      `${canonicalLine(field)} is missing from CLAUDE.md — restore that line by hand, then re-run. apply never inserts.`,
+      `${canonicalLine(field)} is missing from ${fileName} — restore that line by hand, then re-run. apply never inserts.`,
     );
     err.code = 'LINE_ABSENT';
     throw err;
@@ -136,7 +137,7 @@ function main() {
   const root = process.cwd();
 
   if (sub === 'report') {
-    const { text } = readClaudeMd(root);
+    const { path, text } = readClaudeMd(root);
     const report = buildReport(text);
     process.stdout.write(JSON.stringify(report, null, 2) + '\n');
     // Advisory only; stdout stays pure JSON.
@@ -144,7 +145,7 @@ function main() {
       process.stderr.write(`init-wizard: unresolved: ${report.unresolved.map(u => u.field).join(', ')}\n`);
     }
     if (report.absent.length) {
-      process.stderr.write(`init-wizard: absent from CLAUDE.md: ${report.absent.map(a => a.field).join(', ')}\n`);
+      process.stderr.write(`init-wizard: absent from ${basename(path)}: ${report.absent.map(a => a.field).join(', ')}\n`);
     }
     return;
   }
@@ -175,7 +176,7 @@ function main() {
     const { path, text } = readClaudeMd(root);
     let next;
     try {
-      next = applyToText(text, field, value);
+      next = applyToText(text, field, value, basename(path));
     } catch (err) {
       fail(err.message, 4);
     }

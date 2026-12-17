@@ -69,6 +69,19 @@ describe('fields recorded in AGENTS.md take effect [BUG-118]', () => {
     expect(r.status).toBe(0);
     expect(JSON.parse(r.stdout).unresolved.map((u) => u.field)).toEqual(['test', 'lint', 'format', 'setup']);
   });
+  it('init-wizard apply names AGENTS.md when the field line is missing there', () => {
+    put('AGENTS.md', `${FIELDS.replace('- Lint: <command>\n', '')}\n${BLOCK}`);
+    const r = spawnSync(process.execPath, [WIZARD, 'apply', 'lint', '--value-stdin'], { cwd: root, input: 'npm run lint', encoding: 'utf8' });
+    expect(r.status).toBe(4);
+    expect(r.stderr).toContain('- Lint: is missing from AGENTS.md — restore that line by hand');
+    expect(r.stderr).not.toContain('CLAUDE.md');
+  });
+  it('init-wizard report names AGENTS.md for an absent field', () => {
+    put('AGENTS.md', `${FIELDS.replace('- Lint: <command>\n', '')}\n${BLOCK}`);
+    const r = spawnSync(process.execPath, [WIZARD, 'report'], { cwd: root, encoding: 'utf8' });
+    expect(r.status).toBe(0);
+    expect(r.stderr).toContain('init-wizard: absent from AGENTS.md: lint');
+  });
   it('init-wizard apply writes AGENTS.md and leaves CLAUDE.md alone', () => {
     put('AGENTS.md', `${FIELDS}\n${BLOCK}`);
     put('CLAUDE.md', `${BLOCK}\n@AGENTS.md\n`);
