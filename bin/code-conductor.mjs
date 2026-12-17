@@ -6,19 +6,36 @@ import { resolveAssetRoot, resolveHome, nodeMajorAtLeast } from '../lib/installe
 import { assertAssets, assertMergeTargets, assertNotSelfInstall, deployGlobal, deployProject, chmodHooks } from '../lib/installer/deploy.mjs';
 import { verbosityHookCommand, mergeVerbosityHook } from '../lib/installer/settings.mjs';
 import { healGraphifyHook } from '../lib/installer/heal.mjs';
-import { writeVerbosity, writeVersionFile } from '../lib/installer/config.mjs';
+import { writeVerbosity, writeVersionFile, writeProfile } from '../lib/installer/config.mjs';
 import { offerSuperpowers, NOTICES } from '../lib/installer/plugins.mjs';
 import { offerFrontendSkills, classifyWithDetector, isOfferedType } from '../lib/installer/frontend-skills.mjs';
 import { sweepStaleUipro } from '../lib/installer/stale-uipro.mjs';
+import { PROFILES, resolveProfile } from '../project-template/.claude/hooks/profile.mjs';
 
-const USAGE = `Usage: code-conductor [--project|-Project] [--no-deps|-NoDeps] [--verbosity|-Verbosity MIN|INFO|VERBOSE] [--opencode] [--antigravity] [--codex] [--with-plugins] [--with-frontend-skills] [--version] [--help]`;
+const USAGE = `Usage: code-conductor [--project|-Project] [--no-deps|-NoDeps] [--verbosity|-Verbosity MIN|INFO|VERBOSE] [--profile strict|lean] [--opencode] [--antigravity] [--codex] [--with-plugins] [--with-frontend-skills] [--version] [--help]`;
 
 // -Verbosity is the spelling the retired install.ps1 documented. Both spellings share
 // every form (space-separated, inline `=`, missing value) and last-wins across them.
 const VERBOSITY_FLAGS = ['--verbosity', '-Verbosity'];
 const isVerbosityFlag = (a) => VERBOSITY_FLAGS.some((f) => a === f || a.startsWith(`${f}=`));
+// FEAT-084: --profile shares every form and the last-wins policy of --verbosity.
+const isProfileFlag = (a) => a === '--profile' || a.startsWith('--profile=');
 
-// Hand-rolled parser (five flags only). Deliberately NOT node:util's parseArgs —
+// Reads the value of a value-taking flag at argv[i]. Inline form (`--flag=VALUE`): the
+// text after the first `=`, '' when empty, whitespace kept for the writer to trim.
+// Space-separated form: the next token only if it is a real value, not another flag or
+// the end of argv. Any `-` prefix marks a flag, so single-dash aliases are never eaten
+// as the value; no valid value starts with `-`. A missing value stays undefined and the
+// writer falls back to its default with a warning.
+function flagValue(argv, i) {
+  const a = argv[i];
+  if (a.includes('=')) return { value: a.slice(a.indexOf('=') + 1), next: i };
+  const following = argv[i + 1];
+  if (following !== undefined && !following.startsWith('-')) return { value: following, next: i + 1 };
+  return { value: undefined, next: i };
+}
+
+// Hand-rolled parser (a handful of flags). Deliberately NOT node:util's parseArgs —
 // the CLI honors the zero-runtime-dependency rule and node:util adds no value for
 // this tiny surface, so nothing is imported for argument handling.
 // Conflict policy: flags are LAST-WINS. `--verbosity MIN --verbosity VERBOSE`
@@ -26,7 +43,7 @@ const isVerbosityFlag = (a) => VERBOSITY_FLAGS.some((f) => a === f || a.startsWi
 // is idempotent. No "conflicting flags" error is raised — last-wins is the least
 // surprising CLI convention and keeps the parser branchless.
 function parseArgs(argv) {
-  const opts = { project: false, opencode: false, antigravity: false, codex: false, noDeps: false, withPlugins: false, withFrontendSkills: false, verbosity: undefined, verbosityGiven: false, version: false, help: false, unknown: [] };
+  const opts = { project: false, opencode: false, antigravity: false, codex: false, noDeps: false, withPlugins: false, withFrontendSkills: false, verbosity: undefined, verbosityGiven: false, profile: undefined, profileGiven: false, version: false, help: false, unknown: [] };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     // -Project is the spelling the retired install.ps1 documented; matched exact-case
@@ -49,23 +66,21 @@ function parseArgs(argv) {
     // FEAT-037: consent to install the frontend design skills without asking; --with-plugins
     // does not imply it, nor the reverse.
     else if (a === '--with-frontend-skills') opts.withFrontendSkills = true;
+    // normalizeVerbosity() trims, so a whitespace-only or empty value normalizes to
+    // null and writeVerbosity falls back to MIN with a warning.
     else if (isVerbosityFlag(a)) {
       opts.verbosityGiven = true;
-      if (a.includes('=')) {
-        // Inline form: --verbosity=INFO. Empty (`--verbosity=`) leaves value ''.
-        // Surrounding whitespace (e.g. a quoted `--verbosity= VERBOSE `) is NOT
-        // stripped here — normalizeVerbosity() trims before matching, so whitespace
-        // is tolerated and a whitespace-only/`=`-only value normalizes to null → MIN+warn.
-        opts.verbosity = a.slice(a.indexOf('=') + 1);
-      } else {
-        // Space-separated form: consume the next token only if it is a real value,
-        // not another flag or the end of argv (`--verbosity` passed last). A missing
-        // value stays undefined and falls back to MIN + warning in writeVerbosity.
-        // Any `-` prefix marks a flag, so single-dash aliases are never eaten as the
-        // level; no valid level starts with `-`.
-        const next = argv[i + 1];
-        if (next !== undefined && !next.startsWith('-')) { opts.verbosity = next; i++; }
-      }
+      const { value, next } = flagValue(argv, i);
+      if (value !== undefined) opts.verbosity = value;
+      i = next;
+    }
+    // FEAT-084: with --project it sets the project and global profiles, without it the
+    // global profile only; an invalid value falls back to strict.
+    else if (isProfileFlag(a)) {
+      opts.profileGiven = true;
+      const { value, next } = flagValue(argv, i);
+      if (value !== undefined) opts.profile = value;
+      i = next;
     }
     else if (a === '--version' || a === '-v') opts.version = true;
     else if (a === '--help' || a === '-h') opts.help = true;
@@ -120,6 +135,26 @@ function projectExtras(emit, { cwd, home, classify, offer }) {
 // timeout and the child's env, so no test can prompt or reach a real claude. The frontend
 // options (FEAT-037) do the same for the detector (classify) and the skills CLIs
 // (frontendSpawn, frontendTimeoutMs, frontendEnv, platform).
+// FEAT-084: an explicit profile choice is the parsed --profile flag, then CC_PROFILE.
+// An invalid flag value means strict; null means no choice was made at all.
+function explicitProfile(opts, env) {
+  const norm = (v) => (typeof v === 'string' ? v.trim().toLowerCase() : '');
+  if (opts.profileGiven) return PROFILES.includes(norm(opts.profile)) ? norm(opts.profile) : 'strict';
+  return PROFILES.includes(norm(env.CC_PROFILE)) ? norm(env.CC_PROFILE) : null;
+}
+
+// The global files are shared by every project, so a project's conductor.json never
+// decides them. Only an explicit choice changes the global profile, and it is recorded
+// in ~/.claude/conductor.json; without one, the recorded global choice stands.
+function recordGlobalProfile(home, opts, explicit, emit) {
+  if (explicit === null) return resolveProfile(home, {});
+  const g = writeProfile(home, opts.profileGiven ? opts.profile : explicit, true);
+  if (g.warn) emit('stderr', g.warn);
+  // A symlinked record is left alone (writeProfile returns null); the explicit choice
+  // still decides this install's text.
+  return g.profile ?? explicit;
+}
+
 export function run(argv, env = process.env, { cwd = process.cwd(), log, nodeVersion = process.versions.node, isInteractive = Boolean(process.stdin.isTTY && process.stdout.isTTY), ask, spawn, pluginTimeoutMs, pluginEnv = process.env, classify, frontendSpawn, frontendTimeoutMs, frontendEnv = process.env, platform = process.platform } = {}) {
   const emit = log || ((stream, msg) => process[stream].write(`${msg}\n`));
 
@@ -139,6 +174,7 @@ export function run(argv, env = process.env, { cwd = process.cwd(), log, nodeVer
   if (opts.opencode && !opts.project) emit('stderr', 'code-conductor: --opencode needs --project; no OpenCode files were written');
   if (opts.antigravity && !opts.project) emit('stderr', 'code-conductor: --antigravity needs --project; no Antigravity files were written');
   if (opts.codex && !opts.project) emit('stderr', 'code-conductor: --codex needs --project; no Codex files were written');
+  if (opts.profileGiven && !opts.project) emit('stderr', 'code-conductor: --profile without --project sets the global profile only; no project profile was written');
 
   // --help and --version are explicit informational OUTPUT (not diagnostics), so they
   // go to STDOUT and exit 0 — this lets `code-conductor --version` be captured in a
@@ -164,8 +200,12 @@ export function run(argv, env = process.env, { cwd = process.cwd(), log, nodeVer
     assertAssets(assetRoot, ['global', 'skills', 'scripts', 'project-template']); // pre-flight
     assertMergeTargets(home, cwd, opts.project);                                  // pre-flight
     if (opts.project) assertNotSelfInstall(assetRoot, cwd);                       // pre-flight, BUG-052
+    // FEAT-084: resolved before any deploy, so a first run with --profile lean installs lean text.
+    const explicit = explicitProfile(opts, env);
+    const projectProfile = explicit ?? resolveProfile(cwd, {});
     writing = true;                                                    // copy phase begins
-    const claudeDir = deployGlobal(assetRoot, home, { warn: (m) => emit('stderr', m), report: (m) => emit('stdout', m) });
+    const globalProfile = recordGlobalProfile(home, opts, explicit, emit);
+    const claudeDir = deployGlobal(assetRoot, home, { warn: (m) => emit('stderr', m), report: (m) => emit('stdout', m), profile: globalProfile });
     chmodHooks(claudeDir);
     const v = writeVerbosity(home, assetRoot, opts.verbosity, opts.verbosityGiven);
     if (v.warn) emit('stderr', v.warn);
@@ -176,7 +216,14 @@ export function run(argv, env = process.env, { cwd = process.cwd(), log, nodeVer
     for (const line of heal.lines) emit('stderr', `code-conductor: ${line}`);
     writeVersionFile(home, pkgVersion(assetRoot));
     if (opts.project) {
-      deployProject(assetRoot, cwd, { warn: (m) => emit('stderr', m), report: (m) => emit('stdout', m), home, opencode: opts.opencode, antigravity: opts.antigravity, codex: opts.codex });
+      deployProject(assetRoot, cwd, { warn: (m) => emit('stderr', m), report: (m) => emit('stdout', m), home, opencode: opts.opencode, antigravity: opts.antigravity, codex: opts.codex, profile: projectProfile });
+      // An explicit choice (flag or CC_PROFILE) is recorded for the project too, so a later
+      // session without the variable resolves to the profile its text was installed with.
+      // explicit is already validated, so the only warning left is a non-regular file.
+      if (explicit !== null) {
+        const p = writeProfile(cwd, explicit, true);
+        if (p.warn) emit('stderr', p.warn);
+      }
       const offer = { withFrontendSkills: opts.withFrontendSkills, isInteractive, ask, spawn: frontendSpawn, timeoutMs: frontendTimeoutMs, env: frontendEnv, platform, nodeVersion };
       projectExtras(emit, { cwd, home, classify: classify ?? ((dir) => classifyWithDetector(assetRoot, dir)), offer });
     }
