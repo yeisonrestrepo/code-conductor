@@ -34,6 +34,7 @@ This branch is built on PRs #529, #528 and #511 and describes what they ship.
 | Subagents inherit the sandbox | Codex subagents documentation, read 2026-12-18 |
 | Node child processes | openai/codex#64509, open on 2026-12-18; 0.179.0 still denies `setsockopt` in `linux-sandbox/src/seccomp.rs` |
 
+The last live run before this change (259ff8c) predates FEAT-085, so it tested the shared layout only.
 The limits were not measured again on 0.179.0. The read-only `.git` was measured on 0.178.0 (backlog, `[FEAT-086]`).
 
 ## Acceptance criteria

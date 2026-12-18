@@ -134,10 +134,11 @@ npx @yeison.restrepo.r/code-conductor@latest --project --codex            # Code
 npx @yeison.restrepo.r/code-conductor@latest --project --codex --claude   # Codex and Claude Code
 ```
 
-1. **Approve the hooks. This is the one manual step.** Open `codex` in the project, run `/hooks` and approve them. No guard runs until you do, and Codex asks again whenever `.codex/hooks.json` changes.
-2. **Ask for a skill by name.** Codex has no `/cc-*` slash commands here: where this README says `/cc-spec`, ask Codex to use `cc-spec`.
+1. **Approve the hooks. This step is always manual.** Open `codex` in the project, run `/hooks` and approve them. No guard runs until you do, and Codex asks again whenever `.codex/hooks.json` changes.
+2. **On Windows, check the sandbox.** If Codex rejects every command "by policy", it needs a sandbox setting in its `config.toml`: see [Windows](https://github.com/yeisonrestrepo/code-conductor/wiki/Harness-Support#windows) in the wiki.
+3. **Ask for a skill by name.** Codex has no `/cc-*` slash commands here: where this README says `/cc-spec`, ask Codex to use `cc-spec`.
 
-A Codex-only install keeps its code in `.codex/` and `.agents/`, the project rules in `AGENTS.md` and the project memory in `.conductor/memory/`; it creates no `.claude/` folder. The guards, the `cc-*` commands, the band agents and the context warning are all installed. What does not work, or has not been tested, is under [Known limits](#known-limits). On Windows, Codex may need a sandbox setting before it can run any command: see [Harness Support](https://github.com/yeisonrestrepo/code-conductor/wiki/Harness-Support#windows).
+A Codex-only install keeps its code in `.codex/` and `.agents/`, the project rules in `AGENTS.md` and the project memory in `.conductor/memory/`; it creates no `.claude/` folder. The guards, the `cc-*` commands, the band agents and the context warning are all installed. What does not work, or has not been tested, is under [Known limits](#known-limits).
 
 ---
 
@@ -337,7 +338,7 @@ The backup and temp rules keep the installer's own backups and crash-stranded te
   - `.git` is read-only in Codex's default sandbox, so a commit needs your approval.
   - There is no custom status line; ask for `cc-flow` instead.
   - On Linux and WSL, Codex's sandbox can break Node tools that read a child process through a pipe ([openai/codex#64509](https://github.com/openai/codex/issues/64509)). The bundled scripts avoid it; your own test runner may not.
-  - CI runs the real Codex CLI for Guard 3, the verbosity line, a patch and a subagent's call. The other guards are tested with sample calls only. A band agent dispatched by a skill and a whole `cc-orchestrate` run have not been tried in a live Codex session.
+  - CI has run the real Codex CLI for Guard 3, the verbosity line, a patch and a subagent's call, in the layout shared with Claude Code. The other guards are tested with sample calls only. The Codex-only layout, a band agent dispatched by a skill and a whole `cc-orchestrate` run have not been tried in a live Codex session.
 - **The role agents (`1.37.0`) are bounded by their tool masks, and Guard 7 bounds one thing beneath them: the shell.**
   - `qa`'s test command is enforcement: Guard 5 keeps qa from writing, so qa only ever runs files it did not write. `code`'s identical allowance is process discipline, not a security boundary, because code writes the tests that command runs.
   - The profiles are live in this repository, because the mirror convention puts them in `.claude/agents/`. The standing rule forbids starting an orchestrator run here; it does not forbid the files being present. A role dispatched by hand through `/agents` or `Agent` creates no band envelope, so Guard 5 allows every write its mask holds, which is `[ARCH-010]`'s no-envelope rule. Guard 7 still denies it the shell. This is named, not fixed.

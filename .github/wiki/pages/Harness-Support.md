@@ -58,7 +58,7 @@ The adapter needs `node` on `PATH`. If the guard cannot run, crashes or prints s
 npx @yeison.restrepo.r/code-conductor@latest --project --codex
 ```
 
-**Then do the one manual step.** Open `codex` in the project, trust the project if it asks, run `/hooks` and approve the hooks. Until you do, no guard runs. Codex asks again after every change to `.codex/hooks.json`, and the installer tells you when it changed that file. The hooks need `node` on `PATH`, and bash (on Windows, Git for Windows) for the context lines.
+**Then approve the hooks by hand.** Open `codex` in the project, trust the project if it asks, run `/hooks` and approve them. Until you do, no guard runs. On Windows, Codex may also need a [sandbox setting](#windows) before it can run commands. Codex asks again after every change to `.codex/hooks.json`, and the installer tells you when it changed that file. The hooks need `node` on `PATH`, and bash (on Windows, Git for Windows) for the context lines.
 
 **What the installer asks.** Two offers of third-party code. When you install both agents, one answer covers both:
 
@@ -69,7 +69,7 @@ npx @yeison.restrepo.r/code-conductor@latest --project --codex
 
 On a Codex-only install, the installer itself writes nothing to your home folder; only an offer you accept does. The `cc-*` skills work without superpowers: they do those steps in the session.
 
-**Moving from an earlier `--codex` install.** Before `[FEAT-085]`, `--codex` always installed Claude Code too; add `--claude` to keep that. Without it, the next run switches the project to the Codex-only layout: `.claude/` is kept, its memory files are copied to the new places when those are empty, and the installer lists what Codex no longer uses. If it warns about a `.conductor/` line of your own in `.gitignore`, change that line to `.conductor/*`, or git will not see the project memory.
+**Moving from an earlier `--codex` install.** Before `[FEAT-085]`, `--codex` always installed Claude Code too; add `--claude` to keep that. Without it, the next run switches the project to the Codex-only layout: `.claude/` is kept, each of its memory files is copied to its new place unless a file is already there, and the installer lists what Codex no longer uses. The copy goes one way: if you add `--claude` to a Codex-only install later, copy what you need from `.conductor/memory/` to `.claude/memory/` yourself. If it warns about a `.conductor/` line of your own in `.gitignore`, change that line to `.conductor/*` and move it above the installer's block. Below the block it still hides the project memory from git.
 
 ### Where the files live
 
@@ -147,7 +147,7 @@ Codex runs PowerShell on Windows, so the guards judge PowerShell commands there.
 
 ### What has been checked
 
-- **In the real Codex CLI.** The `Codex live` workflow runs on Ubuntu and Windows, with Codex pinned at 0.178.0 and a weekly run on the latest version. It installs the packed code-conductor with `--project --codex`, and a scripted stand-in plays the model. It checks that `cat *.log` is denied from the root and from a subfolder, that `echo ok` runs, that the verbosity line reaches the model, that a patch applies, and that a subagent's call reaches the hook. It skips the `/hooks` approval with a Codex flag, on its own temporary project only.
+- **In the real Codex CLI.** The `Codex live` workflow runs on Ubuntu and Windows, with Codex pinned at 0.178.0 and a weekly run on the latest version. It installs the packed code-conductor, and a scripted stand-in plays the model. Its last run before this page was written (2026-12-18) tested the shared `.claude/` layout, not the Codex-only one. It checks that `cat *.log` is denied from the root and from a subfolder, that `echo ok` runs, that the verbosity line reaches the model, that a patch applies, and that a subagent's call reaches the hook. It skips the `/hooks` approval with a Codex flag, on its own temporary project only.
 - **With sample calls through the real guard, not in a live session.** The rest of the guard behavior above, the limits of the band agents, and the start of a `cc-orchestrate` run.
 
 ### Known limits on Codex
@@ -165,9 +165,9 @@ Limits that come from Codex. Its documentation was read again on 2026-12-18, whe
 
 Limits of this project's support:
 
-- **Not run in a live Codex session yet:** a band agent dispatched by a `cc-*` skill, a whole `cc-orchestrate` run, the counter reset after a real compaction, and denials by any guard other than Guard 3. macOS has not been measured.
-- **Guard warnings are not shown.** Only denials are.
+- **Not run in a live Codex session yet:** the Codex-only layout, a band agent dispatched by a `cc-*` skill, a whole `cc-orchestrate` run, the counter reset after a real compaction, and denials by any guard other than Guard 3. macOS has not been measured.
+- **Guard warnings are not tested.** The adapter passes a warning on to Codex, except for a patch of several files; whether Codex shows it has not been checked.
 - **MCP tools in the main session are not inspected.** They pass; for a band agent they are blocked.
 - **With `--claude`, the guard sits in `.claude/`**, a folder the agent can edit. On a Codex-only install it sits in `.codex/`, which Codex's sandbox protects by default ([openai/codex#19846](https://github.com/openai/codex/pull/19846)); this was not tested here.
 - **A Codex-only install does not apply `--verbosity` and does not record `--profile`.** The profile picks the text of `AGENTS.md`; the guards stay `strict`.
-- **`[BUG-123]` is open.** On Windows, a single-quoted path may get past a guard's read checks. See the [README's Known limits](https://github.com/yeisonrestrepo/code-conductor#known-limits).
+- **`[BUG-123]` is open.** It concerns the file reads of band agents on Windows: if Codex runs the command through `cmd.exe`, a single-quoted path can get past the read checks. Whether Codex uses `cmd.exe` is unconfirmed. See the [README's Known limits](https://github.com/yeisonrestrepo/code-conductor#known-limits).
