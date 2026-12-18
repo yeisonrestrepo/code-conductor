@@ -49,10 +49,11 @@ describe('toCodexPaths: the rule table (FEAT-085)', () => {
     expect(toCodexPaths(source)).toBe(source);
   });
 
+  const LOCAL_ONLY = ['personal.md', 'session-snapshot.json', 'session-snapshot.md', '*.tmp'].map((n) => `.conductor/memory/${n}`);
   it('re-includes .conductor/memory/ in the managed .gitignore block, keeping the line ending', () => {
     const lf = toCodexPaths('.claude/memory/turn-count.txt\n.conductor/\n.claude/.flow-events.*\n');
-    expect(lf).toBe('.conductor/memory/turn-count.txt\n.conductor/*\n!.conductor/memory/\n.conductor/.flow-events.*\n');
-    expect(toCodexPaths('a\r\n.conductor/\r\nb\r\n')).toBe('a\r\n.conductor/*\r\n!.conductor/memory/\r\nb\r\n');
+    expect(lf).toBe(`.conductor/memory/turn-count.txt\n.conductor/*\n!.conductor/memory/\n${LOCAL_ONLY.join('\n')}\n.conductor/.flow-events.*\n`);
+    expect(toCodexPaths('a\r\n.conductor/\r\nb\r\n')).toBe(`a\r\n.conductor/*\r\n!.conductor/memory/\r\n${LOCAL_ONLY.join('\r\n')}\r\nb\r\n`);
   });
 
   it('renders the shipped gitignore so turn-count stays ignored and project.md does not', () => {
@@ -98,7 +99,7 @@ const leftovers = (rel) => [...new Set(render(rel).match(LEFTOVER) ?? [])].sort(
 // Each one is a home path, a path inside project-template/, a comment, or a Claude Code surface
 // (agents, skills, settings) that Codex does not have and #486 rewords.
 const PINNED_LEFTOVERS = {
-  // The profile record (FEAT-084): profile.mjs is not shipped to .codex/, so both hooks resolve
+  // The profile record (FEAT-084): a Codex-only install writes a strict-only profile.mjs, so both hooks resolve
   // strict whatever a planted .claude/conductor.json says (pinned in codex-only-install.test.js).
   'project-template/.claude/hooks/pre-tool-use.mjs': ['.claude', '.claude/', '.claude/conductor.json.', '//code.claude.com/docs/en/hooks', 'project-template/.claude/agents/.'],
   'project-template/.claude/hooks/verbosity-remind.sh': ['$HOME/.claude/memory/verbosity.md', '.claude', '.claude/conductor.json'],
