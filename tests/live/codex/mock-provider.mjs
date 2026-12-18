@@ -24,14 +24,15 @@ export const patchCall = (callId, patch) => ({
 });
 
 // fork_turns is a string in codex-cli 0.178.0's schema ("all" or "none"); an integer is
-// rejected before any hook runs. "none" keeps the parent's turns out of the subagent.
-export const spawnAgentCall = (callId, { taskName, message }) => ({
+// rejected. "none" keeps the parent's turns out of the subagent.
+// agentType names an installed agent; it is left out when absent, for the default agent.
+export const spawnAgentCall = (callId, { taskName, message, agentType }) => ({
   type: 'function_call',
   id: `fc_${callId}`,
   call_id: callId,
   namespace: 'collaboration',
   name: 'spawn_agent',
-  arguments: JSON.stringify({ task_name: taskName, fork_turns: 'none', message }),
+  arguments: JSON.stringify({ agent_type: agentType, task_name: taskName, fork_turns: 'none', message }),
 });
 
 export const waitAgentCall = (callId, timeoutMs = 60000) => ({
@@ -96,6 +97,19 @@ export async function startMockProvider(script = []) {
     requests,
     close: () => new Promise((resolve) => server.close(() => resolve())),
   };
+}
+
+// The definition of one tool as Codex offered it to the model. Tools sit in `tools` or in an
+// input item, nested by namespace.
+export function offeredTool(body, name) {
+  const find = (tools) => {
+    for (const tool of tools ?? []) {
+      const hit = tool.name === name ? tool : find(tool.tools);
+      if (hit) return hit;
+    }
+    return undefined;
+  };
+  return find(body.tools) ?? find((Array.isArray(body.input) ? body.input : []).flatMap((item) => item?.tools ?? []));
 }
 
 // What Codex sent back for one call: the output item with that call_id in any later request.

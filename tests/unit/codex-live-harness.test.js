@@ -8,7 +8,7 @@ import {
   CODEX_EXEC_ARGS, INSTALL_FLAGS, addPayloadRecorder, codexAvailability, codexConfigToml, isolatedEnv, readPayloads,
 } from '../live/codex/harness.mjs';
 import {
-  FINAL_TEXT, callOutput, nextItem, patchCall, shellCall, spawnAgentCall, sseFor, startMockProvider,
+  FINAL_TEXT, callOutput, nextItem, offeredTool, patchCall, shellCall, spawnAgentCall, sseFor, startMockProvider,
 } from '../live/codex/mock-provider.mjs';
 import { RELIED_ON, shapeErrors } from '../live/codex/payload-shape.mjs';
 
@@ -43,6 +43,14 @@ describe('mock provider [FEAT-091]', () => {
     const spawn = spawnAgentCall('s1', { taskName: 't', message: 'm' });
     expect(spawn).toMatchObject({ type: 'function_call', namespace: 'collaboration', name: 'spawn_agent' });
     expect(JSON.parse(spawn.arguments)).toEqual({ task_name: 't', fork_turns: 'none', message: 'm' });
+    expect(JSON.parse(spawnAgentCall('s1', { taskName: 't', message: 'm', agentType: 'conductor-audit' }).arguments).agent_type).toBe('conductor-audit');
+  });
+
+  it('finds an offered tool at the top level or nested in an input item', () => {
+    const spawn = { type: 'function', name: 'spawn_agent' };
+    expect(offeredTool({ tools: [spawn] }, 'spawn_agent')).toBe(spawn);
+    expect(offeredTool({ input: [{ type: 'message' }, { tools: [{ type: 'namespace', name: 'collaboration', tools: [spawn] }] }] }, 'spawn_agent')).toBe(spawn);
+    expect(offeredTool({ input: 'text' }, 'spawn_agent')).toBeUndefined();
   });
 
   it('ends the run with a final message once the script is exhausted', () => {
