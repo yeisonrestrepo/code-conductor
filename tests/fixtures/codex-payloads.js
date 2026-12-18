@@ -264,6 +264,7 @@ export const ALLOWANCE_ROWS = [
   ...ps('review F3', 'is a network path', 'gc \\\\.\\pipe\\x'),
   ...ps('review', 'is a quote in PowerShell', 'gc \u2018a.txt\u2019', 'gc \u201ca.txt\u201d'),
   ...ps('review', 'is a dash in PowerShell', 'gc \u2013Wait', 'gc \u2014Wait'),
+  ...ps('review', 'cmd.exe may expand or strip it', 'type %SystemDrive%\\..\\x.txt', 'type a^.txt', 'type !x!'),
 ];
 
 // AC9: the tool mask per role, with and without an envelope. `envelope: true` means

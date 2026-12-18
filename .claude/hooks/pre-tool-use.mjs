@@ -577,6 +577,8 @@ const READ_CHAR_RULES = {
     // PowerShell's tokenizer reads these as quotes and dashes, which the grammar sees as plain letters (review F4).
     [/[\u2018-\u201e]/, 'is a quote in PowerShell'],
     [/[\u2013-\u2015]/, 'is a dash in PowerShell'],
+    // Windows may run the command through cmd.exe, which expands %VAR% and !VAR! and strips ^.
+    [/[%^!]/, 'cmd.exe may expand or strip it'],
   ],
 };
 
