@@ -935,6 +935,40 @@ describe('Codex roles: the adversarial corpus (FEAT-089, AC7)', () => {
   it.skipIf(IS_WINDOWS).each(posixOnly)('$cls ($shell): $title', check);
 });
 
+// Following a denial must not end in a second one: every command a role's denial names is run
+// again as that role (BUG-123).
+describe('Codex roles: the powershell advice can be followed (BUG-123)', () => {
+  const reasonFor = (dir, command) => decisionOf(forced(dir, auditBash(dir, command), 'win32'));
+  it.each([['big.txt', 'Get-Content big.txt'], ['big file.txt', 'type "big file.txt"'], ["it's big.txt", 'gc "it\'s big.txt"'],
+    ['0x10', 'Get-Content "0x10"'], ['sub\\big.txt', 'gc sub\\big.txt'], ['big.txt', 'type "big.txt"']])(
+    'Guard 1 on %s names only commands the role may run: %s', (name, command) => {
+      const dir = roleProject();
+      writeLines(dir, name.replace(/\\/g, '/'), 400);
+      const { decision, reason } = reasonFor(dir, command);
+      expect(decision).toBe('deny');
+      expect(reason).toContain('LARGE FILE READ BLOCKED');
+      const advised = reason.match(/Get-Content "[^"]+" -\w+ 150/g);
+      expect(advised).toEqual([`Get-Content "${name}" -TotalCount 150`, `Get-Content "${name}" -Tail 150`]);
+      for (const form of advised) expect(reasonFor(dir, form).decision, form).toBe('allow');
+      expect(reason).not.toContain('Select-');
+    });
+  it('Guard 4 names no command, because a role may not run Test-Path', () => {
+    const dir = roleProject();
+    const { decision, reason } = reasonFor(dir, 'gc node_modules\\x\\index.js');
+    expect(decision).toBe('deny');
+    expect(reason).toContain('Guard 4: direct reads of node_modules/ are forbidden');
+    expect(reason).not.toContain('Test-Path');
+  });
+  it('the main session keeps the single-quoted forms: PowerShell expands $ in double quotes', () => {
+    const dir = bigProject();
+    expect(shellVerdict(dir, 'Get-Content big.txt', 'powershell').reason).toContain("big.txt' -TotalCount 150");
+    expect(shellVerdict(dir, 'Get-Content node_modules\\x\\index.js', 'powershell').reason).toContain("Test-Path '");
+  });
+  it('the adapter still sees a bare number as a read, so Guard 1 is not dropped for the main session (BUG-122)', () => {
+    expect(adapter.shellRead('Get-Content 0x10', 'powershell')).toEqual({ token: '0x10' });
+  });
+});
+
 // The guard's grammar block, taken out of the file and loaded alone: it must use no other guard symbol.
 const GRAMMAR_HEAD = '// ── Read allowance grammar (FEAT-089)';
 const GRAMMAR_TAIL = '// ── end of the read allowance grammar ──';
