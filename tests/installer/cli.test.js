@@ -267,6 +267,29 @@ describe('run', () => {
     run(['--help'], { HOME: home }, { cwd, log });
     expect(logs.some(l => l.startsWith('stdout:') && l.includes('[--codex]'))).toBe(true);
   });
+  it("installs the band agents as Codex agents next to the host's own with --project --codex (FEAT-089, AC3)", () => {
+    const agents = join(cwd, '.codex', 'agents');
+    const own = 'name = "mine"\n';
+    mkdirSync(agents, { recursive: true });
+    writeFileSync(join(agents, 'mine.toml'), own);
+    expect(run(['--project', '--codex'], { HOME: home }, { cwd, log })).toBe(0);
+    const templateAgents = join(dirname(binPath), '..', 'project-template', '.codex', 'agents');
+    const shipped = readdirSync(templateAgents).sort();
+    expect(shipped).toHaveLength(13);
+    expect(readdirSync(agents).sort()).toEqual([...shipped, 'mine.toml'].sort());
+    for (const name of shipped) expect(readFileSync(join(agents, name), 'utf8'), name).toBe(readFileSync(join(templateAgents, name), 'utf8'));
+    expect(readFileSync(join(agents, 'mine.toml'), 'utf8')).toBe(own);
+    const fresh = mkdtempSync(join(tmpdir(), 'cc-run-fresh-'));
+    try {
+      expect(run(['--project', '--codex'], { HOME: home }, { cwd: fresh, log: () => {} })).toBe(0);
+      expect(readFileSync(join(cwd, '.codex', 'hooks.json'), 'utf8')).toBe(readFileSync(join(fresh, '.codex', 'hooks.json'), 'utf8'));
+    } finally { rmSync(fresh, { recursive: true, force: true }); }
+    expect(logs).toContain('stdout:code-conductor: installed the band agents as Codex agents in .codex/agents/');
+  });
+  it('writes no .codex/agents/ for --project alone (FEAT-089, AC3)', () => {
+    expect(run(['--project'], { HOME: home }, { cwd, log })).toBe(0);
+    expect(existsSync(join(cwd, '.codex', 'agents'))).toBe(false);
+  });
   it('warns and writes nothing for Codex when --codex comes without --project (FEAT-048)', () => {
     expect(run(['--codex'], { HOME: home }, { cwd, log })).toBe(0);
     expect(existsSync(join(cwd, '.codex'))).toBe(false);

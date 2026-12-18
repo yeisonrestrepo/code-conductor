@@ -9,6 +9,7 @@
 // once per payload. Codex can only run or block a call, so every `ask` is answered as a deny
 // (BUG-120). Codex has no read tool, so a plain shell read of one file is also judged as a Read,
 // and every payload names its shell so the guard can run that shell's checks and texts (FEAT-090).
+// Since FEAT-089 the band agents run on Codex, and the guard holds each conductor-<role> to its tool list.
 // Fail closed: whenever the guard cannot give a trustworthy verdict, answer Claude's
 // deny shape. Exits 0 on every path.
 import { spawnSync } from 'node:child_process';
@@ -42,9 +43,9 @@ const one = (tool_name, tool_input) => ({ payloads: [{ tool_name, tool_input }] 
 // Codex cannot ask; the line tells the model a re-issue will not pass.
 export const CODEX_ASK_LINE = 'code-conductor on Codex: this check asks on Claude Code, and Codex cannot ask, so the call is blocked';
 
-// Copy of BAND_ROLES in .claude/hooks/pre-tool-use.mjs: the guard runs on import, so it
-// cannot be imported. A test pins the two lists together.
-const BAND_ROLES = ['spec', 'plan', 'code', 'audit', 'qa', 'security', 'docs', 'release', 'test-writer', 'analyst', 'ux'];
+// The keys of CONDUCTOR_ROLE_TOOLS in .claude/hooks/pre-tool-use.mjs, copied because the guard runs on
+// import and cannot be imported. A test pins the two together.
+const CONDUCTOR_ROLES = ['analyst', 'audit', 'code', 'define-review', 'docs', 'plan', 'proxy', 'qa', 'release', 'security', 'spec', 'test-writer', 'ux'];
 
 // The installer names the band agents conductor-<role>; the guard knows them by role. Any
 // other name is namespaced, so a host agent named after a role is never taken for it.
@@ -152,11 +153,11 @@ function spawnCall(input) {
   return one('Agent', { subagent_type, description: input.task_name, prompt: input.message });
 }
 
-// A collaboration tool the guard does not map is denied for a band role and passes for the
+// A collaboration tool the guard does not map is denied for a conductor role and passes for the
 // rest, so tools Codex adds later are not taken from the main session.
 function unmappedCollab(call, caller) {
-  if (BAND_ROLES.includes(caller.agentType)) {
-    return { deny: `code-conductor on Codex: "${call.tool_name}" is a collaboration tool the guard does not map, and the band role ${caller.agentType} cannot call it` };
+  if (CONDUCTOR_ROLES.includes(caller.agentType)) {
+    return { deny: `code-conductor on Codex: "${call.tool_name}" is a collaboration tool the guard does not map, and the conductor role ${caller.agentType} cannot call it` };
   }
   return one(call.tool_name, call.tool_input);
 }

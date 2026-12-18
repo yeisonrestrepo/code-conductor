@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { spawnSync } from 'node:child_process';
-import { copyFileSync, cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync, existsSync } from 'node:fs';
+import { copyFileSync, cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve, dirname, parse } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -8,6 +8,7 @@ import * as adapter from '../../project-template/.codex/hooks/conductor-guard.mj
 import { CORPUS, DIALECT, POWERSHELL } from '../fixtures/guard3-corpus.js';
 import {
   ROOT_SESSION, CODEX_ASK_LINE, ROWS, SHELL_ROWS, codexCall, asSubagent, applyPatch, patchText, writeRunFile, writeLines, writeProfile,
+  READ_ROWS, ONLY_READ_ROWS, ALLOWANCE_ROWS, MASK_ROWS, PROXY_ROWS, NO_SHELL_TEXT, writeRoleFiles, roleCall, writeEnvelope,
 } from '../fixtures/codex-payloads.js';
 
 // BUG-094: the Codex hook must enforce the guard from any start directory and block when the
@@ -295,10 +296,16 @@ describe('Codex adapter: dispatch during a live run (BUG-120, AC3)', () => {
     ['spawn_agent', { task_name: 't', message: 'm' }], ['collaborationsend_message', msg], ['send_message', msg],
     ['collaborationfollowup_task', msg], ['followup_task', msg], ['send_input', msg], ['multi_agent_v1send_input', msg],
   ];
+  // Since FEAT-089 the tool mask answers first: no conductor role lists Agent.
   it.each(calls)('%s from conductor-audit is denied', (tool, input) => {
     const dir = scaffold();
     writeRunFile(dir, ROOT_SESSION);
-    expectDenied(run(dir, asSubagent(codexCall(dir, tool, input), 'conductor-audit')), ['ORCH_NESTED_DISPATCH']);
+    expectDenied(run(dir, asSubagent(codexCall(dir, tool, input), 'conductor-audit')), ['ROLE_TOOL_DENIED']);
+  });
+  it('spawn_agent from a host agent codex:mine is still denied by Guard 6 during a live run', () => {
+    const dir = scaffold();
+    writeRunFile(dir, ROOT_SESSION);
+    expectDenied(run(dir, asSubagent(codexCall(dir, 'spawn_agent', spawn), 'mine')), ['ORCH_NESTED_DISPATCH']);
   });
   it('the main session still dispatches during its own run', () => {
     const dir = scaffold();
@@ -471,10 +478,15 @@ describe('Codex adapter: AC8 against the real guard and pins (BUG-120)', () => {
     expect(res.reason).toContain('FILE ALREADY EXISTS');
     expect(res.reason).toContain(CODEX_ASK_LINE);
   });
-  it("the adapter's band roles are the guard's", () => {
-    const pick = (file) => /const BAND_ROLES = \[([^\]]*)\]/.exec(readFileSync(file, 'utf8'))?.[1];
-    expect(pick(ADAPTER)).toBeTruthy();
-    expect(pick(ADAPTER)).toBe(pick(GUARD));
+  it("the adapter's conductor roles are the guard's tool table", () => {
+    const adapterRoles = /const CONDUCTOR_ROLES = \[([^\]]*)\]/.exec(readFileSync(ADAPTER, 'utf8'))?.[1];
+    expect(adapterRoles).toBeTruthy();
+    const table = /const CONDUCTOR_ROLE_TOOLS = \{\n([\s\S]*?)\n\};/.exec(readFileSync(GUARD, 'utf8'))?.[1];
+    expect(table).toBeTruthy();
+    const fromAdapter = [...adapterRoles.matchAll(/'([a-z-]+)'/g)].map((m) => m[1]).sort();
+    const fromGuard = [...table.matchAll(/^\s*'([a-z-]+)':/gm)].map((m) => m[1]).sort();
+    expect(fromAdapter).toHaveLength(13);
+    expect(fromAdapter).toEqual(fromGuard);
   });
   it('the template hooks.json keeps PreToolUse matcher .*', () => {
     expect(JSON.parse(readFileSync(HOOKS_JSON, 'utf8')).hooks.PreToolUse[0].matcher).toBe('.*');
@@ -679,12 +691,12 @@ describe('Codex adapter: order, identity and lean (FEAT-090, AC10)', () => {
     expect(seen[1].tool_input.file_path).toBe(join(dir, 'sub', 'big.txt'));
   });
 
-  it('conductor-docs running cat big.txt is denied by Guard 7 and no Read is judged', () => {
+  it('conductor-docs running cat big.txt is denied by Guard 1 inside Guard 7, and no Read payload follows', () => {
     const dir = relayProject();
     writeLines(dir, 'big.txt', 400);
     const res = forcedDecision(dir, asSubagent(bashCall(dir, 'cat big.txt'), 'conductor-docs'), 'linux');
     expect(res.decision).toBe('deny');
-    expect(res.reason).toContain('ROLE_SHELL_DENIED');
+    expect(res.reason).toContain('LARGE FILE READ BLOCKED');
     expect(recorded(dir)).toHaveLength(1);
   });
 
@@ -805,5 +817,175 @@ describe('Codex adapter: flow log (FEAT-090, AC13)', () => {
     forced(dir, bashCall(dir, 'cat big.txt'), 'linux', { CC_FLOW_OFF: '' });
     const events = readFileSync(join(dir, '.claude', '.flow-events.jsonl'), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
     expect(events[events.length - 1]).toMatchObject({ tool: 'Read', verdict: 'deny', guard: 1, target: 'big.txt' });
+  });
+});
+
+// ---- FEAT-089: the band agents on Codex ----
+// Every row runs the shipped adapter and the real guard, with the shell forced as the FEAT-090 rows do.
+// [FEAT-091]'s live suite runs the same rows against real Codex.
+function roleProject(row = {}) {
+  const dir = scaffold();
+  writeRoleFiles(dir);
+  if (row.setup) row.setup(dir);
+  return dir;
+}
+
+function roleVerdict(dir, call, expectation, shell = 'posix') {
+  const res = forced(dir, call, PLATFORM[shell]);
+  const { decision, reason } = decisionOf(res);
+  if (expectation === 'allow') return expect(decision, reason).toBe('allow');
+  expect(decision).toBe('deny');
+  expect(reason).toContain(expectation);
+  expect(res.stdout).not.toContain('"permissionDecision":"ask"');
+}
+
+const auditBash = (dir, command, extra) => roleCall(dir, 'audit', 'Bash', { command, ...extra });
+const split = (rows) => [rows.filter((r) => !r.posixOnly), rows.filter((r) => r.posixOnly)];
+
+describe('Codex roles: bounded reads (FEAT-089, AC5)', () => {
+  const [anywhere, posixOnly] = split(READ_ROWS);
+  it.each(anywhere)('$id $shell: $command', (row) => {
+    const dir = roleProject();
+    roleVerdict(dir, auditBash(dir, row.command), row.expect, row.shell);
+  });
+  it.skipIf(IS_WINDOWS).each(posixOnly)('$id $shell: $command', (row) => {
+    const dir = roleProject();
+    roleVerdict(dir, auditBash(dir, row.command), row.expect, row.shell);
+  });
+
+  describe('the project root through a link', () => {
+    function viaLink(command, cwdAt) {
+      const dir = roleProject();
+      const holder = realpathSync(mkdtempSync(join(tmpdir(), 'cc-codex-link-')));
+      made.push(holder);
+      const link = join(holder, 'link');
+      symlinkSync(dir, link);
+      const cwd = cwdAt === 'link' ? link : dir;
+      const payload = { tool_name: 'Bash', tool_input: { command }, cwd, agent_type: 'audit', conductor_shell: 'posix', session_id: ROOT_SESSION };
+      const res = spawnSync(process.execPath, [join(dir, '.claude', 'hooks', 'pre-tool-use.mjs')], {
+        cwd: dir, input: JSON.stringify(payload), encoding: 'utf8', timeout: 60000, env: codexEnv({ CLAUDE_PROJECT_DIR: link }),
+      });
+      return decisionOf(res);
+    }
+    it.skipIf(IS_WINDOWS)('the project root through a link: cat small.txt with cwd at the link is allowed', () => {
+      expect(viaLink('cat small.txt', 'link').decision).toBe('allow');
+    });
+    it.skipIf(IS_WINDOWS)('the project root through a link: cat small.txt with cwd at the real path is allowed', () => {
+      expect(viaLink('cat small.txt', 'real').decision).toBe('allow');
+    });
+    it.skipIf(IS_WINDOWS)('the project root through a link: cat ../outside.txt is still denied', () => {
+      const res = viaLink('cat ../outside.txt', 'link');
+      expect(res.decision).toBe('deny');
+      expect(res.reason).toContain('ROLE_SHELL_READ_DENIED');
+      expect(res.reason).toContain('resolves outside the project');
+    });
+  });
+});
+
+describe('Codex roles: nothing but reads (FEAT-089, AC6)', () => {
+  it.each(ONLY_READ_ROWS)('$id $title', (row) => {
+    const dir = roleProject(row);
+    roleVerdict(dir, row.payload(dir), row.expect);
+  });
+});
+
+describe('Codex roles: the adversarial corpus (FEAT-089, AC7)', () => {
+  const [anywhere, posixOnly] = split(ALLOWANCE_ROWS);
+  const check = (row) => {
+    const dir = roleProject(row);
+    roleVerdict(dir, auditBash(dir, row.command, row.extra), row.expect, row.shell);
+  };
+  it.each(anywhere)('$cls ($shell): $title', check);
+  it.skipIf(IS_WINDOWS).each(posixOnly)('$cls ($shell): $title', check);
+});
+
+// The guard's grammar block, taken out of the file and loaded alone: it must use no other guard symbol.
+const GRAMMAR_HEAD = '// ── Read allowance grammar (FEAT-089)';
+const GRAMMAR_TAIL = '// ── end of the read allowance grammar ──';
+
+async function loadGrammar() {
+  const text = readFileSync(GUARD, 'utf8');
+  const from = text.indexOf(GRAMMAR_HEAD);
+  const to = text.indexOf(GRAMMAR_TAIL);
+  expect(from).toBeGreaterThan(-1);
+  expect(to).toBeGreaterThan(from);
+  const dir = mkdtempSync(join(tmpdir(), 'cc-grammar-'));
+  made.push(dir);
+  writeFileSync(join(dir, 'grammar.mjs'), `${text.slice(from, to)}\nexport { allowanceGrammar };\n`);
+  return import(pathToFileURL(join(dir, 'grammar.mjs')).href);
+}
+
+describe('Codex roles: grammar parity (FEAT-089, AC8)', () => {
+  const extra = [
+    ['posix', 'cat -n a.txt'], ['posix', 'cat -An a.txt'], ['posix', 'head a.txt'], ['posix', 'head -n20 a.txt'], ['posix', 'tail -20 a.txt'],
+    ['posix', 'tail --lines=20 a.txt'], ['posix', "sed -n '5p' a.txt"], ['posix', "cat 'my file.txt'"],
+    ['powershell', 'Get-Content -LiteralPath a.txt'], ['powershell', 'Get-Content a.txt -Raw'], ['powershell', 'Get-Content -Encoding utf8 a.txt'],
+    ['powershell', 'gc -TotalCount 5 -Path a.txt'], ['powershell', 'type .\\a\\b.txt'],
+  ];
+  const corpus = [...ALLOWANCE_ROWS, ...READ_ROWS].map((r) => [r.shell, r.command]).concat(extra);
+  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+
+  it("the guard's grammar block loads alone", async () => {
+    const { allowanceGrammar } = await loadGrammar();
+    expect(allowanceGrammar('cat a.txt', 'posix')).toEqual({ token: 'a.txt' });
+  });
+
+  it.each(['posix', 'powershell'])('%s: every read the allowance\'s grammar accepts is the adapter\'s, with the same token and range', async (shell) => {
+    const { allowanceGrammar } = await loadGrammar();
+    const mismatches = [];
+    for (const [s, command] of corpus.filter(([s]) => s === shell)) {
+      const mine = allowanceGrammar(command, s);
+      if (mine !== null && !same(mine, adapter.shellRead(command, s))) mismatches.push([s, command]);
+    }
+    expect(mismatches).toEqual([]);
+  });
+
+  it('the adapter recognises more only for less, more and cat options other than -n', async () => {
+    const { allowanceGrammar } = await loadGrammar();
+    const only = corpus.filter(([s, c]) => adapter.shellRead(c, s) !== null && allowanceGrammar(c, s) === null).map(([s, c]) => `${s}: ${c}`);
+    expect([...new Set(only)].sort()).toEqual(['posix: cat -An a.txt', 'posix: cat -v a.txt', 'posix: less a.txt', 'posix: more a.txt']);
+  });
+
+  it('gc a.txt,b.txt, gc @p and gc Env:PATH are reads to both, with the same token', async () => {
+    const { allowanceGrammar } = await loadGrammar();
+    for (const command of ['gc a.txt,b.txt', 'gc @p', 'gc Env:PATH']) {
+      const theirs = adapter.shellRead(command, 'powershell');
+      expect(theirs, command).not.toBeNull();
+      expect(allowanceGrammar(command, 'powershell'), command).toEqual(theirs);
+    }
+  });
+});
+
+describe('Codex roles: tool masks (FEAT-089, AC9)', () => {
+  it.each(MASK_ROWS)('$title', (row) => {
+    const dir = roleProject();
+    if (row.envelope) writeEnvelope(dir, row.role, ['docs/**']);
+    roleVerdict(dir, row.payload(dir), row.expect);
+  });
+});
+
+describe('Codex roles: define-review and proxy (FEAT-089, AC10)', () => {
+  it.each(PROXY_ROWS)('$title', (row) => {
+    const dir = roleProject();
+    roleVerdict(dir, row.payload(dir), row.expect);
+  });
+});
+
+describe('Codex roles: fixtures (FEAT-089, AC13)', () => {
+  it('every FEAT-089 row builds a call with the measured keys', () => {
+    const dir = '/p';
+    const calls = [
+      ...ONLY_READ_ROWS.map((r) => r.payload(dir)),
+      ...MASK_ROWS.map((r) => r.payload(dir)),
+      ...PROXY_ROWS.map((r) => r.payload(dir)),
+      ...READ_ROWS.map((r) => auditBash(dir, r.command)),
+      ...ALLOWANCE_ROWS.map((r) => auditBash(dir, r.command, r.extra)),
+    ];
+    for (const call of calls) {
+      expect(call).toMatchObject({ session_id: expect.any(String), cwd: dir, hook_event_name: 'PreToolUse', tool_name: expect.any(String) });
+      expect(typeof call.tool_input).toBe('object');
+      if (call.agent_type !== undefined) expect(call.agent_id).toEqual(expect.any(String));
+    }
+    expect(NO_SHELL_TEXT).toBe('may read one file inside the project with:');
   });
 });

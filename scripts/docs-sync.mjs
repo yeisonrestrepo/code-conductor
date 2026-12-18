@@ -2,7 +2,7 @@
 // The Ship band's docs reconciliation (FEAT-036): digest proves the work tree is a shipped release and
 // prints what it changed; check judges the docs role's uncommitted diff and citations. It spawns only git,
 // writes nothing, and has no top-level side effect: orchestrate.mjs imports docSurface for the envelope scope.
-import { spawnSync } from 'node:child_process';
+import { runChild } from './child-process.mjs';
 import { readFileSync, realpathSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -29,7 +29,7 @@ export class DocsSyncError extends Error {
 
 // -c core.quotepath=off keeps non-ASCII paths literal; every call is an argument array, never a shell.
 function git(root, args) {
-  const r = spawnSync('git', ['-c', 'core.quotepath=off', ...args], { cwd: root, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+  const r = runChild('git', ['-c', 'core.quotepath=off', ...args], { cwd: root, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
   return { status: r.status, out: r.stdout ?? '', err: r.stderr ?? '' };
 }
 const nulList = (text) => text.split('\0').filter(Boolean);
