@@ -74,7 +74,9 @@
 #      &&, ||, |, |&, a lone &, and the newline the dispatch has already made a ;)
 #      that is not escaped and not inside a parenthesis opened after the reader.
 #      The & and | of a redirection (2>&1, <&, &>, >|) are not separators, and a )
-#      at depth 0 closes a group opened before the reader and is ignored. The walk
+#      at depth 0 closes a group opened before the reader and is ignored. An
+#      unquoted case word inside such a parenthesis returns the remainder uncut,
+#      because a case pattern's ) has no matching ( and would end the depth early. The walk
 #      still advances over the whole remainder, so a later reader is judged on its
 #      own arguments. Before, a glob in a later chained command was attributed to
 #      the reader, and `sed -n 1,5p f && ls *.md` denied P7. The cut is a character
@@ -316,12 +318,22 @@ _g3_cmd_segment() {
       depth=$((depth + 1))
     elif [[ "$c" == ")" ]]; then
       if (( depth > 0 )); then depth=$((depth - 1)); fi
+    elif (( depth > 0 )) && _g3_is_case_word "$s" "$i"; then
+      return 0
     elif (( depth == 0 )) && _g3_is_separator "$s" "$i"; then
       _G3_SEG="${s:0:i}"; return 0
     fi
     i=$((i + 1))
   done
   return 0
+}
+
+# A case pattern's ) has no matching (, so it would drop the depth to 0 inside the
+# parenthesis; the scan then runs to the end of the command, as before the cut.
+_g3_is_case_word() {
+  local s="$1" i="$2" prev=" "
+  if (( i > 0 )); then prev="${s:i-1:1}"; fi
+  [[ "${s:i:4}" == "case" && ! "$prev" =~ [[:alnum:]_\$] && "${s:i+4:1}" =~ [[:space:]] ]]
 }
 
 # The & and | of a redirection (2>&1, <&, &>, >|) belong to the command they redirect.

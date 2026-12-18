@@ -911,9 +911,16 @@ function g3CmdSegment(s) {
     if (c === '\\') { i++; continue; }
     if (c === '(') depth++;
     else if (c === ')') depth = Math.max(0, depth - 1);
+    else if (depth > 0 && g3IsCaseWord(s, i)) return s;
     else if (depth === 0 && g3IsSeparator(s, i)) return s.slice(0, i);
   }
   return s;
+}
+
+// A case pattern's ) has no matching (, so it would drop the depth to 0 inside the
+// parenthesis; the scan then runs to the end of the command, as before the cut.
+function g3IsCaseWord(s, i) {
+  return s.startsWith('case', i) && !/[A-Za-z0-9_$]/.test(s[i - 1] ?? ' ') && /[ \t\n\r\f\v]/.test(s[i + 4] ?? '');
 }
 
 // The & and | of a redirection (2>&1, <&, &>, >|) belong to the command they redirect.

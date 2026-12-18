@@ -445,6 +445,7 @@ export const CORPUS = [
   // A separator inside a parenthesis opened after the reader does not end its scan.
   { label: 'reader scope: | inside a process substitution before a cat glob', command: 'cat <(sort a | uniq) *.ts', verdict: 'deny' },
   { label: 'reader scope: ; inside a process substitution before a head glob', command: 'head -5 <(true; echo a) *.md', verdict: 'deny' },
+  { label: 'reader scope: case pattern ) inside a process substitution before a cat glob', command: 'cat <(case x in a) true;; esac) *.ts', verdict: 'deny' },
   { label: 'reader scope: ; and a glob inside a process substitution', command: 'head -5 <(ls a; ls *.md)', verdict: 'deny' },
   // KNOWN-GAP rows. Each asserts the verdict after [BUG-115]. The reader in the second
   // command sits behind a prefix the position anchor (G3_POS, G3_MOD) does not know, the
