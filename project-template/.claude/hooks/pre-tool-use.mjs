@@ -453,7 +453,7 @@ const CONDUCTOR_ROLE_TOOLS = {
 const codexRole = (payload) => (conductorShell(payload) && typeof payload.agent_type === 'string'
   && Object.hasOwn(CONDUCTOR_ROLE_TOOLS, payload.agent_type) ? payload.agent_type : null);
 
-// ── Read allowance grammar (FEAT-089): a copy of shellRead in .codex/hooks/conductor-guard.mjs, narrowed: no less or more, cat takes no option but -n. Self-contained, so a test can load it alone. ──
+// ── Read allowance grammar (FEAT-089): a copy of shellRead in .codex/hooks/conductor-guard.mjs, narrowed: no less, more or type, cat takes no option but -n. Self-contained, so a test can load it alone. ──
 const AR_NOT_PLAIN = { posix: /[;&|<>\n\r`$(){}*?[\\]/, powershell: /[;&|<>\n\r`$(){}*?[]/ };
 const AR_TOKEN = /\s*(?:'([^']*)'|"([^"]*)"|([^\s'"]+))(?=\s|$)/y;
 const AR_COUNT = /^[1-9][0-9]*$/;
@@ -516,7 +516,8 @@ function arPosix(tokens) {
   return opts.length === 0 || (opts.length === 1 && opts[0] === '-n') ? { token: file } : null;
 }
 
-const AR_PS_READERS = ['get-content', 'gc', 'cat', 'type'];
+// Not type: it is also cmd.exe's built-in, which reads every word as a file (BUG-123).
+const AR_PS_READERS = ['get-content', 'gc', 'cat'];
 const AR_PS_LIMITS = ['-totalcount', '-head', '-first', '-tail', '-last'];
 
 function arSetOnce(read, key, value) {
@@ -566,7 +567,7 @@ const NOT_A_READ = Symbol('not a read');
 const READ_TAIL = 'a file over 150 lines 150 lines at a time';
 const READ_FORMS = {
   posix: `cat <file>, cat -n <file>, head [-n N] <file>, tail [-n N] <file> or sed -n 'A,Bp' <file>, alone, with no pipe, redirection or other command; ${READ_TAIL}`,
-  powershell: `Get-Content <file> (or gc, cat, type), with -TotalCount, -Head, -First, -Tail or -Last N, -Raw or -Encoding <name>, alone, with no pipe or other command; a file name PowerShell reads as a number, such as 0x10 or 1kb, goes in quotes; ${READ_TAIL}`,
+  powershell: `Get-Content <file> (or gc, cat), with -TotalCount, -Head, -First, -Tail or -Last N, -Raw or -Encoding <name>, alone, with no pipe or other command; a file name PowerShell reads as a number, such as 0x10 or 1kb, goes in double quotes; ${READ_TAIL}`,
 };
 
 const noShellDenial = (role, shell) => deny(`Guard 7: ROLE_SHELL_DENIED: ${role} has no shell. On Codex, ${role} may read one file inside the project with: ${READ_FORMS[shell]}.`, 'ROLE_SHELL_DENIED');
@@ -590,6 +591,8 @@ const READ_CHAR_RULES = {
     [/[\u2013-\u2015]/, 'is a dash in PowerShell'],
     // Windows may run the command through cmd.exe, which expands %VAR% and !VAR! and strips ^.
     [/[%^!]/, 'cmd.exe may expand or strip it'],
+    // cmd.exe has no single quotes: `type 'a b'` reads the files 'a and b' (BUG-123).
+    [/'/, 'cmd.exe does not read as a quote; a file name goes in double quotes'],
   ],
 };
 

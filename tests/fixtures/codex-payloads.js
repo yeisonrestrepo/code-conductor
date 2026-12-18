@@ -264,7 +264,9 @@ export const ALLOWANCE_ROWS = [
   ...ps('review F3', 'is a network path', 'gc \\\\.\\pipe\\x'),
   ...ps('review', 'is a quote in PowerShell', 'gc \u2018a.txt\u2019', 'gc \u201ca.txt\u201d'),
   ...ps('review', 'is a dash in PowerShell', 'gc \u2013Wait', 'gc \u2014Wait'),
-  ...ps('review', 'cmd.exe may expand or strip it', 'type %SystemDrive%\\..\\x.txt', 'type a^.txt', 'type !x!'),
+  ...ps('review', 'cmd.exe may expand or strip it', 'gc %SystemDrive%\\..\\x.txt', 'gc a^.txt', 'gc !x!'),
+  // BUG-123: type is also cmd.exe's built-in, which reads every word as a file, so it is no read form.
+  ...ps('cmd.exe type', NS, 'type a.txt', "type 'x\\..\\f b'", 'type big.txt -TotalCount 5', 'type a.txt -Encoding b.txt'),
 ];
 
 // AC9: the tool mask per role, with and without an envelope. `envelope: true` means

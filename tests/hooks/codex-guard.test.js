@@ -983,10 +983,14 @@ describe('Codex roles: grammar parity (FEAT-089, AC8)', () => {
     expect(mismatches).toEqual([]);
   });
 
-  it('the adapter recognises more only for less, more and cat options other than -n', async () => {
+  it('the adapter recognises more only for less, more, cat options other than -n and type', async () => {
     const { allowanceGrammar } = await loadGrammar();
     const only = corpus.filter(([s, c]) => adapter.shellRead(c, s) !== null && allowanceGrammar(c, s) === null).map(([s, c]) => `${s}: ${c}`);
-    expect([...new Set(only)].sort()).toEqual(['posix: cat -An a.txt', 'posix: cat -v a.txt', 'posix: less a.txt', 'posix: more a.txt']);
+    expect([...new Set(only)].sort()).toEqual([
+      'posix: cat -An a.txt', 'posix: cat -v a.txt', 'posix: less a.txt', 'posix: more a.txt',
+      "powershell: type 'x\\..\\f b'", 'powershell: type .\\a\\b.txt', 'powershell: type a.txt',
+      'powershell: type a.txt -Encoding b.txt', 'powershell: type big.txt -TotalCount 5',
+    ]);
   });
 
   it('gc a.txt,b.txt, gc @p and gc Env:PATH are reads to both, with the same token', async () => {
@@ -1026,16 +1030,50 @@ describe('Codex roles: numeric PowerShell operands (BUG-122)', () => {
     const dir = numericProject();
     roleVerdict(dir, auditBash(dir, 'gc 0x10'), 'ROLE_SHELL_DENIED', 'powershell');
   });
-  it("gc '0x10' in a project with 0x10 and 16 is judged on 0x10 and allowed", () => {
+  it('gc "0x10" in a project with 0x10 and 16 is judged on 0x10 and allowed', () => {
     const dir = numericProject();
-    roleVerdict(dir, auditBash(dir, "gc '0x10'"), 'allow', 'powershell');
+    roleVerdict(dir, auditBash(dir, 'gc "0x10"'), 'allow', 'powershell');
   });
   it('the PowerShell ROLE_SHELL_DENIED text says to quote a numeric file name', () => {
     const dir = roleProject();
     const { decision, reason } = decisionOf(forced(dir, auditBash(dir, 'gc a.txt; id'), PLATFORM.powershell));
     expect(decision).toBe('deny');
     expect(reason).toContain('ROLE_SHELL_DENIED');
-    expect(reason).toContain('a file name PowerShell reads as a number, such as 0x10 or 1kb, goes in quotes');
+    expect(reason).toContain('a file name PowerShell reads as a number, such as 0x10 or 1kb, goes in double quotes');
+  });
+});
+
+describe('Codex roles: cmd.exe quoting and type (BUG-123)', () => {
+  let grammar;
+  beforeAll(async () => { grammar = (await loadGrammar()).allowanceGrammar; });
+  // Every reading has a file to open: PowerShell's `f b`, and cmd.exe's `f` (through 'x\..\f) and `b'`.
+  const quoteProject = () => roleProject({ setup: (dir) => {
+    for (const name of ['x/keep.txt', 'f', 'f b', "b'", '0x10', "it's.txt"]) writeLines(dir, name, 3);
+  } });
+  const singleQuoted = ["gc 'x\\..\\f b'", "Get-Content -Path 'a.txt'", "gc '0x10'", 'gc "it\'s.txt"'];
+  const typeCommands = ['type a.txt', "type 'x\\..\\f b'", 'type big.txt -TotalCount 5', 'type a.txt -Encoding b.txt'];
+  it.each(singleQuoted)('powershell: %s is denied for its single quote', (command) => {
+    const dir = quoteProject();
+    roleVerdict(dir, auditBash(dir, command), 'ROLE_SHELL_READ_DENIED: the command holds "\'", which cmd.exe does not read as a quote', 'powershell');
+  });
+  it.each(typeCommands)("powershell: %s is not a read to the guard's grammar", (command) => {
+    expect(grammar(command, 'powershell')).toBeNull();
+  });
+  it.each([['gc "my file.txt"', { token: 'my file.txt' }], ['gc "0x10"', { token: '0x10' }]])(
+    'powershell: %s is a read of the double-quoted name', (command, expected) => {
+      expect(grammar(command, 'powershell')).toEqual(expected);
+    });
+  it("posix: cat 'f b' is still allowed", () => {
+    const dir = quoteProject();
+    roleVerdict(dir, auditBash(dir, "cat 'f b'"), 'allow', 'posix');
+  });
+  it('the PowerShell ROLE_SHELL_DENIED text names gc and cat, not type', () => {
+    const dir = roleProject();
+    const { decision, reason } = decisionOf(forced(dir, auditBash(dir, 'gc a.txt; id'), PLATFORM.powershell));
+    expect(decision).toBe('deny');
+    expect(reason).toContain('ROLE_SHELL_DENIED');
+    expect(reason).toContain('Get-Content <file> (or gc, cat), with');
+    expect(reason).not.toMatch(/\btype\b/);
   });
 });
 

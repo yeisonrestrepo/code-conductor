@@ -134,8 +134,8 @@ skipped set as before. T-003-A: `npm test` exits 0, no new skip.
 - Modify: `tests/fixtures/codex-payloads.js`
 - Test: `tests/hooks/codex-guard.test.js`
 
-- [ ] [T-001] Task 1: the BUG-123 tests
-  - [ ] [T-001-A] Modify `tests/fixtures/codex-payloads.js`, the last row of `ALLOWANCE_ROWS`: replace
+- [X] [T-001] Task 1: the BUG-123 tests
+  - [X] [T-001-A] Modify `tests/fixtures/codex-payloads.js`, the last row of `ALLOWANCE_ROWS`: replace
 
     ```js
       ...ps('review', 'cmd.exe may expand or strip it', 'type %SystemDrive%\\..\\x.txt', 'type a^.txt', 'type !x!'),
@@ -150,7 +150,7 @@ skipped set as before. T-003-A: `npm test` exits 0, no new skip.
     ```
 
     (AC2 end to end, AC4 for the moved rows, Decision 4.) Depends on nothing.
-  - [ ] [T-001-B] Modify `tests/hooks/codex-guard.test.js`, the parity describe: rename the test
+  - [X] [T-001-B] Modify `tests/hooks/codex-guard.test.js`, the parity describe: rename the test
     `'the adapter recognises more only for less, more and cat options other than -n'` to
     `'the adapter recognises more only for less, more, cat options other than -n and type'`, and replace its
     expectation line
@@ -170,7 +170,7 @@ skipped set as before. T-003-A: `npm test` exits 0, no new skip.
     ```
 
     (AC6, Decision 5.) Depends on T-001-A.
-  - [ ] [T-001-C] Modify `tests/hooks/codex-guard.test.js`, the BUG-122 describe: the end-to-end row
+  - [X] [T-001-C] Modify `tests/hooks/codex-guard.test.js`, the BUG-122 describe: the end-to-end row
     `it("gc '0x10' in a project with 0x10 and 16 is judged on 0x10 and allowed", …)` becomes
     `it('gc "0x10" in a project with 0x10 and 16 is judged on 0x10 and allowed', …)` and its command `"gc '0x10'"`
     becomes `'gc "0x10"'` (AC3); in the text row, `'… such as 0x10 or 1kb, goes in quotes'` becomes
@@ -218,12 +218,12 @@ skipped set as before. T-003-A: `npm test` exits 0, no new skip.
     Rows map to the spec: `singleQuoted` AC1 (the issue's command with `x/`, `f`, `f b` and `b'` on disk); the
     `typeCommands` grammar rows AC2 (the end-to-end half is T-001-A); the double-quoted rows AC3; the POSIX row AC4;
     the text row AC5. Depends on T-001-A.
-  - [ ] [T-001-D] Run `npx vitest run tests/hooks/codex-guard.test.js -t "BUG-123"`. Expected: exactly the first
+  - [X] [T-001-D] Run `npx vitest run tests/hooks/codex-guard.test.js -t "BUG-123"`. Expected: exactly the first
     Test predictions table (9 failed, 3 passed). Any other result halts the task. Depends on T-001-B and T-001-C.
-  - [ ] [T-001-E] Run `npx vitest run tests/hooks/codex-guard.test.js tests/hooks/guard7.test.js tests/installer/templates.test.js`.
+  - [X] [T-001-E] Run `npx vitest run tests/hooks/codex-guard.test.js tests/hooks/guard7.test.js tests/installer/templates.test.js`.
     Expected: exactly the 15 failures of the second table, 1108 passed, 3 skipped. Any other failure halts the task.
     Depends on T-001-D.
-  - [ ] [T-001-F] `git add -u tests/fixtures/codex-payloads.js tests/hooks/codex-guard.test.js docs/superpowers/plans/2026-12-18-bug123-read-allowance-for-the-powershell-shell-accepts.md`.
+  - [X] [T-001-F] `git add -u tests/fixtures/codex-payloads.js tests/hooks/codex-guard.test.js docs/superpowers/plans/2026-12-18-bug123-read-allowance-for-the-powershell-shell-accepts.md`.
     Depends on T-001-A to T-001-E.
 
 ### Task 2: the character rule, the reader list and the deny text
@@ -232,39 +232,39 @@ skipped set as before. T-003-A: `npm test` exits 0, no new skip.
 - Modify: `.claude/hooks/pre-tool-use.mjs`
 - Modify: `project-template/.claude/hooks/pre-tool-use.mjs`
 
-- [ ] [T-002] Task 2: the guard
-  - [ ] [T-002-A] Modify `.claude/hooks/pre-tool-use.mjs` per Decisions 1 to 3: the grammar block's head line
+- [X] [T-002] Task 2: the guard
+  - [X] [T-002-A] Modify `.claude/hooks/pre-tool-use.mjs` per Decisions 1 to 3: the grammar block's head line
     description; the why-comment and the three-name `AR_PS_READERS`; `READ_FORMS.powershell`; the why-comment and
     the `'` entry at the end of `READ_CHAR_RULES.powershell`. Nothing else in the file changes. Depends on T-001-F.
-  - [ ] [T-002-B] Modify `project-template/.claude/hooks/pre-tool-use.mjs` with the same Edit calls as T-002-A, then
+  - [X] [T-002-B] Modify `project-template/.claude/hooks/pre-tool-use.mjs` with the same Edit calls as T-002-A, then
     run `cmp .claude/hooks/pre-tool-use.mjs project-template/.claude/hooks/pre-tool-use.mjs`. Expected: no output,
     exit 0 (spec Decision 7). Depends on T-002-A.
-  - [ ] [T-002-C] Run `git diff --stat origin/main -- project-template/.codex project-template/.opencode project-template/.agents lib tests/hooks/guard7.test.js tools/skip-baseline.json`.
+  - [X] [T-002-C] Run `git diff --stat origin/main -- project-template/.codex project-template/.opencode project-template/.agents lib tests/hooks/guard7.test.js tools/skip-baseline.json`.
     Expected: empty (spec Decision 6, System Impact). Depends on T-002-B.
-  - [ ] [T-002-D] Run `npx vitest run tests/hooks/codex-guard.test.js -t "BUG-123"`. Expected: 12 passed.
+  - [X] [T-002-D] Run `npx vitest run tests/hooks/codex-guard.test.js -t "BUG-123"`. Expected: 12 passed.
     Depends on T-002-B.
-  - [ ] [T-002-E] Run `npx vitest run tests/hooks/codex-guard.test.js tests/hooks/guard7.test.js tests/installer/templates.test.js`.
+  - [X] [T-002-E] Run `npx vitest run tests/hooks/codex-guard.test.js tests/hooks/guard7.test.js tests/installer/templates.test.js`.
     Expected: 1123 passed, 3 skipped, the same skipped set as before (AC4, AC6; `templates.test.js` holds the
     mirrored-pair pin). Depends on T-002-D.
-  - [ ] [T-002-F] `git add -u .claude/hooks/pre-tool-use.mjs project-template/.claude/hooks/pre-tool-use.mjs tests/fixtures/codex-payloads.js tests/hooks/codex-guard.test.js docs/superpowers/plans/2026-12-18-bug123-read-allowance-for-the-powershell-shell-accepts.md`.
+  - [X] [T-002-F] `git add -u .claude/hooks/pre-tool-use.mjs project-template/.claude/hooks/pre-tool-use.mjs tests/fixtures/codex-payloads.js tests/hooks/codex-guard.test.js docs/superpowers/plans/2026-12-18-bug123-read-allowance-for-the-powershell-shell-accepts.md`.
     Depends on T-002-A to T-002-E.
 
 ### Task 3: full suite and the build commit
 
-- [ ] [T-003] Task 3: verify and commit
-  - [ ] [T-003-A] Run `npm test`. Expected: exit 0, no failure, the same skipped set as before (AC7). Depends on T-002-F.
-  - [ ] [T-003-B] `git add -u docs/superpowers/plans/2026-12-18-bug123-read-allowance-for-the-powershell-shell-accepts.md`.
+- [X] [T-003] Task 3: verify and commit
+  - [X] [T-003-A] Run `npm test`. Expected: exit 0, no failure, the same skipped set as before (AC7). Depends on T-002-F.
+  - [X] [T-003-B] `git add -u docs/superpowers/plans/2026-12-18-bug123-read-allowance-for-the-powershell-shell-accepts.md`.
     Depends on T-003-A.
-  - [ ] [T-003-C] Commit (runner): `fix: the PowerShell read allowance refuses single quotes and type, which cmd.exe reads differently [BUG-123]`.
+  - [X] [T-003-C] Commit (runner): `fix: the PowerShell read allowance refuses single quotes and type, which cmd.exe reads differently [BUG-123]`.
     Depends on T-003-B.
 
 ## Test list
 
-- [ ] [T-101] `tests/fixtures/codex-payloads.js` (Task 1): the three `cmd.exe` rule rows read `gc` (AC4); four
+- [X] [T-101] `tests/fixtures/codex-payloads.js` (Task 1): the three `cmd.exe` rule rows read `gc` (AC4); four
   `cmd.exe type` rows, `type a.txt`, `type 'x\..\f b'`, `type big.txt -TotalCount 5`, `type a.txt -Encoding b.txt`,
   denied with the `ROLE_SHELL_DENIED` text by the adversarial corpus (AC2) and without `conductor_shell` by
   `guard7.test.js`'s AC11 loop (unchanged test).
-- [ ] [T-102] `tests/hooks/codex-guard.test.js` (Task 1): `gc 'x\..\f b'`, `Get-Content -Path 'a.txt'`, `gc '0x10'`
+- [X] [T-102] `tests/hooks/codex-guard.test.js` (Task 1): `gc 'x\..\f b'`, `Get-Content -Path 'a.txt'`, `gc '0x10'`
   and `gc "it's.txt"` denied with `ROLE_SHELL_READ_DENIED` naming `'` and `cmd.exe`, with every reading's file on
   disk (AC1); the four `type` commands are `null` from the guard's grammar loaded alone (AC2); `gc "my file.txt"`
   and `gc "0x10"` are reads of the double-quoted names, and the BUG-122 end-to-end row moves to `gc "0x10"` (AC3);
