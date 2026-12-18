@@ -208,6 +208,8 @@ const posix = (cls, expect, ...commands) => commands.map((c) => row(cls, 'posix'
 const ps = (cls, expect, ...commands) => commands.map((c) => row(cls, 'powershell', c, expect));
 const NBSP = '\u00a0';
 const NEL = '\u0085';
+const withFiles = (...names) => (dir) => names.forEach((name) => writeLines(dir, name, 3));
+const psAllowed = (cls, file, ...commands) => commands.map((c) => row(cls, 'powershell', c, 'allow', { setup: withFiles(file) }));
 
 export const ALLOWANCE_ROWS = [
   ...posix('chaining', NS, 'cat a.txt; id', 'cat a.txt && id'),
@@ -265,6 +267,17 @@ export const ALLOWANCE_ROWS = [
   ...ps('review', 'is a quote in PowerShell', 'gc \u2018a.txt\u2019', 'gc \u201ca.txt\u201d'),
   ...ps('review', 'is a dash in PowerShell', 'gc \u2013Wait', 'gc \u2014Wait'),
   ...ps('review', 'cmd.exe may expand or strip it', 'type %SystemDrive%\\..\\x.txt', 'type a^.txt', 'type !x!'),
+  ...ps('BUG-123 single quote', 'put the file name in double quotes', "type 'x\\..\\f b'", "type 'a.txt'", "Get-Content 'a.txt'", "gc -Path 'a.txt'", "Get-Content -LiteralPath 'a.txt' -Raw"),
+  ...psAllowed('BUG-123 double quote', 'my file.txt', 'type "my file.txt"', 'Get-Content -LiteralPath "my file.txt" -TotalCount 5'),
+  ...psAllowed('BUG-123 double quote', "it's.txt", 'type "it\'s.txt"', 'Get-Content "it\'s.txt"'),
+  ...ps('BUG-123 cmd.exe separator', 'cmd.exe reads as a space', 'type a=b.txt', 'gc -Path a=b.txt'),
+  ...psAllowed('BUG-123 cmd.exe separator', 'a=b.txt', 'type "a=b.txt"', 'Get-Content "a=b.txt"'),
+  ...ps('BUG-123 type with options', 'use Get-Content for a read with options', 'type a.txt -TotalCount 5', 'type -Path a.txt', 'TYPE -Encoding utf8 a.txt', 'type -Raw a.txt', '"type" a.txt -Raw'),
+  ...ps('BUG-123 type with a slash', 'write the path with \\', 'type "sub/big.txt"', 'type sub/big.txt', 'TYPE "sub\\deep/x.txt"', 'type "./a.txt"', '"type" "sub/big.txt"'),
+  ...psAllowed('BUG-123 type with a backslash', 'sub/deep.txt', 'type "sub\\deep.txt"', 'type sub\\deep.txt', 'gc "sub/deep.txt"', 'Get-Content sub/deep.txt'),
+  // Judged on the text, so these rows hold on a file system that makes no short names.
+  ...ps('BUG-123 short name', 'may be a Windows short name', 'gc NODE_M~1\\x\\index.js', 'type "NODE_M~1\\x\\index.js"', 'gc -LiteralPath sub\\LONGNA~2.TXT', 'gc NO1A2B~1/x/index.js'),
+  ...psAllowed('BUG-123 not a short name', 'a~b.txt', 'gc a~b.txt', 'type "a~b.txt"'),
 ];
 
 // AC9: the tool mask per role, with and without an envelope. `envelope: true` means

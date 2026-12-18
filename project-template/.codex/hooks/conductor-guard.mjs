@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// code-conductor guard adapter for the Codex CLI, BUG-094, BUG-120, BUG-121, BUG-122.
+// code-conductor guard adapter for the Codex CLI, BUG-094, BUG-120, BUG-121.
 // The .codex/hooks.json bootstrap finds the project root from wherever Codex started
 // and calls main() here. The root comes from THIS file's location, so the guard that
 // runs is always the one next to the hooks.json that was found, never a path resolved
@@ -178,26 +178,20 @@ export const shellOf = (platform) => (platform === 'win32' ? 'powershell' : 'pos
 const NOT_PLAIN = { posix: /[;&|<>\n\r`$(){}*?[\\]/, powershell: /[;&|<>\n\r`$(){}*?[]/ };
 const TOKEN = /\s*(?:'([^']*)'|"([^"]*)"|([^\s'"]+))(?=\s|$)/y;
 const COUNT = /^[1-9][0-9]*$/;
-// PowerShell's argument mode reads a bare word shaped like a number literal as that number, so `gc 0x10`
-// opens the file 16. The union of the literal forms of Windows PowerShell 5.1 and PowerShell 7 (BUG-122).
-const PS_NUMBER = /^[+-]?(?:0x[0-9a-f]+|0b[01]+|(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:e[+-]?[0-9]+)?)(?:[dlnsuy]|u[lsy]|lu)?(?:[kmgtp]b)?$/i;
 
-// `bare` says per word whether it was written unquoted; only PowerShell's file operand cares.
 export function shellTokens(command, shell) {
   const text = command.trim();
   if (text === '' || NOT_PLAIN[shell].test(text)) return null;
   const re = new RegExp(TOKEN.source, 'y');
   const tokens = [];
-  const bare = [];
   while (re.lastIndex < text.length) {
     const m = re.exec(text);
     if (!m) return null;
     const token = m[1] ?? m[2] ?? m[3];
     if (token === '' || token.startsWith('~')) return null;
     tokens.push(token);
-    bare.push(m[3] !== undefined);
   }
-  return { tokens, bare };
+  return tokens;
 }
 
 const isOperand = (t) => t !== undefined && !t.startsWith('-');
@@ -245,28 +239,23 @@ function setOnce(read, key, value) {
   return true;
 }
 
-// A bare file operand shaped like a number is a number to PowerShell and opens another file (BUG-122).
-const psFile = (read, token, bare) => !(bare && PS_NUMBER.test(token)) && setOnce(read, 'token', token);
-
 // Tokens consumed by one parameter or positional, or null when it is not a form we recognise.
-function psStep(read, tokens, bare, i) {
-  const token = tokens[i];
-  const next = tokens[i + 1];
-  if (!token.startsWith('-')) return psFile(read, token, bare[i]) ? 1 : null;
+function psStep(read, token, next) {
+  if (!token.startsWith('-')) return setOnce(read, 'token', token) ? 1 : null;
   const name = token.toLowerCase();
   if (name === '-raw') return 1;
   if (name === '-encoding') return next === undefined ? null : 2;
-  if (name === '-path' || name === '-literalpath') return isOperand(next) && psFile(read, next, bare[i + 1]) ? 2 : null;
+  if (name === '-path' || name === '-literalpath') return isOperand(next) && setOnce(read, 'token', next) ? 2 : null;
   if (PS_LIMIT_PARAMS.includes(name)) return COUNT.test(next ?? '') && setOnce(read, 'limit', Number(next)) ? 2 : null;
   return null;
 }
 
 // Parameter abbreviations are not recognised: the entry prefers a miss to a wrong guess.
-export function psRead(tokens, bare) {
+export function psRead(tokens) {
   if (!PS_READER_NAMES.includes(tokens[0].toLowerCase())) return null;
   const read = {};
   for (let i = 1; i < tokens.length;) {
-    const used = psStep(read, tokens, bare, i);
+    const used = psStep(read, tokens[i], tokens[i + 1]);
     if (used === null) return null;
     i += used;
   }
@@ -274,9 +263,9 @@ export function psRead(tokens, bare) {
 }
 
 export function shellRead(command, shell) {
-  const lexed = shellTokens(command, shell);
-  if (!lexed) return null;
-  return shell === 'powershell' ? psRead(lexed.tokens, lexed.bare) : posixRead(lexed.tokens);
+  const tokens = shellTokens(command, shell);
+  if (!tokens) return null;
+  return shell === 'powershell' ? psRead(tokens) : posixRead(tokens);
 }
 
 // Tokenizing follows the shell, resolving follows the host, so a forced shell still finds the
