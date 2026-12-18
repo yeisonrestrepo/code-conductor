@@ -108,16 +108,18 @@ flowchart LR
 
 | Container | What it is | Read more |
 |---|---|---|
-| **Installer CLI** | `bin/code-conductor.mjs` with `lib/installer/*`, published as the package's npm `bin`. There is no `install.sh` or `install.ps1`. Flags: `--project`, `--verbosity MIN\|INFO\|VERBOSE`, `--opencode`, `--antigravity`, `--codex`, `--with-plugins`, `--with-frontend-skills`, `--no-deps`, `--version`, `--help` | [Getting Started](Getting-Started), [C4 Components: installer](C4-Components#installer-phases) |
+| **Installer CLI** | `bin/code-conductor.mjs` with `lib/installer/*`, published as the package's npm `bin`. There is no `install.sh` or `install.ps1`. Flags: `--project`, `--verbosity MIN\|INFO\|VERBOSE`, `--opencode`, `--antigravity`, `--codex`, `--claude`, `--profile strict\|lean`, `--with-plugins`, `--with-frontend-skills`, `--no-deps`, `--version`, `--help` | [Getting Started](Getting-Started), [C4 Components: installer](C4-Components#installer-phases) |
 | **Global payload** `~/.claude/` | `CLAUDE.md` (managed block merged), `/cc-checkpoint`, `/cc-stack`, `/cc-lang`, `/cc-compact`, the five skills under `skills/<name>/SKILL.md`, `hooks/verbosity-remind.sh`, `memory/personal.md` and `verbosity.md`, `settings.json` | [Skills](Skills), [Memory Architecture](Memory-Architecture) |
-| **Project payload** `<project>/.claude/` | 14 project commands, 13 agents (`spec`, `plan`, `test-writer`, `code`, `audit`, `security`, `qa`, `docs`, `release`, `analyst`, `ux`, `define-review`, `proxy`), the hooks, memory stubs, `flow-status.mjs`, `review-loop.settings.json`, `settings.json`, and all 19 `scripts/*.mjs` under `.claude/scripts/`. With `--opencode`, `--antigravity` or `--codex`, the harness files under `.opencode/`, `.agents/` or `.codex/` | [Commands Reference](Commands-Reference), [Band Roles & Agents](Band-Roles-and-Agents) |
+| **Project payload** `<project>/.claude/` | 14 project commands, 13 agents (`spec`, `plan`, `test-writer`, `code`, `audit`, `security`, `qa`, `docs`, `release`, `analyst`, `ux`, `define-review`, `proxy`), the hooks, memory stubs, `flow-status.mjs`, `review-loop.settings.json`, `settings.json`, and every `scripts/*.mjs` under `.claude/scripts/`. With `--opencode`, `--antigravity` or `--codex`, the harness files under `.opencode/`, `.agents/` or `.codex/`. A Codex-only install (`--codex` alone) writes neither this folder nor the global payload: the same files go to `.codex/` and `.conductor/memory/` ([where the files live](Harness-Support#where-the-files-live)) | [Commands Reference](Commands-Reference), [Band Roles & Agents](Band-Roles-and-Agents) |
 | **Hook processes** | Short-lived processes Claude Code starts per event. `pre-tool-use.mjs` (Guards 1–7) runs on `Read`, `Write`, `Edit`, `create_file`, `write_file`, `Bash`, `Agent` and `SendMessage`. `context-guard` (`.sh` and `.ps1`) and `verbosity-remind.sh` run on every `UserPromptSubmit`; `post-compact` (`.sh` and `.ps1`) runs after `/compact` | [Guards Reference](Guards-Reference), [C4 Components](C4-Components) |
-| **Script CLIs** | Zero-dependency Node modules the commands call: `orchestrate.mjs` (band router), `snap-build`/`snap-validate`/`snap-contract` (SNAP), `resume-read`, `conductor-db` (SQLite cache), `session-id`, `detect-stack`, `claude-md-fields`, `adopt-claude-md`, `init-wizard`, `doc-locations`, `ticket`, `security-scan`, `docs-sync`, `release`, `session-metrics`, `proxy-intent`, `requirements` | [SNAP Protocol](SNAP-Protocol), [Orchestrator Guide](Orchestrator-Guide) |
+| **Script CLIs** | Zero-dependency Node modules the commands call: `orchestrate.mjs` (band router), `snap-build`/`snap-validate`/`snap-contract` (SNAP), `resume-read`, `conductor-db` (SQLite cache), `session-id`, `detect-stack`, `claude-md-fields`, `adopt-claude-md`, `init-wizard`, `doc-locations`, `ticket`, `security-scan`, `docs-sync`, `release`, `session-metrics`, `proxy-intent`, `requirements`, `codex-metrics` (Codex session reader), and the helpers `child-process`, `session-env` and `instructions-file` | [SNAP Protocol](SNAP-Protocol), [Orchestrator Guide](Orchestrator-Guide) |
 | **State stores** | `.claude/memory/` (`project.md` in git; `turn-count.txt`, `band-envelope.json`, `orchestrator-run.json`, `session-snapshot.json`), `.conductor/` (local-only: `cache.db`, `ticket/`), and `docs/superpowers/specs` and `plans` written by `/cc-spec` and `/cc-plan` | [Memory Architecture](Memory-Architecture) |
 | **Release instruments** `tools/` | Repository-only. `id-ceiling` has two halves: its ceiling query is run by hand before minting, and its duplicate check (no id filed twice) runs in CI on every PR through `tests/tools/repo-invariants.test.js`; `version-gate` and `record-parity` run through `tests/tools/repo-invariants.test.js`; `skip-baseline` runs in `test.yml` after the suite; `records-guard` runs in `records-guard.yml` on every pull request not opened by the owner | [Contributing](Contributing) |
 | **CI workflows** | `test.yml` (Node 20 and 24 on Ubuntu, Node 24 on Windows), `publish.yml` (on a published GitHub Release), `records-guard.yml` (on every pull request, from the base branch), `wiki-sync.yml` (on push to `main`, fail-open) | [Contributing](Contributing) |
 
 ## What runs when you type a prompt
+
+This is the Claude Code sequence. Codex runs the same guard and context hooks through its own adapters: see [Harness Support](Harness-Support#codex-cli).
 
 1. Claude Code fires `UserPromptSubmit`: `verbosity-remind.sh` re-injects the active verbosity level, and `context-guard` counts the turn for this session and warns at 80% of the threshold.
 2. The model answers by calling tools. Before each `Read`, `Write`, `Edit`, `create_file`, `write_file`, `Bash`, `Agent` or `SendMessage`, Claude Code starts `pre-tool-use.mjs`, which runs that tool's guards in order and returns allow, ask or deny. See [C4 Components: guard chain](C4-Components#pre-tool-use-guard-chain).
@@ -137,7 +139,7 @@ code-conductor/
 +-- bin/code-conductor.mjs         npm CLI entry (npx @yeison.restrepo.r/code-conductor)
 +-- lib/installer/                 CLI modules (env, config, deploy, settings, settings-merge, merge-md, file-merge,
 |                                  host-owned, heal, plugins, frontend-skills, stale-uipro, file-digests,
-|                                  harness-commands)
+|                                  harness-commands, agents-md, codex-runtime, codex-offers)
 +-- global/
 |   +-- CLAUDE.md                  Global agent behavior (all projects)
 |   +-- settings.json
@@ -159,11 +161,12 @@ code-conductor/
 |   +-- .agents/hooks.json                   Antigravity hook entry, merged, only with --antigravity
 |   +-- .codex/hooks/conductor-guard.mjs     Codex guard adapter, only with --codex (BUG-094)
 |   +-- .codex/hooks/conductor-context.mjs   Codex context-hook adapter, only with --codex
-|   +-- .codex/hooks.json                    Codex hook entry, merged, only with --codex (FEAT-048)
-|   +-- .codex/agents/conductor-*.toml   Band agents and proxy as Codex agents, only with --codex (FEAT-089)
+|   +-- .codex/hooks.json                    Codex hook entries (guard, context, compaction), merged, only with --codex
+|   +-- .codex/agents/conductor-*.toml       Band agents and proxy as Codex agents, only with --codex (FEAT-089)
 |   +-- .agents/workflows/cc-*.md            cc-* commands as Antigravity workflows, only with --antigravity
 |   +-- .agents/plugins/code-conductor/      band agents as an Antigravity plugin (conductor-<role>), only with --antigravity
 |   +-- .agents/skills/cc-*/SKILL.md         cc-* commands as Codex skills, only with --codex
+|   +-- .agents/skills/conductor-*/SKILL.md  critical-review and code-simplifier for Codex, only with --codex
 |   +-- .claude/
 |       +-- settings.json          Hooks wiring
 |       +-- review-loop.settings.json  Auto mode exception for the review loop (FEAT-041)
@@ -191,6 +194,8 @@ code-conductor/
 |   +-- snap-build.mjs             SNAP handoff serializer
 |   +-- snap-validate.mjs          SNAP schema validator
 |   +-- session-id.mjs             Stable session-id resolver
+|   +-- session-env.mjs            The session id the running agent sets: Codex's, else Claude Code's (FEAT-088)
+|   +-- instructions-file.mjs      Picks the rules file, AGENTS.md or CLAUDE.md (BUG-118)
 |   +-- orchestrate.mjs            Band router: run file, envelopes, hand-backs (FEAT-011)
 |   +-- security-scan.mjs          Security seat's local scan: secrets and guard-denied scripts (FEAT-034)
 |   +-- ticket.mjs                 Ticket intake and writeback through gh (FEAT-031)
@@ -203,6 +208,7 @@ code-conductor/
 |   +-- child-process.mjs          Runs a child with files for its input and output (Codex sandbox, FEAT-089)
 |   +-- release.mjs                /cc-release profile, digest, diff check and handoff (FEAT-035)
 |   +-- session-metrics.mjs        /cc-metrics report (FEAT-046)
+|   +-- codex-metrics.mjs          cc-metrics report from Codex's session files (FEAT-087)
 |   +-- proxy-intent.mjs           Proxy agent intent-block parser (FEAT-009)
 |   +-- requirements.mjs           Requirements document completeness check (FEAT-032)
 +-- skills/

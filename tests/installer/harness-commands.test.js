@@ -1,4 +1,5 @@
 import { afterEach, describe, it, expect } from 'vitest';
+import { toCodexPaths } from '../../lib/installer/codex-runtime.mjs';
 import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve, dirname } from 'node:path';
@@ -417,6 +418,18 @@ describe('renderCodexAgent (FEAT-089, AC1)', () => {
   it('conductor-proxy.toml holds the two proxy substitutions', () => {
     expect(tomlOf('proxy')).toContain('Reads one raw developer request in its own context,');
     expect(tomlOf('proxy')).toContain("You run in your own context, on the session's model, so the core model reads only clean, structured work.");
+  });
+  // FEAT-086: both texts hold on Claude Code only, in the layout shared with it and in the Codex-only one.
+  it.each([['shared', (text) => text], ['Codex-only', toCodexPaths]])('conductor-audit and conductor-docs say what holds on Codex, in the %s layout', (_, layout) => {
+    const [audit, docs] = ['audit', 'docs'].map((role) => layout(tomlOf(role)));
+    expect(audit).toContain("The project's AGENTS.md is also loaded into your context.");
+    expect(audit).not.toMatch(/no AGENTS\.md is loaded/);
+    expect(docs).toContain('In the rules template under `project-template/`, edit only between `<!-- cc:managed:start -->`');
+    expect(docs).not.toContain('project-template/AGENTS.md');
+  });
+  it('the OpenCode agents keep the Claude Code texts', () => {
+    expect(rendered.get('.opencode/agent/conductor-audit.md')).toContain('no CLAUDE.md is loaded into your context.');
+    expect(rendered.get('.opencode/agent/conductor-docs.md')).toContain('In `project-template/CLAUDE.md`, edit only between');
   });
   it('conductor-define-review.toml names the Codex copy of critical-review', () => {
     expect(tomlOf('define-review')).toContain('.agents/skills/conductor-critical-review/SKILL.md');

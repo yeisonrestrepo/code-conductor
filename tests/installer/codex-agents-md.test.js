@@ -10,6 +10,7 @@ import { renderAll } from '../../lib/installer/harness-commands.mjs';
 import { SENTINEL_START } from '../../lib/installer/merge-md.mjs';
 import { instructionsFileName } from '../../scripts/instructions-file.mjs';
 import { isInside } from '../../lib/installer/agents-md.mjs';
+import { toCodexPaths } from '../../lib/installer/codex-runtime.mjs';
 import { CAN_SYMLINK } from '../helpers/can-symlink.js';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -31,7 +32,8 @@ const backups = (name) => readdirSync(cwd).filter((f) => f.startsWith(`${name}.i
 describe('--project --codex writes AGENTS.md [BUG-118]', () => {
   it('an empty project gets AGENTS.md with the template and no CLAUDE.md', () => {
     deployProject(ROOT, cwd, { ...capture().opts, codex: true });
-    expect(read('AGENTS.md')).toBe(TEMPLATE);
+    // FEAT-085: --codex alone is a Codex-only install, so the template is rendered to its layout.
+    expect(read('AGENTS.md')).toBe(toCodexPaths(TEMPLATE));
     expect(existsSync(join(cwd, 'CLAUDE.md'))).toBe(false);
     expect(instructionsFileName(cwd)).toBe('AGENTS.md');
   });

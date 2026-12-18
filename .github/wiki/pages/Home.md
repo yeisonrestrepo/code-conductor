@@ -13,7 +13,7 @@ It does not replace your coding agent; it installs into it. It was built for **C
 | Page | Description |
 |------|-------------|
 | [Getting Started](Getting-Started) | Installation and first session |
-| [Harness Support](Harness-Support) | Running the guards and commands on OpenCode, Antigravity CLI and Codex CLI |
+| [Harness Support](Harness-Support) | Installing on OpenCode, Antigravity CLI and Codex CLI: what works and the known limits |
 | [Architecture Overview](Architecture-Overview) | C4 Levels 1 and 2: system context and containers |
 | [C4 Components](C4-Components) | C4 Levels 3 and 4: guard chain, orchestrator bands, installer, context guard |
 | [Guards Reference](Guards-Reference) | Guards 1–7: what each one enforces |

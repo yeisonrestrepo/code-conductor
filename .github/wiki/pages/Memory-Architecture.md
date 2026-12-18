@@ -18,6 +18,8 @@ code-conductor uses a two-tier memory system: shared project memory (committed t
                    the global copy, because the most specific layer wins
 ```
 
+A Codex-only install keeps the project files in `.conductor/memory/` and writes nothing in `~/.claude/` ([where the files live](Harness-Support#where-the-files-live)).
+
 ## What goes where
 
 | File | Scope | Content |

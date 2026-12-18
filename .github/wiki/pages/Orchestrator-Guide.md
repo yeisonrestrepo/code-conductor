@@ -86,11 +86,13 @@ More on two of them:
 
 ## What it needs
 
+On Codex a run works differently in a few points, and the paths below change on a Codex-only install: read [Running cc-orchestrate on Codex](Harness-Support#running-cc-orchestrate-on-codex) first.
+
 An agent definition for each role it dispatches (`spec`, `plan`, `test-writer`, `code`, `audit`, `security`, `qa`) in `.claude/agents/` or `~/.claude/agents/`, or `install` halts `ORCH_AGENT_MISSING`; a resolvable test command, as above; and plans in the writing-plans format (`### Task N` with a `**Files:**` block).
 
 While a run is live, hooks enforce the boundaries: the orchestrator itself cannot write tracked files, role agents can only write inside their envelope, and only the orchestrator can dispatch agents. These are process guardrails for cooperative agents, not a security sandbox; see the README's "What this is not" and "Known limits".
 
-Role agents load no CLAUDE.md layer (user, parent-folder or project): each profile sets `omitClaudeMd: true`, so a role starts from its profile and its brief while the guards enforce its boundaries without CLAUDE.md, and a Claude Code version that does not know `omitClaudeMd` ignores the key and falls back to inheriting every layer.
+Role agents load no CLAUDE.md layer (user, parent-folder or project): each profile sets `omitClaudeMd: true`, so a role starts from its profile and its brief while the guards enforce its boundaries without CLAUDE.md, and a Claude Code version that does not know `omitClaudeMd` ignores the key and falls back to inheriting every layer. This holds on Claude Code only: on Codex a role also receives the project's `AGENTS.md`.
 
 ## Review Loop Configurations
 

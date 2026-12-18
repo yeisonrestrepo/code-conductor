@@ -44,31 +44,134 @@ The adapter needs `node` on `PATH`. If the guard cannot run, crashes or prints s
 
 ## Codex CLI
 
-`--project --codex` installs `.codex/hooks/conductor-guard.mjs` and `.codex/hooks/conductor-context.mjs` and merges a `PreToolUse`, a `UserPromptSubmit` and a `PostCompact` entry into `.codex/hooks.json`, keeping any entries already there. The entry is a short `node -e` bootstrap that finds the project root from the directory Codex runs it in; the adapter then runs the project's guard and blocks the call when the guard cannot run. OpenAI's [Codex CLI](https://github.com/openai/codex) sends Claude Code's own payload and honours its deny. **Codex runs a project's hooks only after you trust them once:** open `codex` in the project and approve them in `/hooks`. Until then nothing is enforced.
+[Codex CLI](https://github.com/openai/codex) has partial support. The guards, the `cc-*` commands, the band agents and the context hooks are installed for it; [Known limits on Codex](#known-limits-on-codex) lists what is not enforced or not tested yet.
+
+### Install for Codex
+
+| You use | Flags | Result |
+|---|---|---|
+| Codex only | `--project --codex` | Code goes to `.codex/`, project memory to `.conductor/memory/`. Nothing is written under `.claude/` or `~/.claude/` (`[FEAT-085]`) |
+| Codex and Claude Code | `--project --codex --claude` | The normal Claude Code install plus the Codex files. Both agents share the guard, scripts and memory in `.claude/` |
+| Codex and OpenCode or Antigravity | `--project --codex` with `--opencode` or `--antigravity` | As the row above, because those two run the guard from `.claude/` |
+
+```bash
+npx @yeison.restrepo.r/code-conductor@latest --project --codex
+```
+
+**Then approve the hooks by hand.** Open `codex` in the project, trust the project when it asks, run `/hooks` and approve them. Until you do, no guard runs. In a project you do not trust, Codex also finds no band agents. On Windows, Codex may also need a [sandbox setting](#windows) before it can run commands. Codex asks again after every change to `.codex/hooks.json`, and the installer tells you when it changed that file. The hooks need `node` on `PATH`, and bash (on Windows, Git for Windows) for the context lines.
+
+**What the installer asks.** Two offers of third-party code. When you install both agents, one answer covers both:
+
+| Offer | When | Default | Without a terminal | Where it writes for Codex |
+|---|---|---|---|---|
+| superpowers plugin | Always | No | Only with `--with-plugins` | Codex's home folder (`$CODEX_HOME`, by default `~/.codex`), through `codex plugin add superpowers@openai-curated-remote`. That catalog needs a ChatGPT login |
+| Frontend design skills | `frontend` and `fullstack` projects | Yes | Only with `--with-frontend-skills` | `.agents/skills/`, plus Impeccable's engine in `~/.impeccable/bin`. Impeccable also adds a hook to `.codex/hooks.json`, so approve `/hooks` again |
+
+On a Codex-only install, the installer itself writes nothing to your home folder; only an offer you accept does. The `cc-*` skills work without superpowers: they do those steps in the session.
+
+**Moving from an earlier `--codex` install.** Before `[FEAT-085]`, `--codex` always installed Claude Code too; add `--claude` to keep that. Without it, the next run switches the project to the Codex-only layout: `.claude/` is kept, its memory files are copied to their new places unless a file is already there, and the installer lists what Codex no longer uses. A memory file of your own that git ignores is not copied, and neither are subfolders. The installer names what it left behind: move it yourself before you remove `.claude/`. `personal.md` is copied and stays ignored. `project.md` is copied too; if git ignored it, a warning says that git can see the copy. The copy goes one way: if you add `--claude` to a Codex-only install later, copy what you need from `.conductor/memory/` to `.claude/memory/` yourself. If it warns about a `.conductor/` line of your own in `.gitignore`, change that line to `.conductor/*` and move it above the installer's block. Below the block it still hides the project memory from git.
+
+### Where the files live
+
+| What | Codex only | With `--claude` |
+|---|---|---|
+| Project rules | `AGENTS.md` | the same |
+| Hook entries and Codex adapters | `.codex/hooks.json`, `.codex/hooks/` | the same |
+| Guard and shell hooks | `.codex/hooks/` | `.claude/hooks/` |
+| Scripts | `.codex/scripts/` | `.claude/scripts/` |
+| `cc-*` commands and two skills | `.agents/skills/` | the same |
+| Band agents | `.codex/agents/conductor-<role>.toml` | the same |
+| Project memory, run files | `.conductor/memory/` | `.claude/memory/` |
+| Guard 3 allowlist | `.codex/bash-scan-allowlist.txt` | `.claude/memory/bash-scan-allowlist.txt` |
+
+Other wiki pages name the `.claude/` paths; on a Codex-only install read them through this table. Commit `AGENTS.md`, `.gitignore`, `.agents/`, `.codex/` and `.conductor/memory/`. The installer's `.gitignore` block keeps the run files, `personal.md`, the session snapshots and `*.tmp` in that folder out of git; `project.md` and the other files there are visible.
+
+A `CLAUDE.md` already in the project is kept. Its filled fields are copied to `AGENTS.md`, and it gains an `@AGENTS.md` import so Claude Code reads the same rules (`[BUG-118]`). Agent files of your own in `.codex/agents/` are kept too.
+
+### What works
+
+The guards and the context lines need the hooks approved first.
 
 | On Codex CLI | Status |
 |---|---|
-| Guard 3 on shell commands | Enforced after hook trust. On Windows, where Codex runs PowerShell, it also runs the PowerShell checks (`Get-Content`, `gc`, `cat` or `type` with a wildcard, a listing piped into a reader, a reader over a computed listing, PowerShell inside PowerShell). Every denial names that shell's bounded forms instead of Grep, Glob and Read |
-| Guards 1 and 4 | Enforced after hook trust on a shell read of one named file: `cat`, `less`, `more`, `head`, `tail` and `sed -n 'A,Bp'`, or PowerShell's `Get-Content`, `gc`, `cat` and `type` with `-TotalCount`, `-Head`, `-First`, `-Tail` or `-Last`. The adapter asks the guard about it as a `Read`; a range over 150 lines counts as a whole-file read, and a skill's `SKILL.md` read whole passes. A pipe, a wrapper, a variable, a glob or several files leave the command to Guard 3 alone |
-| Guard 2 (patches) | Enforced after hook trust. `apply_patch` is judged file by file: `Add File` and a move's destination as a write, `Update File` and `Delete File` as an edit. A patch over an existing file is blocked; so is a patch that does not parse, an absolute path (use a path relative to the working directory) or a path outside the project |
-| Guards 5, 6 and 7 | Enforced after hook trust for a `conductor-<role>` subagent. Codex's `spawn_agent`, `send_message`, `followup_task` and `send_input`, with or without the `collaboration` or `multi_agent_v1` prefix, are judged as `Agent` and `SendMessage`, and any other collaboration tool is blocked for a conductor role. Any other subagent is judged as `codex:<name>`. For a `conductor-<role>` agent Guard 7 also enforces the role's Claude Code tool list; see Band agents |
-| Questions (`ask`) | Codex cannot ask, so every guard question is a block. The `lean` profile means deny on Codex, as on OpenCode and Antigravity, and the installer says so |
-| Input to a running command | Codex's `write_stdin` does not reach the hook, so no guard sees input typed into a command that is already running. An agent can write only to its own session's commands, not its parent's (measured on `codex-cli` 0.178.0 on Linux), and a role without a shell can start only the allowed plain reads, so this concerns the shell roles (`code`, `qa`, `security`, `test-writer`) and the main session |
-| Guard warnings | Not available |
-| Context injection (verbosity line, context-guard turn warning) | Injected on every prompt after hook trust. A second entry, `UserPromptSubmit`, runs `.codex/hooks/conductor-context.mjs`, which runs the project's unchanged `.claude/hooks/verbosity-remind.sh` and `context-guard.sh` with bash (Git for Windows' bash on Windows) and hands their output to Codex as JSON, because Codex drops a plain reply that starts with `[`, the way the verbosity line does. It never blocks a prompt: with no bash, or a hook that fails, nothing is added |
-| Turn counter after compaction | Reset after hook trust. The `PostCompact` entry runs the same adapter, which runs the project's unchanged `.claude/hooks/post-compact.sh` and answers nothing (`[FEAT-087]`) |
-| `cc-*` commands | Installed as skills in `.agents/skills/cc-*/`, all 18 commands; ask Codex to use `cc-spec`, `cc-plan` and so on (Codex has no project-level slash commands). `cc-metrics` reads Codex's own session files (`$CODEX_HOME/sessions`), keeping only the sessions started in the project or a folder inside it (`[FEAT-087]`). Rendered from the Claude Code commands with a Codex preamble; a step that needs a skill the Codex install lacks is rendered as its in-session fallback, and a step that dispatches a band agent calls `spawn_agent` for it (see Band agents) |
-| `cc-orchestrate` | Installed since `[FEAT-088]`. A run binds to `CODEX_SESSION_ID`, the id Codex gives its hooks. When a different `CLAUDE_CODE_SESSION_ID` is also set, for example in a terminal opened by Claude Code, `start` and `resume` refuse with `ORCH_SESSION_ID_CONFLICT`: unset it and restart Codex there (`[#538]`). Each role is a `spawn_agent` dispatch of its `conductor-<role>` agent, on the session's model: a `- Role models:` line has no effect. In the default sandbox `.git` is read-only and the network is off. No step of a run commits; `--ticket` and the ticket write-back ask for approval, and stop when it is refused; and `start` records the dependency scan as `not covered for no network access in the Codex sandbox` when Codex sets `CODEX_SANDBOX_NETWORK_DISABLED`. After updating an installed project, commit `.claude/scripts/` before the next `start`: the security check runs the base commit's scanner. A whole run in a live Codex session has not been checked yet (`[FEAT-091]`) |
-| Bundled skills | Installed as `.agents/skills/conductor-critical-review/` and `.agents/skills/conductor-code-simplifier/`, the two bundled skills the `cc-*` skills load; the prefix leaves a skill of your own named `critical-review` or `code-simplifier` untouched. The `cc-*` skills do the superpowers steps in the session whether or not the plugin is installed |
-| superpowers and the frontend design skills | Offered for Codex after the Claude Code offers, with the same consent rules; one answer, `--with-plugins` or `--with-frontend-skills` covers both agents, with one output line each. superpowers installs with `codex plugin add superpowers@openai-curated-remote`, a catalog that needs a ChatGPT login. The design skills install into `.agents/skills/`, and Impeccable adds its hook to `.codex/hooks.json`, so Codex asks for trust again (`[FEAT-087]`) |
-| Band agents | Installed since `[FEAT-089]` in `.codex/agents/`, one `conductor-<role>.toml` per role, `proxy` and `define-review` included; files of your own in `.codex/agents/` are kept, and the prefix keeps them apart. They are rendered from the Claude Code agents with a Codex preamble and no model, so each agent runs on the session's model. `cc-spec` (`analyst`, `ux` and `spec`), `cc-plan --delegate` (`plan`), `cc-review --spec --plan` (`audit`), `cc-test` (`qa`), `cc-docs --release` (`docs`) and `cc-release <version>` (`release`) install the role's envelope and call `spawn_agent` with the agent's `agent_type` and `fork_turns` `"none"`, so the agent starts from its brief alone. **On Codex the guards are the only limit on a role:** an agent file cannot set its own sandbox or approval policy, and Codex has no per-agent tool list. What a role may run there: one plain read of one file inside the project through the shell (`cat`, `cat -n`, `head`, `tail` or `sed -n 'A,Bp'`, or `Get-Content`, `gc`, `cat` or `type` with a count), judged by Guards 4 and 1 as a Read; `code`, `qa`, `security` and `test-writer` also the commands their run or envelope records; a patch only with Edit or Write in the role's Claude Code tool list, and creating, moving or deleting a file only with Write; no dispatch of or message to another agent; anything else, MCP tools and `view_image` included, is blocked. Codex loads `.codex/agents/` only in a project it trusts: in an untrusted one `spawn_agent` answers `unknown agent_type` (measured on `codex-cli` 0.178.0 on Linux), and in a trusted one nothing limits a band agent until its hooks are trusted too. Every bundled script that starts a child process does it with files for input and output, because Codex's default Linux sandbox breaks piped ones ([openai/codex#64509](https://github.com/openai/codex/issues/64509)). Since `[BUG-118]`, `--codex` writes the project rules to `AGENTS.md`, the file Codex reads, and no `CLAUDE.md`; a `CLAUDE.md` already in the project keeps its content, has its filled fields copied to `AGENTS.md` and gains an `@AGENTS.md` import |
+| Guard 1 (large reads) and Guard 4 (`node_modules`) | Codex reads files through the shell, so they judge a plain shell read of **one named file**: `cat`, `less`, `more`, `head`, `tail` and `sed -n 'A,Bp'`, or PowerShell's `Get-Content`, `gc`, `cat` and `type`. A range over 150 lines counts as a whole-file read. A skill's `SKILL.md` may be read whole. A pipe, a variable, a glob or several files leave the command to Guard 3 alone |
+| Guard 2 (overwrites) | Enforced on `apply_patch`, file by file. Blocked: adding a file that exists or moving onto one, a path that is absolute or outside the project, a patch that does not parse, and a patch with more than 100 file sections |
+| Guard 3 (mass dumps) | Enforced on every new shell command, with extra checks for PowerShell on Windows. A denial names that shell's bounded commands. See [Guards Reference](Guards-Reference) |
+| Guards 5, 6 and 7 (band roles, orchestrator run) | `spawn_agent` and Codex's message tools are judged as `Agent` and `SendMessage`. Only a `conductor-<role>` agent is a band role to the guard; an agent of your own named `docs` or `qa` is not |
+| `cc-*` commands | All 18, as skills: ask Codex to use `cc-spec`, `cc-plan` and so on. `cc-metrics` reads Codex's own session files and reports only the sessions started inside the project |
+| `cc-orchestrate` | Installed (`[FEAT-088]`). See [Running cc-orchestrate on Codex](#running-cc-orchestrate-on-codex) |
+| Band agents | Installed with no model of their own, so each one uses the session's model. `cc-spec`, `cc-plan --delegate`, `cc-review --spec --plan`, `cc-test`, `cc-docs --release`, `cc-release <version>` and `cc-orchestrate` dispatch them by name with `spawn_agent`, so these steps need a trusted project. A band agent also receives the project's `AGENTS.md` |
+| Skills | `conductor-critical-review` and `conductor-code-simplifier`. The other three bundled skills are not installed for Codex |
+| Context lines | The verbosity line and the turn warning are added to your prompts. If bash is missing or a hook fails, nothing is added and the prompt goes on |
+| Turn counter | Reset after Codex compacts the conversation (`PostCompact`, `[FEAT-087]`) |
 
-The five rows measured on `codex-cli` 0.178.0 (a patch over an existing file, a `docs` subagent writing outside its scope, an `audit` subagent dispatching during a run, a `docs` subagent running a shell command, and `cat *.log` under `lean`) are pinned by the adapter tests; since `[FEAT-089]` the `docs` and `audit` rows end in the tool mask's `ROLE_TOOL_DENIED`, which answers before Guards 5 and 6; their live check in real Codex is pending (`[FEAT-091]`).
+If the guard cannot run or its answer cannot be read, the call is blocked. Codex may be started from the project root or any folder inside it.
 
-The nine rows measured for `[FEAT-090]` (three Unix shell reads, six PowerShell mass reads) are pinned by the adapter tests with the shell forced; a Windows Codex session has not been measured live (`[FEAT-091]`).
+**What a band agent may do.** Codex has no tool list or sandbox per agent, so the guards are the only limit on a `conductor-<role>` agent:
 
-The `[FEAT-089]` rows (bounded reads, the adversarial corpus of the read allowance, the tool masks, `define-review` and `proxy`) are pinned by the adapter tests through the real guard, and their payloads are in `tests/fixtures/codex-payloads.js`. Their live check in real Codex is pending (`[FEAT-091]`), as is that of `orchestrate.mjs envelope audit`, `envelope qa` and `envelope --clear` in Codex's default sandbox.
+- Read one file at a time through the shell, inside the project and with a plain command, judged by Guards 1 and 4. On Windows, a role without a shell quotes file names only with double quotes, uses `type` only without options and with `\` in the path, and cannot read a name with `~` followed by a digit.
+- Run the commands recorded for it, only as `code`, `qa`, `security` or `test-writer`.
+- Change files only when its Claude Code tool list has `Edit` or `Write`; create, move or delete them only with `Write`.
+- Nothing else: no other agent, no message to one, no MCP tool and no image viewer.
 
-Checked live against Codex CLI 0.171.0: after trust, `cat *.log` was refused with `Command blocked by PreToolUse hook: BASH SCAN BLOCKED`. Checked live against 0.172.0: the verbosity line reached the session as `hooks.additional_context`. Editing `.codex/hooks.json` later, including by re-running the installer when it adds an entry, makes Codex ask for trust again.
+### Running cc-orchestrate on Codex
 
-`codex` may be started from the project root or any subdirectory: the bootstrap walks up to the nearest `.codex/hooks.json`, and if that file has no adapter beside it the call is blocked. The guards are not enforced without `node` on `PATH`. Upgrading an install that has the old `node .claude/hooks/pre-tool-use.mjs` entry rewrites `.codex/hooks.json`; Codex then asks for trust again, and the guards are not enforced until you re-trust the hooks in `/hooks` (the installer says so when it replaces the entry).
+- The project must be trusted: without trust Codex offers no band agents to dispatch.
+- The sandbox must let commands write to the temp folder. If your Codex config excludes it, `start` fails with `ORCH_TEST_COMMAND_UNRESOLVED` (`EPERM`).
+- A run belongs to the Codex session that started it (`CODEX_SESSION_ID`). If `CLAUDE_CODE_SESSION_ID` is also set and differs, as when you open one agent from the other's terminal, `start` and `resume` refuse with `ORCH_SESSION_ID_CONFLICT` and write nothing. In that terminal, unset the one that does not belong to the agent you are using (`CLAUDE_CODE_SESSION_ID` in Codex, `CODEX_SESSION_ID` in Claude Code), restart the agent and try again.
+- No step of a run commits. A commit you ask for, `--ticket` and the ticket write-back need your approval in the default sandbox, where `.git` is read-only and the network is off. If approvals are off or you refuse, the skill stops there.
+- `start` records the dependency scan as not covered when Codex reports that the network is off.
+- A `- Role models:` line has no effect: every role runs on the session's model.
+- After you update an installed project, commit the scripts folder before the next `start`. The security check runs the scanner from the base commit.
+
+### Windows
+
+Codex runs PowerShell on Windows, so the guards judge PowerShell commands there. Measured for `[FEAT-091]` on Windows with `codex-cli` 0.172.0 and 0.178.0:
+
+- With `sandbox_mode = "workspace-write"` alone, Codex fell back to a read-only sandbox and rejected every command "by policy". Choosing a Windows sandbox in Codex's `config.toml` fixed it:
+
+  ```toml
+  sandbox_mode = "workspace-write"
+
+  [windows]
+  sandbox = "unelevated"
+  ```
+
+- On GitHub's `windows-latest` runner, that sandbox then refused every command with "cannot enforce split writable root sets directly". Leaving the project as the only writable folder fixed it. A local machine did not need this:
+
+  ```toml
+  [sandbox_workspace_write]
+  exclude_tmpdir_env_var = true
+  exclude_slash_tmp = true
+  ```
+
+  This also takes the temp folder away from `cc-orchestrate`, whose `start` then fails. Use it only if you need it.
+
+`unelevated` is the only Windows sandbox tried here. [Codex's Windows guide](https://developers.openai.com/codex/windows) prefers `mxc` or `elevated` where your machine allows them, because `unelevated` isolates the network less.
+
+### What has been checked
+
+- **In the real Codex CLI.** The `Codex live` workflow runs on Ubuntu and Windows, with Codex pinned at 0.178.0 and a weekly run on the latest version. It installs the packed code-conductor with `--project --codex`, the Codex-only layout, and a scripted stand-in plays the model. The layout shared with Claude Code passed the same checks before `--codex` alone became Codex-only. It checks that `cat *.log` is denied from the root and from a subfolder, that `echo ok` runs, that the verbosity line reaches the model, that a patch applies, and that a subagent's call reaches the hook. It also dispatches `conductor-audit` by name, and checks that the agent gets its own instructions and that Guard 7 denies it a shell command. It skips the `/hooks` approval with a Codex flag, on its own temporary project only.
+- **By hand in the real Codex CLI** (0.178.0, inside the `workspace-write` sandbox, on Windows and on Linux in WSL2). `cc-orchestrate`'s `start`, the install of one role, its dispatch, its hand-back and `end --abandon` succeeded. The model was scripted, so this proves the mechanics, not a full run by a real model.
+- **With sample calls through the real guard, not in a live session.** The rest of the guard behavior above and the other limits of the band agents.
+
+### Known limits on Codex
+
+Limits that come from Codex. Its documentation was read again on 2026-12-18, when the latest release was 0.179.0:
+
+- **Trusting the hooks is manual.** Without it nothing is enforced, and a change to `.codex/hooks.json` switches the changed hooks off until you approve them. Codex loads `.codex/hooks.json` and `.codex/agents/` only in a project you trust.
+- **Some tools never reach the hooks.** Hosted tools such as web search are outside them. Text sent to a command that is already running (`write_stdin`) is not checked again.
+- **Hooks are a guardrail, not a security boundary.** Codex's [hooks documentation](https://developers.openai.com/codex/hooks) says so, and this project says the same about its guards.
+- **A hook cannot ask you.** Where a guard would ask in Claude Code, Codex blocks the call. This includes the `lean` profile.
+- **No sandbox per agent.** Subagents inherit the main session's sandbox and approvals.
+- **Commits need approval.** `.git` is read-only in the default sandbox.
+- **No custom status line.** Ask for `cc-flow` to see the same information.
+- **Node child processes on Linux and WSL.** With the network off, Codex's sandbox can break a Node process that reads a child's output through a pipe ([openai/codex#64509](https://github.com/openai/codex/issues/64509), still open). The bundled scripts use files instead; your own Node tools, test runners included, can still fail there.
+
+Limits of this project's support:
+
+- **Not run in a live Codex session yet:** a whole `cc-orchestrate` run by a real model, the counter reset after a real compaction, and denials by Guards 1, 2, 4, 5 and 6. macOS has not been measured.
+- **Guard warnings are not tested.** The adapter passes a warning on to Codex, except for a patch of several files; whether Codex shows it has not been checked.
+- **MCP tools in the main session are not inspected.** They pass; for a band agent they are blocked.
+- **With `--claude`, the guard sits in `.claude/`**, a folder the agent can edit. On a Codex-only install it sits in `.codex/`, which Codex's sandbox protects by default ([openai/codex#19846](https://github.com/openai/codex/pull/19846)); this was not tested here.
+- **A Codex-only install does not apply `--verbosity` and does not record `--profile`.** The profile picks the text of `AGENTS.md`; the guards stay `strict`.
