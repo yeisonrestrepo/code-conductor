@@ -4,6 +4,7 @@ import { defineConfig } from 'vitest/config'
 // which only a process's main thread can do, so they need the forks pool [#419]. Each project names its
 // own include: with extends, a root include would be merged into both and run every file twice.
 const ORCHESTRATE = 'tests/scripts/orchestrate*.test.js'
+const LIVE = 'tests/live/**'
 
 export default defineConfig({
   cacheDir: '.vitest-cache',
@@ -14,7 +15,8 @@ export default defineConfig({
     testTimeout: 30000,
     projects: [
       { extends: true, test: { name: 'orchestrate', pool: 'forks', include: [ORCHESTRATE] } },
-      { extends: true, test: { name: 'default', include: ['tests/**/*.test.js'], exclude: [ORCHESTRATE] } },
+      // tests/live/ drives real agent CLIs and runs only from its own config and workflow [FEAT-091].
+      { extends: true, test: { name: 'default', include: ['tests/**/*.test.js'], exclude: [ORCHESTRATE, LIVE] } },
     ],
     coverage: {
       provider: 'v8',

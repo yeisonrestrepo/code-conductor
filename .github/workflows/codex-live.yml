@@ -1,0 +1,111 @@
+name: Codex live
+
+# FEAT-091: runs the real Codex CLI against a project the packed code-conductor installed.
+# A local mock provider plays the model (tests/live/codex/mock-provider.mjs), so the job
+# needs no account, no API key, no secret and no outbound call to a model provider; it is
+# as safe on a fork's pull request as on main. Triggers: a pull request that touches the
+# Codex surface, a weekly run against the latest Codex to catch changes early, and by hand.
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'project-template/.codex/**'
+      - 'project-template/.agents/**'
+      - 'project-template/.claude/hooks/**'
+      - 'project-template/AGENTS.md'
+      - 'lib/installer/**'
+      - 'bin/**'
+      - 'package.json'
+      - 'tests/live/**'
+      - 'vitest.config.js'
+      - '.github/workflows/codex-live.yml'
+  schedule:
+    - cron: '23 5 * * 1'
+  workflow_dispatch:
+    inputs:
+      codex_version:
+        description: 'Codex CLI version to test (empty for the pinned one, or "latest")'
+        required: false
+        default: ''
+
+permissions:
+  contents: read
+
+# A newer push to the same ref supersedes the run in progress.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+# The pinned Codex version. It moves by hand, in its own PR, together with the wiki's
+# "checked against" line.
+env:
+  CODEX_PINNED: '0.178.0'
+
+jobs:
+  codex-live:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    # Windows matters because Codex runs PowerShell there; fail-fast is off so one leg's
+    # red never hides the other's result.
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    defaults:
+      run:
+        shell: bash
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: 'package-lock.json'
+
+      # The input reaches the shell through env, never through expression interpolation,
+      # and only a version number or "latest" is accepted.
+      - name: Choose the Codex version
+        env:
+          EVENT: ${{ github.event_name }}
+          REQUESTED: ${{ inputs.codex_version }}
+        run: |
+          version="$CODEX_PINNED"
+          if [ "$EVENT" = "schedule" ]; then version=latest; fi
+          if [ -n "$REQUESTED" ]; then version="$REQUESTED"; fi
+          if ! printf '%s' "$version" | grep -Eq '^(latest|[0-9]+\.[0-9]+\.[0-9]+)$'; then
+            echo "::error::codex_version must be latest or X.Y.Z, got: $version"
+            exit 1
+          fi
+          echo "CODEX_VERSION=$version" >> "$GITHUB_ENV"
+
+      - name: Install dependencies
+        run: npm ci
+
+      # Codex is installed here and never added to package.json; dependencies stays {}.
+      - name: Install the Codex CLI
+        run: |
+          npm install -g "@openai/codex@$CODEX_VERSION"
+          codex --version
+
+      # Ubuntu 24.04 restricts unprivileged user namespaces, which the Codex Linux sandbox
+      # needs for workspace-write.
+      - name: Allow the Codex Linux sandbox
+        if: runner.os == 'Linux'
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+
+      # CI is set by Actions, so a missing codex binary fails the suite instead of skipping it.
+      - name: Run the live Codex suite
+        env:
+          CODEX_LIVE_RECORD: codex-payloads/${{ runner.os }}.json
+        run: npx vitest run --config tests/live/vitest.config.mjs
+
+      - name: Upload the recorded payloads
+        if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: codex-payloads-${{ runner.os }}
+          path: codex-payloads/
+          if-no-files-found: warn
+          retention-days: 14
