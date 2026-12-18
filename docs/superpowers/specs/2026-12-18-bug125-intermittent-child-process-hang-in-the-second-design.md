@@ -1,0 +1,234 @@
+# BUG-125: Intermittent child-process hang in the second Windows CI shard
+
+**Status:** Draft (pending independent review)
+
+**Item:** `[BUG-125]` (issue #537). Pillar 5: infrastructure, ecosystem and quality assurance.
+
+## Problem
+
+The second Windows shard of the `Test` workflow (`windows-latest, 24, ci-windows-node24, 2`)
+sometimes fails one test with a timeout. The test is different each time and a rerun passes, so
+every occurrence blocks a PR until someone reruns the job. The three specimens in the entry:
+
+| Where | Test | Time |
+|---|---|---|
+| #528, run 50343301208, attempt 1 | `codex-guard.test.js`, adversarial corpus, `cat ^a.txt` | 60029 ms |
+| #529, earlier run on 2026-12-18 | `codex-guard.test.js`, `define-review Update File docs/a.md` | 60019 ms |
+| `main`, run 50318317458 | `orchestrate-handback.test.js`, `L4 [D4] a base that does not track the scanner` | over 30 s |
+
+What the code shows about these failures:
+
+1. **Every bound around a child is longer than the test limit.** `vitest.config.js` sets
+   `testTimeout: 30000`. Every child start in `tests/hooks/codex-guard.test.js` is a `spawnSync`
+   with `timeout: 60000` (`runIn`, `claudeStdout`, `forced` and the direct guard runs).
+   `tests/helpers/orchestrate-fixture.js` spawns the CLI with `timeout: 30000`, and
+   `tests/helpers/orch-inproc.js` waits up to 60000 ms (`Atomics.wait`) for an in-process verb.
+2. **A synchronous call blocks vitest's own timer.** `spawnSync` and `Atomics.wait` block the
+   worker's event loop, so vitest cannot stop the test at 30 s. It waits until the call returns,
+   then reports only `Test timed out in 30000ms`. A test whose child never finishes therefore
+   takes as long as the child's own bound (60 s in `codex-guard`, which matches both specimens).
+   The failure message never names the process, its exit signal or its stderr, because the
+   result that holds them is discarded once vitest has already failed the test on time.
+3. **Which 60 s limit fired cannot be told apart today.** The test's 60 s limit kills the shell or
+   `node` that it started. The adapter's `GUARD_TIMEOUT_MS` (60000,
+   `project-template/.codex/hooks/conductor-guard.mjs`) bounds the guard process inside it, and
+   when it fires the adapter answers a deny (`killed by <signal>` or the error message). The two
+   timers start a few hundred milliseconds apart, so the test's kill lands first and the
+   adapter's message, if any, is lost with the rest of the result.
+4. **A late in-process answer is read by the next call.** When `orchInProcess` gets no answer within
+   60 s it throws `no answer for <args>` but keeps the worker. The worker is still running the
+   old verb. When that verb finishes, its message waits on the port and the next
+   `orchInProcess` call returns it as its own result. One hang can then fail later tests in the
+   same file with wrong results that do not look like a timeout.
+
+**The cause is not identified, and this spec does not claim it.** This environment has no
+Windows host and no access to the CI logs. Both `codex-guard` specimens are a child `node` or
+shell process that does not finish (a run of the same command normally takes well under a second,
+and stopping at exactly the 60 s bound shows that it never finished on its own), in a file that
+starts about 1000 such chains in about 210 s, next to other suites that also start many
+processes. Whether the `main` failure is the same thing cannot be decided from the entry: "over
+30 s" fits a hang bounded by the 30 s fixture spawn or the 60 s in-process wait, and it also fits
+a slow verb. The entry's acceptance criteria take this into account: "the cause is identified,
+**or** the failing test reports which process hung, its exit signal and its stderr". This spec
+takes the second branch and makes every future occurrence produce that report.
+
+## Solution
+
+One shared test helper starts every child in the two affected areas. It keeps each attempt
+shorter than the test limit, so the report and not vitest's generic timeout is what the CI log
+shows. Where running the child again is safe, it retries one hung attempt.
+
+1. **`tests/helpers/spawn-watch.js`, `spawnWatched(file, args, options)`.** It calls `spawnSync`
+   with the caller's options and a per-attempt limit (`attemptMs`, default `ATTEMPT_MS = 12000`).
+   A result is **hung** when `spawnSync` reports `error.code === 'ETIMEDOUT'`. Any other result
+   (exit 0, a non-zero exit, a crash signal, a spawn error such as `ENOENT`) is returned unchanged.
+   For a hung attempt the helper builds one report:
+   `child process hung: <file> <args> | pid <pid> | cwd <cwd> | killed by <signal> after <ms> ms | stderr: <last 2000 chars> | stdout: <last 500 chars>`
+   (args shortened to 300 characters, `(empty)` for an empty stream), and writes it to stderr with
+   `console.warn`. Then:
+   - with `retryHung: true`, it runs the same call once more with the same input. A second result
+     that is not hung is returned. Because the warning is already in the log, a retry that passes
+     still leaves the hang on record;
+   - with `retryHung: false` (the default), or when the second attempt also hangs, it throws an
+     `Error` whose message is the report (both reports when there were two attempts). The test then
+     fails on that error, naming the process, its signal, its stderr and the elapsed time.
+2. **`codex-guard.test.js` uses it with `retryHung: true`.** Every `spawnSync` in that file that
+   starts a hook chain or a guard (`runIn`, `claudeStdout`, `forced`, the direct guard run of the
+   role corpus, and the tool probe) goes through `spawnWatched`. These runs only produce a verdict
+   for a payload, so a second run of a killed attempt is the same check made again. Tests that
+   already set a longer test timeout (`{ timeout: 90000 }` for the 100-section patches) pass an
+   `attemptMs` that keeps the rule `2 × attemptMs < test timeout`. The default (2 × 12 s = 24 s)
+   keeps it for the 30 s default.
+3. **The orchestrate fixtures use it with `retryHung: false`.** `orchestrate-fixture.js` spawns the
+   CLI (`timeout: 30000`) and git through `spawnWatched`, with `attemptMs` 25000. A verb or a git
+   command changes the fixture's state, so running it again is not the same check, and these
+   calls get the report without a retry.
+4. **`orchInProcess` gets the same report and drops a stuck worker.** Its wait becomes 25000 ms.
+   When no answer arrives, it terminates the worker and clears the session (the next call starts
+   a new worker, so a late answer can never be read as another call's result). Then it throws
+   `in-process verb hung: orchestrate <args> | cwd <cwd> | no answer after <ms> ms; the worker was
+   terminated`. An in-process verb has no exit signal or stderr of its own. Its child processes
+   run inside the worker (through `scripts/child-process.mjs`), so the report names the verb, and
+   a hang inside one of its children shows as that verb's hang.
+
+Choices the entry leaves open, and the ones taken:
+
+1. **Report, then retry once, only where a retry is the same check.** The entry wants a report
+   and a shard that does not fail at random, and rejects "raising the limit alone". Raising the
+   limit is the wrong direction anyway: any bound above 30 s is invisible to vitest (Problem, point
+   2). A single retry of a hung, side-effect-free child, with the hang written to the log, removes
+   the random failure without hiding it. A child that hangs every time still fails the test, with
+   both reports.
+2. **12 s per attempt.** A healthy chain in this file takes well under a second (978 tests in about
+   210 s, several chains in some tests). 12 s is more than ten times that, and two attempts fit in
+   the 30 s test limit with 6 s to spare for the test's own work. The value is one named constant.
+3. **25 s for the orchestrate paths.** These calls are not retried, so the limit only needs to
+   expire before vitest's 30 s. Any verb that takes 25 to 30 s today would fail the test anyway
+   on Windows' slower legs, so no test that passes today can start failing because of it.
+4. **Not vitest's `retry`.** It runs the whole test again for any failure, including a real
+   regression. It also gives no report, and it would rerun the orchestrate tests, whose fixtures
+   are not built for a second run in the same state.
+5. **`GUARD_TIMEOUT_MS` stays 60000.** It is the product's bound on the guard inside a real Codex
+   hook, not a test limit. The test's own limit, which hides the result, is the one that changes.
+   With the guard's bound at 60 s and the test's at 12 s, a hung guard is now reported by the test
+   (as a hung shell or `node` chain), never answered with the adapter's deny.
+6. **No change to the workflow or the shard split.** The fix is in the tests and their helpers.
+
+## Behavior
+
+### Main path
+
+1. A `codex-guard` test calls `runIn` (for example). `spawnWatched` runs the shell with the
+   payload on stdin and a 12 s limit. The chain answers in under a second, and the result goes
+   back to the test unchanged. Nothing is written to the log.
+2. An orchestrate test drives a fixture step. The spawned or in-process verb answers within 25 s
+   and the result is unchanged.
+
+### Alternative paths
+
+1. **One hung attempt in `codex-guard`.** The first attempt is killed at 12 s. The report goes to
+   stderr (vitest prints it with the test's name), the call runs again, and the second result is
+   returned. The test passes in about 13 s, and the CI log keeps the report of the hang.
+2. **A child that exits non-zero or is killed by something else** (not `ETIMEDOUT`): returned as
+   is, never retried. The test's own assertions judge it as they do today.
+3. **A test with its own longer timeout** passes `attemptMs`. The rule `2 × attemptMs < test
+   timeout` holds for each such call.
+4. **Linux and macOS.** The helper behaves the same on every leg. The hang has only been seen on
+   Windows, but nothing in the helper depends on the platform.
+
+### Error cases
+
+1. **Both attempts hang (`codex-guard`).** The test fails with an `Error` holding both reports,
+   after about 24 s. vitest's own timeout does not fire first.
+2. **A hung orchestrate spawn or git call.** The test fails at 25 s with one report.
+3. **A hung in-process verb.** The test fails at 25 s with the in-process report. The worker is
+   terminated, and the next test in the file gets a new worker and its own result.
+4. **The child cannot start** (`ENOENT`, `EACCES`): the result is returned with its `error`, as
+   `spawnSync` returns it today. This is not a hang.
+
+## Acceptance Criteria
+
+Each criterion is checked by a test in `tests/helpers/spawn-watch.test.js` or
+`tests/helpers/orch-inproc.test.js` unless it says otherwise. The tests run on every leg and skip
+on none, so `tools/skip-baseline.json` does not change.
+
+- [ ] **AC1.** A child that never ends (`node -e "process.stderr.write('started'); setInterval(() => {}, 1000)"`),
+  with `attemptMs: 500` and no retry, makes `spawnWatched` throw an `Error` whose message holds
+  `child process hung:`, the child's file, its pid, `killed by ` followed by the result's signal
+  (`SIGTERM`, the default kill signal of `spawnSync`), an elapsed time and the
+  stderr text `started`.
+- [ ] **AC2.** With `retryHung: true`, a child that hangs on its first run and exits 0 on its second
+  (a marker file in a temp directory tells the runs apart) returns the second result with status 0.
+  Exactly one report is written with `console.warn`.
+- [ ] **AC3.** With `retryHung: true`, a child that hangs on both runs makes `spawnWatched` throw
+  an `Error` that holds two reports.
+- [ ] **AC4.** A child that exits 3 and a file that does not exist are each returned exactly as
+  `spawnSync` returns them, with `retryHung: true`: no report, no retry (the test counts the runs
+  of the first with a marker file). A crash signal is not tested: Windows has no portable way for
+  a child to die by a signal, and a test that skips there would change the skip baseline.
+- [ ] **AC5.** `orchInProcess`, given a worker that never answers and a short wait, throws an
+  `Error` holding `in-process verb hung:`, the args and the elapsed time. Its next call starts a new
+  worker and returns that worker's answer, not a late answer from the first one.
+- [ ] **AC6.** In `tests/hooks/codex-guard.test.js`, `tests/helpers/orchestrate-fixture.js` and
+  `tests/helpers/orch-inproc.js` no child is started by a bare `spawnSync` or `execFileSync` any
+  more. Checked by a grep in the plan's verification step, not by a test. The only exception is
+  the text of the stub script written at `codex-guard.test.js` line 734, which runs inside a child
+  and is not a test-side call.
+- [ ] **AC7.** Every `attemptMs` passed in `codex-guard.test.js` with `retryHung: true` keeps
+  `2 × attemptMs` below the timeout of the test that makes the call. Checked in the plan's
+  verification step.
+- [ ] **AC8.** `npm test` passes locally with the same test count plus the new tests, and
+  `GUARD_TIMEOUT_MS`, `scripts/child-process.mjs`, `vitest.config.js` and `.github/` are unchanged
+  (`git diff --stat` on the branch).
+
+## Out of Scope
+
+- **Finding the cause on the Windows runner.** It needs a Windows host or the CI logs, and this
+  item turns each future hang into a report that names the process. If those reports point to a
+  cause (one layer, one shell, one suite), fixing it is a new item.
+- **A timeout inside `scripts/child-process.mjs`** (`runChild` passes none). It is product code
+  that ships to installed projects, and a timeout there changes what an orchestrate run does with a
+  slow git. The test-side bound in point 4 of the Solution covers the test failure.
+- **`GUARD_TIMEOUT_MS`** and every other product bound.
+- **The workflow, the shard split and vitest's pool or worker count.** A smaller pool might lower
+  the load, but nothing shows the load is the cause, and it would slow every leg.
+- **Other suites that start processes with a bare `spawnSync`.** None of them is a specimen. They
+  can adopt the helper when one fails the same way.
+
+## System Impact
+
+- **New:** `tests/helpers/spawn-watch.js`, `tests/helpers/spawn-watch.test.js`,
+  `tests/helpers/orch-inproc.test.js` (the plan checks that the `default` project's include
+  `tests/**/*.test.js` collects them and that the `orchestrate` project does not).
+- **Changed:** `tests/hooks/codex-guard.test.js` (its spawn sites),
+  `tests/helpers/orchestrate-fixture.js` (its CLI and git spawns), `tests/helpers/orch-inproc.js`
+  (its wait, report and worker reset). For AC5, `orch-inproc.js` takes the worker URL and the wait
+  as internal parameters with today's worker as the default. This is a test helper, not a public
+  surface.
+- **Unchanged:** every product file (hooks, adapter, scripts, installer), `vitest.config.js`,
+  `.github/workflows/`, `tools/skip-baseline.json`, the records.
+- **Runtime:** a healthy run is unchanged. A hung `codex-guard` child now costs about 12 s instead
+  of 60 s, and a hung orchestrate call 25 s instead of 30 to 60 s.
+- **Known risk:** a guard run that a test records through a stub guard (`recorded(dir)`) can leave
+  one extra record when its first attempt hung after writing. The tests that read records read the
+  first entry, which a retry does not change. The plan checks each such assertion.
+- **Known risk:** on Windows, killing the shell at 12 s does not kill a `node` started under it. The
+  orphan ends by itself at the adapter's 60 s bound, and it holds no file the test reads.
+
+### Files Requiring Full Read (deferred to /cc-plan)
+
+- `tests/hooks/codex-guard.test.js`: every spawn site (lines 51 to 90, 130 to 140, 535 to 550,
+  925 to 935), the `{ timeout: 90000 }` tests (486, 491) and the readers of `recorded(dir)`.
+- `tests/helpers/orchestrate-fixture.js`: the spawned CLI path (line 54), the git helper
+  (line 112) and their callers' use of `status`, `stdout` and `stderr`.
+- `tests/helpers/orch-inproc.js` and `tests/helpers/orch-inproc-worker.mjs`: the wait, the
+  message protocol and the session lifecycle.
+- `tests/scripts/orchestrate-handback.test.js` around line 837 (`L4 [D4]`): which of the three
+  paths it drives.
+- `project-template/.codex/hooks/conductor-guard.mjs` lines 25 to 40 and 305 to 320: the guard
+  spawn and how a timeout is answered (to confirm the report text of Solution point 5).
+
+## Complexity Estimate
+
+M: one new test helper with two test files and three call sites changed, no product code. The
+care goes into keeping each limit below the test's and into the worker reset.

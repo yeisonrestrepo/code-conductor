@@ -452,6 +452,7 @@ tests/.tmp/
 !/docs/superpowers/specs/2026-12-18-bug121-codex-guard-unbounded-patch-section-count-can-design.md
 !/docs/superpowers/specs/2026-12-18-bug122-guard-7-powershell-read-allowance-accepts-an-design.md
 !/docs/superpowers/specs/2026-12-18-bug123-powershell-single-quotes-design.md
+!/docs/superpowers/specs/2026-12-18-bug125-intermittent-child-process-hang-in-the-second-design.md
 !/docs/superpowers/specs/2026-12-18-bug126-guard-4-does-not-recognise-windows-8-3-short-design.md
 !/docs/superpowers/specs/2026-12-18-feat086-codex-support-docs-design.md
 !/docs/superpowers/specs/2026-12-18-issue538-session-id-conflict-design.md
