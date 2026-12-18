@@ -1,5 +1,10 @@
 # Changelog
 
+## [1.66.1] - 2026-12-18
+
+### Fixed
+- **[BUG-115]** Guard 3 no longer attributes a glob in a later chained command to a preceding pager or `cat` reader: `sed -n 1,5p README.md && grep -n 'run:' .github/workflows/*.yml` is no longer denied `P7`, nor `cat VERSION && grep -n 'run:' .github/workflows/*.yml` `P4`. `g3GlobWalk`, shared by the `P4` and `P7` checks, scanned everything after the reader token to the end of the command; it now scans only the reader's simple command (`g3CmdSegment`), which ends at the first `;`, `&&`, `||`, `|` or `&` outside quotes and not escaped (a newline is already a `;` by then). The `&` and `|` of a redirection (`2>&1`, `<&`, `&>`, `>|`) do not end it, and a separator inside a parenthesis opened after the reader does not either, so `cat <(sort a | uniq) *.ts` still denies; a `case` word inside such a parenthesis keeps the scan running to the end of the command, as before. The walk still continues past the cut, so a later reader is judged on its own arguments. Changed identically in both `pre-tool-use.mjs` copies and in the bash authority `tests/fixtures/guard3-reference.sh`, whose header records it as its eighth sanctioned exception. Known gap, not new: a reader behind a prefix the position anchor does not know (`if`, `nice`, `timeout`, a name assignment, `stdbuf`, `setsid`, a leading redirection, a quoted reader name) is allowed after a chained read exactly as it is allowed alone, pinned by four `KNOWN-GAP` rows. The wiki Guards-Reference page now describes the measured mechanism instead of the `[BUG-041]` quote-parity residual. Pinned by 37 new rows in `tests/fixtures/guard3-corpus.js` (14 chains that now allow, 18 controls that still deny, 4 known-gap rows and a case-pattern row from the PR's review), run by `tests/hooks/guard3.test.js`, and by the `[BUG-115]` source and header row in `tests/hooks/guard3-port.test.js`. Landed from PR #523 (cc-lane-bot), intake of issue #466.
+
 ## [1.66.0] - 2026-12-18
 
 ### Added
