@@ -91,7 +91,8 @@ FEAT-087 (#507) landed after this spec was approved. Its code works in this layo
 runs the reader from `.codex/scripts/`. The superpowers and design-skill offers run their Codex half only, with
 Codex's own full disclosure and question; `--with-plugins` and `--with-frontend-skills` apply to Codex. The answer is
 recorded in `.codex/frontend-skills.json`, and nothing is written under `.claude/` or `~/.claude/`. When
-`.agents/skills`, `.codex`, or one of the two files written there is a link, the design skills are not offered.
+`.agents/skills`, one of the three skill folders in it, `skills-lock.json`, `.codex`, or one of the two files written
+there is a link, the design skills are not offered and a warning names the link.
 
 ### Re-run over an existing install
 
@@ -183,7 +184,7 @@ with a warning, and a memory file that is itself a symlink is skipped.
 
 16. Item 8 narrowed: a Codex-only install offers superpowers and the design skills for Codex. The installer still
     writes nothing to `~/.claude/`, but an accepted offer lets the third-party tools write to the home folder:
-    `codex plugin add` installs into Codex's own home, and Impeccable puts its engine in `~/.impeccable/bin` (the
+    `codex plugin add` installs into Codex's own home, and Impeccable puts its engine in `~/.impeccable/bin` (each
     question says so).
 
 ## Open risks

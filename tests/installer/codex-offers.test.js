@@ -124,6 +124,10 @@ describe('the Codex offers through run() [FEAT-087]', () => {
 
 // FEAT-085: --codex alone asks Codex's own questions and leaves Claude Code's places alone.
 describe('the Codex offers on a Codex-only install [FEAT-085]', () => {
+  it("says in every superpowers question that covers Codex that it writes to Codex's home folder", () => {
+    for (const prompt of [CODEX_CONSENT_PROMPT, BOTH_CONSENT_PROMPT]) expect(prompt).toContain("writes to Codex's home folder ($CODEX_HOME, by default ~/.codex)");
+    expect(PLUGIN_PROMPT).not.toContain('Codex');
+  });
   const record = () => JSON.parse(readFileSync(join(cwd, '.codex', 'frontend-skills.json'), 'utf8'));
   const noClaude = () => {
     expect(existsSync(join(cwd, '.claude'))).toBe(false);
@@ -165,7 +169,12 @@ describe('the Codex offers on a Codex-only install [FEAT-085]', () => {
     run(['--project', '--codex'], { type: 'backend' });
     expect(JSON.parse(readFileSync(file, 'utf8'))).toEqual(hooks);
   });
-  it.each([['.agents/skills', ['.agents', 'skills']], ['.codex', ['.codex']]])('does not offer the design skills through a linked %s', (linked, parts) => {
+  it.each([
+    ['.agents/skills', ['.agents', 'skills']],
+    ...FRONTEND_SKILLS.map(({ name }) => [`.agents/skills/${name}`, ['.agents', 'skills', name]]),
+    ['skills-lock.json', ['skills-lock.json']],
+    ['.codex', ['.codex']],
+  ])('does not offer the design skills through a linked %s', (linked, parts) => {
     const outside = mkdtempSync(join(tmpdir(), 'cc-cx-o-'));
     try {
       mkdirSync(join(cwd, ...parts.slice(0, -1)), { recursive: true });
