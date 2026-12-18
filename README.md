@@ -46,7 +46,7 @@ None of these are model problems. They are *process* problems, and process is ex
 | Verbose markdown handoffs eat context | **SNAP**: minified single-line JSON handoffs, schema-validated by `scripts/snap-validate.mjs`, at least 15% smaller than the markdown snapshot they replaced |
 | Hand-tuned CLAUDE.md per project | **Stack auto-detection** fills in your build/test/lint/format commands from `package.json`, `go.mod`, `Cargo.toml`, and friends |
 
-**How much does it save?** There is no published benchmark yet, and this README will not quote a percentage it cannot back. What it changes is mechanical: a read is capped at 150 lines, a mass dump is denied, and a sub-agent hands back a summary of at most 200 words instead of raw files. To measure it on your own project, run `/cc-metrics` in Claude Code before and after: it reads the local session logs and reports token and time spend, and every recommendation quotes the number it rests on.
+**How much does it save?** There is no published benchmark yet, and this README will not quote a percentage it cannot back. What it changes is mechanical: a read is capped at 150 lines, a mass dump is denied, and a sub-agent hands back a summary of at most 200 words instead of raw files. To measure it on your own project, run `/cc-metrics` in Claude Code, or the `cc-metrics` skill in Codex, before and after: it reads the local session logs and reports token and time spend, and every recommendation quotes the number it rests on.
 
 ---
 
@@ -119,13 +119,25 @@ Claude Code is the primary coding agent: everything in this README runs there. T
 | Claude Code | none, the default | Guards 1–7 | Slash commands | Installed |
 | OpenCode | `--opencode` | Guards 1–4 enforced; Guards 5–7 enforced for subagents | Slash commands in `.opencode/command/` | Installed as `conductor-<role>` subagents |
 | Antigravity CLI | `--antigravity` | Guards 1–4 enforced; Guards 5 and 7 enforced for a band agent dispatched by a phase command; Guard 6 not in effect, because `/cc-orchestrate` cannot start a run there | Workflows in `.agents/workflows/` | Installed as a project plugin |
-| Codex CLI | `--codex` | Guards 2, 3, 5, 6 and 7 enforced after hook trust (5–7 for a conductor-<role> subagent, which Guard 7 also holds to its tool list); Guards 1 and 4 on a shell read of one named file; Guard 3 also covers PowerShell; a guard question is a block | Skills in `.agents/skills/` | Installed as conductor-<role> agents in `.codex/agents/`; the guards are their only limit |
+| Codex CLI | `--codex` | Guards 1–7, after you approve the hooks once in Codex. Guards 1 and 4 cover a shell read of one named file; a guard question is a block | 18 skills in `.agents/skills/` | Installed as `conductor-<role>` agents in `.codex/agents/`; the guards are their only limit |
 
 ```bash
 npx @yeison.restrepo.r/code-conductor@latest --project --opencode
 ```
 
 The status tables for each one, the versions each was checked against and the known gaps are in the wiki's [Harness Support](https://github.com/yeisonrestrepo/code-conductor/wiki/Harness-Support) page.
+
+### If you use Codex
+
+```bash
+npx @yeison.restrepo.r/code-conductor@latest --project --codex            # Codex only
+npx @yeison.restrepo.r/code-conductor@latest --project --codex --claude   # Codex and Claude Code
+```
+
+1. **Approve the hooks. This is the one manual step.** Open `codex` in the project, run `/hooks` and approve them. No guard runs until you do, and Codex asks again whenever `.codex/hooks.json` changes.
+2. **Ask for a skill by name.** Codex has no `/cc-*` slash commands here: where this README says `/cc-spec`, ask Codex to use `cc-spec`.
+
+A Codex-only install keeps its code in `.codex/` and `.agents/`, the project rules in `AGENTS.md` and the project memory in `.conductor/memory/`; it creates no `.claude/` folder. The guards, the `cc-*` commands, the band agents and the context warning are all installed. What does not work, or has not been tested, is under [Known limits](#known-limits). On Windows, Codex may need a sandbox setting before it can run any command: see [Harness Support](https://github.com/yeisonrestrepo/code-conductor/wiki/Harness-Support#windows).
 
 ---
 
@@ -166,7 +178,7 @@ The rule lives in the `### Proxy-First` section of the managed block in the proj
 
 ## What gets installed
 
-code-conductor operates at three layers:
+code-conductor operates at three layers. The folders below are the Claude Code ones; a [Codex-only install](#if-you-use-codex) has its own and no global core:
 
 - **Global core** (`~/.claude/`) applies to every project on your machine: the spec-first workflow, token-efficiency rules, safety checks, simplicity rules, and memory conventions. Installed once; always active.
 - **Project template** (`.claude/`) lives in your repository and is shared with your team through git: project slash commands, write-guarding hooks, role agent definitions, and the shared memory file for decisions, conventions, and technical debt.
@@ -215,7 +227,7 @@ npx @yeison.restrepo.r/code-conductor@latest             # one-shot global setup
 npm install -g @yeison.restrepo.r/code-conductor && code-conductor
 ```
 
-**Add to a project.** `--project` performs the global setup **and** scaffolds the project template in one call; there is no separate step to run first:
+**Add to a project.** `--project` performs the global setup **and** scaffolds the project template in one call; there is no separate step to run first. Only a Codex-only install (`--project --codex`) skips the global setup:
 
 ```bash
 npx @yeison.restrepo.r/code-conductor@latest --project   # global setup + scaffold ./.claude
@@ -231,8 +243,8 @@ By default, only the global core files are installed. Flags extend that:
 | `--profile strict\|lean` | Selects the instruction text: `lean` installs the lean variants of `~/.claude/CLAUDE.md`, the project `CLAUDE.md` and the memory-first, agent-delegation and verbosity skills (also `--profile=lean`). An explicit choice (the flag, or the `CC_PROFILE` environment variable) is recorded in `~/.claude/conductor.json`, and with `--project` also in `.claude/conductor.json`. An install with no explicit choice keeps the recorded global profile, `strict` when none is recorded, and the project's recorded profile. Without `--project`, the flag sets the global profile only. `CC_PROFILE` overrides the files; the flag overrides `CC_PROFILE`. An invalid value warns and records `strict`. |
 | `--opencode` | With `--project`, also install the OpenCode guard plugin at `.opencode/plugin/conductor-guard.js`, the context plugin at `.opencode/plugin/conductor-context.js`, the `cc-*` commands in `.opencode/command/` and the band agents in `.opencode/agent/` (see the wiki's [Harness Support](https://github.com/yeisonrestrepo/code-conductor/wiki/Harness-Support#opencode)). Without `--project` it warns and writes nothing for OpenCode |
 | `--antigravity` | With `--project`, also install the Antigravity CLI guard and context adapter: `.agents/hooks/conductor-guard.mjs` and `.agents/hooks/conductor-context.mjs`, with a `PreToolUse` and a `PreInvocation` entry merged into `.agents/hooks.json`, plus the band agents as the plugin `.agents/plugins/code-conductor/` (see the wiki's [Harness Support](https://github.com/yeisonrestrepo/code-conductor/wiki/Harness-Support#antigravity-cli)). Without `--project` it warns and writes nothing for Antigravity |
-| `--codex` | With `--project`, install for Codex only: the guard, hooks and scripts go to `.codex/`, project memory to `.conductor/memory/`, and nothing is written under `.claude/` or `~/.claude/` (FEAT-085). It merges into `.codex/hooks.json` a `PreToolUse` entry that runs the project's guard, a `UserPromptSubmit` entry that injects the verbosity and context-guard lines and a `PostCompact` entry that resets the turn counter after a compaction, and offers superpowers and the frontend design skills for Codex (see the wiki's [Harness Support](https://github.com/yeisonrestrepo/code-conductor/wiki/Harness-Support#codex-cli)). Without `--project` it warns and writes nothing for Codex |
-| `--claude` | With `--project --codex`, also install Claude Code (each offer is then asked once for both agents), keeping the `.claude/` layout that `--codex` gave before FEAT-085. `--codex` with `--opencode` or `--antigravity` keeps that layout too, since both run the guard from `.claude/` |
+| `--codex` | With `--project`, install for Codex only: the guards, the context hooks, the `cc-*` skills and the band agents, with nothing written under `.claude/` or `~/.claude/` (FEAT-085). It also offers superpowers and, on frontend projects, the design skills for Codex. Approve the hooks in Codex with `/hooks` afterwards (see [If you use Codex](#if-you-use-codex)). Without `--project` it warns and writes nothing for Codex |
+| `--claude` | With `--project --codex`, also install Claude Code, in the shared `.claude/` layout that `--codex` gave before FEAT-085; each offer is then asked once for both agents. `--codex` with `--opencode` or `--antigravity` uses that layout too, since both run the guard from `.claude/` |
 | `--with-plugins` | Install the superpowers plugin without asking, through `claude plugin install superpowers@claude-plugins-official` (60 s timeout). A non-interactive run installs it only with this flag; an interactive run asks instead. If the install cannot run, the installer prints `/plugin install superpowers@claude-plugins-official` and still exits 0. With `--project --codex` it also installs the plugin for Codex, through `codex plugin add superpowers@openai-curated-remote`, a catalog that needs a ChatGPT login, which writes to Codex's home folder (`$CODEX_HOME`, by default `~/.codex`), outside the project; one answer covers both agents. A Codex-only install runs only the Codex command |
 | `--with-frontend-skills` | With `--project` on a `frontend` or `fullstack` project, install the three frontend design skills without asking (120 s timeout per command). A non-interactive run installs them only with this flag; an interactive run asks instead (default Yes). `--with-plugins` does not imply it, nor the reverse. The outcome, the pins and the sha256 of Impeccable's installed files are recorded in `.claude/frontend-skills.json`. With `--codex` it also installs them for Codex, into `.agents/skills/`; Impeccable then adds its hook to `.codex/hooks.json`, so Codex asks for trust again, and that outcome is recorded in `.codex/frontend-skills.json`; one answer covers both agents. A Codex-only install installs them only there |
 | `--version` / `-v`, `--help` / `-h` | Print the version or the usage line on stdout and exit 0, writing nothing |
@@ -246,7 +258,7 @@ Two cautions:
 
 ### How the installer treats your CLAUDE.md
 
-`CLAUDE.md` and `.gitignore` are **merged**, never overwritten. Everything else the installer ships (`settings.json`, hooks, commands, `scripts/`) is replaced on every run.
+With `--codex` the project rules go to `AGENTS.md`, the file Codex reads, under the same rules as `CLAUDE.md` here. `CLAUDE.md` and `.gitignore` are **merged**, never overwritten. Everything else the installer ships (`settings.json`, hooks, commands, `scripts/`) is replaced on every run.
 
 - **code-conductor owns one block and nothing else.** Its content lives between `<!-- cc:managed:start -->` and `<!-- cc:managed:end -->`, and those two markers alone decide ownership; a heading's name never does. Every upgrade replaces the block's contents wholesale, so released improvements reach existing installs. Edits inside the block are lost, but recoverable from the backup.
 - **Everything outside the block is yours, byte for byte.** Nothing outside it is removed, rewritten, reordered or added.
@@ -317,6 +329,15 @@ The backup and temp rules keep the installer's own backups and crash-stranded te
   - Unattended mode (`[FEAT-054]`) binds the agents, not the orchestrator session: the run file is inside the orchestrator's write surface, so a hand edit could set `unattended` just as it could forge an approval, and Guard 6 does not stop it. Its deterministic plan check covers only the orchestrator write surface, any `Files` entry outside printable ASCII (`[BUG-086]`) and the control-plane files, including those that run code outside the run (git hooks and config-read hook runners, editor and container auto-run files, package-manager and build-system files, CI pipelines) and any `CLAUDE.md`, `CLAUDE.local.md` or package-manager or build-system manifest at any depth (`[BUG-080]`, `[BUG-081]`, `[BUG-082]`, `[BUG-085]`); every other judgement is the delegated reviewer's.
 
   The role agent definitions it dispatches ship from `1.37.0`; their limits are the next item.
+- **Codex CLI support is partial.** Most of these limits are Codex's own; the [full list](https://github.com/yeisonrestrepo/code-conductor/wiki/Harness-Support#known-limits-on-codex) is in the wiki.
+  - Nothing is enforced until you approve the hooks in `/hooks`, and again after any change to `.codex/hooks.json`.
+  - Hosted tools such as web search never reach the hooks, and text sent to a command that is already running is not checked again.
+  - Codex's hooks are a guardrail, not a security boundary. They cannot ask you, so a question in Claude Code is a block in Codex, with the `lean` profile too.
+  - Codex has no sandbox per agent: a band agent inherits the session's sandbox and approvals, and only the guards limit it.
+  - `.git` is read-only in Codex's default sandbox, so a commit needs your approval.
+  - There is no custom status line; ask for `cc-flow` instead.
+  - On Linux and WSL, Codex's sandbox can break Node tools that read a child process through a pipe ([openai/codex#64509](https://github.com/openai/codex/issues/64509)). The bundled scripts avoid it; your own test runner may not.
+  - CI runs the real Codex CLI for Guard 3, the verbosity line, a patch and a subagent's call. The other guards are tested with sample calls only. A band agent dispatched by a skill and a whole `cc-orchestrate` run have not been tried in a live Codex session.
 - **The role agents (`1.37.0`) are bounded by their tool masks, and Guard 7 bounds one thing beneath them: the shell.**
   - `qa`'s test command is enforcement: Guard 5 keeps qa from writing, so qa only ever runs files it did not write. `code`'s identical allowance is process discipline, not a security boundary, because code writes the tests that command runs.
   - The profiles are live in this repository, because the mirror convention puts them in `.claude/agents/`. The standing rule forbids starting an orchestrator run here; it does not forbid the files being present. A role dispatched by hand through `/agents` or `Agent` creates no band envelope, so Guard 5 allows every write its mask holds, which is `[ARCH-010]`'s no-envelope rule. Guard 7 still denies it the shell. This is named, not fixed.

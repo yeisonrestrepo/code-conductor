@@ -1,6 +1,6 @@
 # Commands Reference
 
-All commands are tagged `(Conductor)` in the Claude Code command palette.
+All commands are tagged `(Conductor)` in the Claude Code command palette. On Codex they are skills: ask for `cc-spec` instead of typing `/cc-spec` ([Harness Support](Harness-Support#codex-cli)).
 
 ## Global Commands (all projects)
 

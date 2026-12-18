@@ -147,12 +147,12 @@ More: [Orchestrator Guide](Orchestrator-Guide), [Band Roles & Agents](Band-Roles
 
 ## Installer phases
 
-**Container:** installer CLI. **Source:** `bin/code-conductor.mjs` drives `lib/installer/` (`env`, `config`, `deploy`, `file-merge`, `merge-md`, `settings`, `settings-merge`, `host-owned`, `heal`, `harness-commands`, `stale-uipro`, `frontend-skills`, `file-digests`, `plugins`).
+**Container:** installer CLI. **Source:** `bin/code-conductor.mjs` drives `lib/installer/` (`env`, `config`, `deploy`, `file-merge`, `merge-md`, `settings`, `settings-merge`, `host-owned`, `heal`, `harness-commands`, `stale-uipro`, `frontend-skills`, `file-digests`, `plugins`, `agents-md`, `codex-runtime`, `codex-offers`).
 
 ```mermaid
 flowchart TD
   a["1. nodeMajorAtLeast 20"]
-  b["2. resolveAssetRoot, parseArgs<br/>--project, --verbosity, --profile, --opencode, --antigravity, --codex,<br/>--with-plugins, --with-frontend-skills, --version, --help;<br/>unknown arguments warn and are ignored"]
+  b["2. resolveAssetRoot, parseArgs<br/>--project, --verbosity, --profile, --opencode, --antigravity, --codex, --claude,<br/>--with-plugins, --with-frontend-skills, --version, --help;<br/>unknown arguments warn and are ignored"]
   c["3. resolveHome"]
   d["4. Pre-flight: assertAssets, assertMergeTargets,<br/>assertNotSelfInstall when --project"]
   e["5. deployGlobal<br/>copy global/ and skills/ to ~/.claude,<br/>merge CLAUDE.md, seed host-owned files"]
@@ -178,6 +178,8 @@ flowchart TD
   class ok ext
   class fail deny
 ```
+
+With `--project --codex` alone, the install is Codex-only: steps 5 to 10 are skipped, step 11 writes `.codex/`, `.agents/`, `.conductor/memory/` and `AGENTS.md` instead of `.claude/` and `CLAUDE.md`, and steps 12 and 13 make only the Codex offers. With `--claude` as well, every step runs and the Codex offers follow the Claude Code ones. More: [Harness Support](Harness-Support#codex-cli).
 
 How each merge treats your files:
 

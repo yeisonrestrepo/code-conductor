@@ -8,7 +8,11 @@ A harness for AI coding agents: it installs slash commands, hooks, guardrails, a
 
 ### Does it modify my project's code?
 
-No. It creates and manages files inside `.claude/` and `.conductor/` (gitignored), and merges one marked block into `CLAUDE.md` and one labelled block into `.gitignore`, backing each file up first. Your source code is untouched.
+No. It creates and manages files inside `.claude/` and `.conductor/` (gitignored), and merges one marked block into `CLAUDE.md` and one labelled block into `.gitignore`, backing each file up first. With `--codex` it also writes `.codex/`, `.agents/` and `AGENTS.md`, and [a Codex-only install](Harness-Support#where-the-files-live) creates no `.claude/`. Your source code is untouched.
+
+### Does it work with Codex?
+
+Yes, with limits. Install with `--project --codex`, then approve the hooks in Codex with `/hooks`: no guard runs until you do. [Harness Support](Harness-Support#codex-cli) lists what works and the [known limits](Harness-Support#known-limits-on-codex).
 
 ### What stacks does it support?
 
@@ -45,7 +49,7 @@ Exit 1 means a pre-flight or environment failure (Node below 20, `--project` in 
 npx @yeison.restrepo.r/code-conductor@latest --project
 ```
 
-The installer is idempotent: it merges settings, preserves your content, and only updates managed sections.
+Add the same agent flags you installed with, such as `--codex`. The installer is idempotent: it merges settings, preserves your content, and only updates managed sections.
 
 ---
 
@@ -56,7 +60,7 @@ The installer is idempotent: it merges settings, preserves your content, and onl
 Three options, in order of preference:
 
 1. **Use the targeted alternative** shown in the denial message (grep, glob, bounded read)
-2. **Add an allowlist entry** in `.claude/memory/bash-scan-allowlist.txt` with a comment explaining why
+2. **Add an allowlist entry** in `.claude/memory/bash-scan-allowlist.txt` (`.codex/bash-scan-allowlist.txt` on a Codex-only install) with a comment explaining why
 3. **Set `CC_GUARD3_WARN=1`** for triage (ask instead of deny) — this is a triage aid, not a permanent setting
 
 ### How do I debug a guard denial?
@@ -102,7 +106,7 @@ Yes. `--auto` skips pauses between role dispatches, but **spec and plan approval
 
 ### Where is my project memory?
 
-`.claude/memory/project.md` — committed to git, shared with your team.
+`.claude/memory/project.md` — committed to git, shared with your team. On a Codex-only install it is `.conductor/memory/project.md`.
 
 ### Where are my personal preferences?
 

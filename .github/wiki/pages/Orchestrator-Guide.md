@@ -86,6 +86,8 @@ More on two of them:
 
 ## What it needs
 
+On Codex a run works differently in a few points, and the paths below change on a Codex-only install: read [Running cc-orchestrate on Codex](Harness-Support#running-cc-orchestrate-on-codex) first.
+
 An agent definition for each role it dispatches (`spec`, `plan`, `test-writer`, `code`, `audit`, `security`, `qa`) in `.claude/agents/` or `~/.claude/agents/`, or `install` halts `ORCH_AGENT_MISSING`; a resolvable test command, as above; and plans in the writing-plans format (`### Task N` with a `**Files:**` block).
 
 While a run is live, hooks enforce the boundaries: the orchestrator itself cannot write tracked files, role agents can only write inside their envelope, and only the orchestrator can dispatch agents. These are process guardrails for cooperative agents, not a security sandbox; see the README's "What this is not" and "Known limits".
