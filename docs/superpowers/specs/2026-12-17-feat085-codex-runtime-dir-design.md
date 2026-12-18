@@ -1,8 +1,8 @@
 # FEAT-085: Codex install without a .claude/ folder
 
 **Status:** Approved: the owner accepted items 1 to 14 under "Needs owner OK" on 2026-12-17, and item 15 and the
-reworded item 13 on 2026-12-18, so all 15 are approved; item 16,
-added with FEAT-087, is pending. Revised after the independent reviews of `0d63745` and `2ad9bfc`.
+reworded item 13 and item 16, added with FEAT-087, on 2026-12-18, so all 16 are approved.
+Revised after the independent reviews of `0d63745` and `2ad9bfc`.
 
 **Item:** `[FEAT-085]` (issue #485, part 2 of 3 of the Codex install report). Pillar 5: infrastructure, ecosystem and
 QA. Labelled `security`.
