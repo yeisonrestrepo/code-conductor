@@ -951,12 +951,19 @@ async function loadGrammar() {
   return import(pathToFileURL(join(dir, 'grammar.mjs')).href);
 }
 
+// BUG-122: PowerShell reads a bare word shaped like a number literal as that number, so `gc 0x10` opens 16.
+// Such an operand is a miss in both grammars; quoted, it is the file it names.
+const PS_NUMBERS = ['0x10', '0X1F', '0b101', '1e3', '1.5', '.5', '1kb', '2MB', '10l', '5d', '7uy', '+12', '123', '0123'];
+const PS_NUMBER_COMMANDS = PS_NUMBERS.flatMap((n) => [`gc ${n}`, `Get-Content -Path ${n}`, `Get-Content -LiteralPath ${n}`, `type ${n} -TotalCount 5`]);
+const PS_QUOTED = [["gc '0x10'", { token: '0x10' }], ['gc "1kb"', { token: '1kb' }], ["Get-Content -LiteralPath '1e3'", { token: '1e3' }]];
+
 describe('Codex roles: grammar parity (FEAT-089, AC8)', () => {
   const extra = [
     ['posix', 'cat -n a.txt'], ['posix', 'cat -An a.txt'], ['posix', 'head a.txt'], ['posix', 'head -n20 a.txt'], ['posix', 'tail -20 a.txt'],
     ['posix', 'tail --lines=20 a.txt'], ['posix', "sed -n '5p' a.txt"], ['posix', "cat 'my file.txt'"],
     ['powershell', 'Get-Content -LiteralPath a.txt'], ['powershell', 'Get-Content a.txt -Raw'], ['powershell', 'Get-Content -Encoding utf8 a.txt'],
     ['powershell', 'gc -TotalCount 5 -Path a.txt'], ['powershell', 'type .\\a\\b.txt'],
+    ...PS_NUMBER_COMMANDS.map((c) => ['powershell', c]), ...PS_QUOTED.map(([c]) => ['powershell', c]),
   ];
   const corpus = [...ALLOWANCE_ROWS, ...READ_ROWS].map((r) => [r.shell, r.command]).concat(extra);
   const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
@@ -989,6 +996,46 @@ describe('Codex roles: grammar parity (FEAT-089, AC8)', () => {
       expect(theirs, command).not.toBeNull();
       expect(allowanceGrammar(command, 'powershell'), command).toEqual(theirs);
     }
+  });
+});
+
+describe('Codex roles: numeric PowerShell operands (BUG-122)', () => {
+  let grammar;
+  beforeAll(async () => { grammar = (await loadGrammar()).allowanceGrammar; });
+  const both = (command, shell) => [grammar(command, shell), adapter.shellRead(command, shell)];
+  const asToday = [
+    ['powershell', 'gc 0x10.txt', { token: '0x10.txt' }], ['powershell', 'gc 1kb.md', { token: '1kb.md' }],
+    ['powershell', 'gc 10.txt', { token: '10.txt' }], ['powershell', 'gc 0xg', { token: '0xg' }],
+    ['powershell', 'gc 1e', { token: '1e' }], ['powershell', 'gc 0x', { token: '0x' }],
+    ['powershell', 'gc big.txt -TotalCount 5', { token: 'big.txt', limit: 5 }],
+    ['posix', 'cat 0x10', { token: '0x10' }], ['posix', 'head -n 5 1kb', { token: '1kb', limit: 5 }],
+    ['posix', "sed -n '1,5p' 1e3", { token: '1e3', offset: 1, limit: 5 }],
+  ];
+  it.each(PS_NUMBER_COMMANDS)('powershell: %s is not a read in either grammar', (command) => {
+    expect(both(command, 'powershell')).toEqual([null, null]);
+  });
+  it.each(PS_QUOTED)('powershell: %s is a read of the quoted name in both', (command, expected) => {
+    expect(both(command, 'powershell')).toEqual([expected, expected]);
+  });
+  it.each(asToday)('%s: %s is judged as today', (shell, command, expected) => {
+    expect(both(command, shell)).toEqual([expected, expected]);
+  });
+  // 0x10 is short and 16 is long, so a read judged on 16 would be denied by Guard 1.
+  const numericProject = () => roleProject({ setup: (dir) => { writeLines(dir, '0x10', 3); writeLines(dir, '16', 400); } });
+  it('gc 0x10 in a project with 0x10 and 16 is denied with ROLE_SHELL_DENIED', () => {
+    const dir = numericProject();
+    roleVerdict(dir, auditBash(dir, 'gc 0x10'), 'ROLE_SHELL_DENIED', 'powershell');
+  });
+  it("gc '0x10' in a project with 0x10 and 16 is judged on 0x10 and allowed", () => {
+    const dir = numericProject();
+    roleVerdict(dir, auditBash(dir, "gc '0x10'"), 'allow', 'powershell');
+  });
+  it('the PowerShell ROLE_SHELL_DENIED text says to quote a numeric file name', () => {
+    const dir = roleProject();
+    const { decision, reason } = decisionOf(forced(dir, auditBash(dir, 'gc a.txt; id'), PLATFORM.powershell));
+    expect(decision).toBe('deny');
+    expect(reason).toContain('ROLE_SHELL_DENIED');
+    expect(reason).toContain('a file name PowerShell reads as a number, such as 0x10 or 1kb, goes in quotes');
   });
 });
 

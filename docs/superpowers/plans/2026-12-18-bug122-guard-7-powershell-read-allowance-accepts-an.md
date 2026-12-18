@@ -125,8 +125,8 @@ commands (AC6). T-003-A: `npm test` exits 0, no new skip.
 **Files:**
 - Test: `tests/hooks/codex-guard.test.js`
 
-- [ ] [T-001] Task 1: the BUG-122 tests
-  - [ ] [T-001-A] Modify `tests/hooks/codex-guard.test.js`: insert the block below directly after the closing `}` of
+- [X] [T-001] Task 1: the BUG-122 tests
+  - [X] [T-001-A] Modify `tests/hooks/codex-guard.test.js`: insert the block below directly after the closing `}` of
     `async function loadGrammar()` and before the `describe('Codex roles: grammar parity (FEAT-089, AC8)', …)` line.
     The constants must sit above the parity describe, which reads them while vitest collects it. Text, verbatim:
 
@@ -139,7 +139,7 @@ commands (AC6). T-003-A: `npm test` exits 0, no new skip.
     ```
 
     Depends on nothing.
-  - [ ] [T-001-B] Modify `tests/hooks/codex-guard.test.js`: in the parity describe, extend `extra` by appending, after
+  - [X] [T-001-B] Modify `tests/hooks/codex-guard.test.js`: in the parity describe, extend `extra` by appending, after
     `['powershell', 'type .\\a\\b.txt'],`, the line
 
     ```js
@@ -147,7 +147,7 @@ commands (AC6). T-003-A: `npm test` exits 0, no new skip.
     ```
 
     so the corpus gains the AC1 and AC2 commands (AC6). Depends on T-001-A.
-  - [ ] [T-001-C] Modify `tests/hooks/codex-guard.test.js`: insert the block below directly after the closing `});` of
+  - [X] [T-001-C] Modify `tests/hooks/codex-guard.test.js`: insert the block below directly after the closing `});` of
     the parity describe and before `describe('Codex roles: tool masks (FEAT-089, AC9)', …)`. It reuses
     `loadGrammar`, `adapter`, `roleProject`, `roleVerdict`, `auditBash`, `forced`, `decisionOf`, `PLATFORM`,
     `writeLines` and `beforeAll`, all already in scope; no import changes. Text, verbatim:
@@ -196,13 +196,13 @@ commands (AC6). T-003-A: `npm test` exits 0, no new skip.
 
     Rows map to the spec: `PS_NUMBER_COMMANDS` AC1; `PS_QUOTED` AC2; `asToday` PowerShell rows AC3, POSIX rows AC4;
     the two `numericProject` rows AC5; the text row AC7; the parity corpus (T-001-B) AC6. Depends on T-001-A.
-  - [ ] [T-001-D] Run `npx vitest run tests/hooks/codex-guard.test.js -t "BUG-122"`. Expected: exactly the Test
+  - [X] [T-001-D] Run `npx vitest run tests/hooks/codex-guard.test.js -t "BUG-122"`. Expected: exactly the Test
     predictions table after Task 1 (58 failed, 14 passed). Any other result halts the task. Depends on T-001-B and
     T-001-C.
-  - [ ] [T-001-E] Run `npx vitest run tests/hooks/codex-guard.test.js -t "grammar parity"`. Expected: all pass (the
+  - [X] [T-001-E] Run `npx vitest run tests/hooks/codex-guard.test.js -t "grammar parity"`. Expected: all pass (the
     added corpus commands are reads in both grammars today, with the same token, so no mismatch and no new
     adapter-only command). Depends on T-001-B.
-  - [ ] [T-001-F] `git add -u tests/hooks/codex-guard.test.js docs/superpowers/plans/2026-12-18-bug122-guard-7-powershell-read-allowance-accepts-an.md`.
+  - [X] [T-001-F] `git add -u tests/hooks/codex-guard.test.js docs/superpowers/plans/2026-12-18-bug122-guard-7-powershell-read-allowance-accepts-an.md`.
     Depends on T-001-A to T-001-E.
 
 ### Task 2: the check in both grammars and the deny text
@@ -212,46 +212,46 @@ commands (AC6). T-003-A: `npm test` exits 0, no new skip.
 - Modify: `project-template/.claude/hooks/pre-tool-use.mjs`
 - Modify: `project-template/.codex/hooks/conductor-guard.mjs`
 
-- [ ] [T-002] Task 2: the grammars
-  - [ ] [T-002-A] Modify `.claude/hooks/pre-tool-use.mjs`, inside the grammar block only, per Decisions 1 to 3:
+- [X] [T-002] Task 2: the grammars
+  - [X] [T-002-A] Modify `.claude/hooks/pre-tool-use.mjs`, inside the grammar block only, per Decisions 1 to 3:
     `AR_PS_NUMBER` with its why-comment under `AR_COUNT`; `arTokens` collects `bare` beside `tokens` and returns
     `{ tokens, bare }`, with a one-line comment that the flag is only PowerShell's file operand's business;
     `arPsFile` directly under `arSetOnce`; `arPsStep(read, tokens, bare, i)` using it in the positional and the
     `-Path`/`-LiteralPath` branches; `arPs(tokens, bare)`; `allowanceGrammar` passes `tokens` and `bare` to `arPs` and
     `tokens` alone to `arPosix`. Then `READ_FORMS.powershell` per Decision 4. Nothing else in the file changes.
     Depends on T-001-F.
-  - [ ] [T-002-B] Modify `project-template/.claude/hooks/pre-tool-use.mjs` with the same Edit calls as T-002-A, then
+  - [X] [T-002-B] Modify `project-template/.claude/hooks/pre-tool-use.mjs` with the same Edit calls as T-002-A, then
     run `cmp .claude/hooks/pre-tool-use.mjs project-template/.claude/hooks/pre-tool-use.mjs`. Expected: no output,
     exit 0 (spec Decision 6). Depends on T-002-A.
-  - [ ] [T-002-C] Modify `project-template/.codex/hooks/conductor-guard.mjs` with the same change under the adapter's
+  - [X] [T-002-C] Modify `project-template/.codex/hooks/conductor-guard.mjs` with the same change under the adapter's
     names: `PS_NUMBER` under `COUNT`; `shellTokens` returns `{ tokens, bare }`; `psFile` under `setOnce`;
     `psStep(read, tokens, bare, i)`; `psRead(tokens, bare)`; `shellRead` passes `tokens` and `bare` to `psRead` and
     `tokens` alone to `posixRead`. The header line per Decision 5. `shellRead`'s signature and its callers
     (`:282`) do not change. Nothing else in the file changes. Depends on T-001-F.
-  - [ ] [T-002-D] Check `arTokens`, `arPsStep`, `arPs`, `allowanceGrammar` and their adapter twins: at most 30 lines,
+  - [X] [T-002-D] Check `arTokens`, `arPsStep`, `arPs`, `allowanceGrammar` and their adapter twins: at most 30 lines,
     flat (code-simplifier). Depends on T-002-A and T-002-C.
-  - [ ] [T-002-E] Run `git diff --stat origin/main -- project-template/.codex/hooks.json project-template/.opencode project-template/.agents lib tests/fixtures tests/hooks/guard7.test.js`.
+  - [X] [T-002-E] Run `git diff --stat origin/main -- project-template/.codex/hooks.json project-template/.opencode project-template/.agents lib tests/fixtures tests/hooks/guard7.test.js`.
     Expected: empty (spec, System Impact; Decision 6). Depends on T-002-A to T-002-C.
-  - [ ] [T-002-F] Run `npx vitest run tests/hooks/codex-guard.test.js -t "BUG-122"`. Expected: 72 passed.
+  - [X] [T-002-F] Run `npx vitest run tests/hooks/codex-guard.test.js -t "BUG-122"`. Expected: 72 passed.
     Depends on T-002-A to T-002-C.
-  - [ ] [T-002-G] Run `npx vitest run tests/hooks/codex-guard.test.js tests/hooks/guard7.test.js tests/installer/templates.test.js`.
+  - [X] [T-002-G] Run `npx vitest run tests/hooks/codex-guard.test.js tests/hooks/guard7.test.js tests/installer/templates.test.js`.
     Expected: all three pass whole, the skipped set unchanged (AC3, AC6; `templates.test.js` holds the mirrored-pair
     pin). Depends on T-002-F.
-  - [ ] [T-002-H] `git add -u .claude/hooks/pre-tool-use.mjs project-template/.claude/hooks/pre-tool-use.mjs project-template/.codex/hooks/conductor-guard.mjs tests/hooks/codex-guard.test.js docs/superpowers/plans/2026-12-18-bug122-guard-7-powershell-read-allowance-accepts-an.md`.
+  - [X] [T-002-H] `git add -u .claude/hooks/pre-tool-use.mjs project-template/.claude/hooks/pre-tool-use.mjs project-template/.codex/hooks/conductor-guard.mjs tests/hooks/codex-guard.test.js docs/superpowers/plans/2026-12-18-bug122-guard-7-powershell-read-allowance-accepts-an.md`.
     Depends on T-002-A to T-002-G.
 
 ### Task 3: full suite and the build commit
 
-- [ ] [T-003] Task 3: verify and commit
-  - [ ] [T-003-A] Run `npm test`. Expected: exit 0, no failure, the same skipped set as before (AC8). Depends on T-002-H.
-  - [ ] [T-003-B] `git add -u docs/superpowers/plans/2026-12-18-bug122-guard-7-powershell-read-allowance-accepts-an.md`.
+- [X] [T-003] Task 3: verify and commit
+  - [X] [T-003-A] Run `npm test`. Expected: exit 0, no failure, the same skipped set as before (AC8). Depends on T-002-H.
+  - [X] [T-003-B] `git add -u docs/superpowers/plans/2026-12-18-bug122-guard-7-powershell-read-allowance-accepts-an.md`.
     Depends on T-003-A.
-  - [ ] [T-003-C] Commit (runner): `fix: the Guard 7 read allowance denies an unquoted PowerShell operand that PowerShell reads as a number [BUG-122]`.
+  - [X] [T-003-C] Commit (runner): `fix: the Guard 7 read allowance denies an unquoted PowerShell operand that PowerShell reads as a number [BUG-122]`.
     Depends on T-003-B.
 
 ## Test list
 
-- [ ] [T-101] `tests/hooks/codex-guard.test.js` (Task 1): the 56 AC1 commands are `null` from the guard's grammar
+- [X] [T-101] `tests/hooks/codex-guard.test.js` (Task 1): the 56 AC1 commands are `null` from the guard's grammar
   loaded alone and from `shellRead` (AC1); the three quoted commands are reads of `0x10`, `1kb`, `1e3` in both (AC2);
   `0x10.txt`, `1kb.md`, `10.txt`, `0xg`, `1e`, `0x` and `gc big.txt -TotalCount 5` are judged as today in both
   (AC3); `cat 0x10`, `head -n 5 1kb`, `sed -n '1,5p' 1e3` stay POSIX reads in both (AC4); end to end, `gc 0x10` is
