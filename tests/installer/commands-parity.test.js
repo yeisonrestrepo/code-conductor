@@ -320,8 +320,7 @@ describe('cc-orchestrate mirrors [FEAT-011 AC10]', () => {
       'no longer blocks the run at any level',
       'commit the updated `.claude/scripts/` before the next `start`',
       'end with the `SCANS:` line and one `VERDICT:` line',
-      'orchestrate: warning: CODEX_SESSION_ID and CLAUDE_CODE_SESSION_ID are both set and differ',
-      'If its stderr holds the two-id warning step 1 describes, the run is bound to another session: show the line, dispatch nothing, and follow that step.',
+      'On `ORCH_SESSION_ID_CONFLICT`, report it and stop.',
     ]) expect(text).toContain(phrase);
     // FEAT-079: the orchestrate walkthrough lives on the wiki's Orchestrator-Guide page.
     const guide = read('.github/wiki/pages/Orchestrator-Guide.md');
@@ -352,7 +351,7 @@ describe('cc-orchestrate mirrors [FEAT-011 AC10]', () => {
     const text = read(ORCH_MIRRORS[0]);
     for (const phrase of ['A halt stops the run (D12, amended by FEAT-055).', '**Resume (FEAT-055).**', 'node "$S/orchestrate.mjs" resume',
       'run it only on the owner\'s word', 'continue at step 2 with the step it names', '`ORCH_RESUME_NO_RUN`', '`ORCH_RESUME_NOT_HALTED`',
-      '`ORCH_NO_SESSION_ID`', '`ORCH_RESUME_NO_GATE`', '`ORCH_APPROVAL_UNHASHED`', '`ORCH_RESUME_UNANCHORED`', '`ORCH_APPROVED_DOC_CHANGED`',
+      '`ORCH_NO_SESSION_ID`', '`ORCH_SESSION_ID_CONFLICT`', '`ORCH_RESUME_NO_GATE`', '`ORCH_APPROVAL_UNHASHED`', '`ORCH_RESUME_UNANCHORED`', '`ORCH_APPROVED_DOC_CHANGED`',
       '`ORCH_RESUME_HISTORY_REWRITTEN`', 'each `resumes` entry']) expect(text).toContain(phrase);
     expect(text).not.toContain('A halt is terminal in v1');
   });
