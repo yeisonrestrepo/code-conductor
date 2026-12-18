@@ -52,6 +52,23 @@ answer. Four defects were found only by running the real CLI.
   receives the project's `AGENTS.md`. An unknown name is answered `unknown agent_type '<name>'` and starts no child.
 - In the workspace-write sandbox, on Windows and on Linux (WSL2 Ubuntu), a shell command has `CODEX_SESSION_ID`, equal
   to the `session_id` its hooks receive, and `CODEX_SANDBOX_NETWORK_DISABLED=1` (0.178.0, 2026-12-18).
+- A minimal `cc-orchestrate` cycle passed on 2026-12-18 with codex-cli 0.178.0 and `sandbox_mode = "workspace-write"`,
+  on Windows 11 (PowerShell 5.1, `[windows] sandbox = "unelevated"`, temp folder writable) and on WSL2 Ubuntu (Node
+  22.24.0). It was a one-off probe outside this suite, on an install built from `2a11e62` (#506 before its merge). The
+  model was scripted, so it shows the mechanics, not a real model following the skill. In one session:
+  - `node .claude/scripts/orchestrate.mjs start FEAT-011`: exit 0, `run FEAT-011 started; ... dependency scan not
+    covered for no network access in the Codex sandbox`.
+  - `node .claude/scripts/orchestrate.mjs install spec`: exit 0, prints the envelope with scope `docs/specs/**`.
+  - `spawn_agent` with `agent_type: "conductor-spec"`, `fork_turns: "none"`: `{"task_name":"/root/spec"}`. The child
+    added `docs/specs/demo-design.md` with `apply_patch`; the parent saved its report to `.conductor/handback/spec.txt`.
+  - `node .claude/scripts/orchestrate.mjs handback spec < .conductor/handback/spec.txt`, inside `cmd /c "..."` on
+    Windows: exit 0, `spec handed back boundary_routed`.
+  - `node .claude/scripts/orchestrate.mjs end --abandon`: exit 0, `run FEAT-011 abandoned at boundary_routed before
+    verify_pass`. No approval, Build or Verify step was run.
+- The same probe on Windows with `[sandbox_workspace_write] exclude_tmpdir_env_var = true` and `exclude_slash_tmp = true`
+  (this harness's Windows config) failed at `start`, exit 1: `ORCH_TEST_COMMAND_UNRESOLVED: detect-stack returned no
+  result for <project>: EPERM: operation not permitted, mkdtemp '<temp folder>\cc-child-XXXXXX'`. The two settings were
+  only tried together, and not on Linux.
 - A subagent's own call carries `agent_id` and `agent_type`; the parent's calls do not.
 - A code-mode `exec` reaches PreToolUse as `Bash` with the inner command.
 - On Windows `sandbox_mode = "workspace-write"` was downgraded to read-only and every command was rejected "by policy"
