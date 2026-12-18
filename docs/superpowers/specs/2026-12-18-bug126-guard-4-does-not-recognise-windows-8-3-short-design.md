@@ -1,6 +1,6 @@
 # BUG-126: Guard 4 does not recognise Windows 8.3 short names of node_modules
 
-**Status:** Draft (pending independent review)
+**Status:** Approved 2026-12-18 by independent review (round 2)
 
 **Item:** `[BUG-126]` (issue #536). Pillar 5: infrastructure, ecosystem and quality assurance.
 
