@@ -468,6 +468,42 @@ describe('Codex adapter: the patch fails closed (BUG-120, AC9)', () => {
   });
 });
 
+// BUG-121: a patch with more file sections than the cap is denied before any guard run, so its
+// guard runs cannot outlast the Codex hook timeout. At or under the cap nothing changes.
+const manySections = (n) => Array.from({ length: n }, (_, i) => [`*** Add File: s${i}.txt`, '+x']).flat();
+const capReason = (n) => `code-conductor guard blocked "apply_patch": the patch has ${n} file sections, more than the 100 this guard checks in one call; split it into smaller patches`;
+
+describe('Codex adapter: the patch section cap (BUG-121)', () => {
+  const CAP = 100;
+  it('pins the cap at 100 sections', () => {
+    expect(adapter.MAX_PATCH_SECTIONS).toBe(CAP);
+  });
+  it.each([CAP + 1, 5000])('a %i-section patch is denied naming the count, with no guard run', (n) => {
+    const dir = stubProject();
+    expect(decide(dir, applyPatch(dir, patchText(...manySections(n))))).toEqual({ decision: 'deny', reason: capReason(n) });
+    expect(recorded(dir)).toHaveLength(0);
+  });
+  it('a 100-section patch is judged as today: one run per section, in order, allowed', { timeout: 90000 }, () => {
+    const dir = stubProject();
+    expect(decide(dir, applyPatch(dir, patchText(...manySections(CAP)))).decision).toBe('allow');
+    expect(recorded(dir).map(shape)).toEqual(Array.from({ length: CAP }, (_, i) => ['Write', join(dir, `s${i}.txt`)]));
+  });
+  it('a 100-section patch denied at its last section names that file', { timeout: 90000 }, () => {
+    const dir = stubProject();
+    const res = decide(dir, applyPatch(dir, patchText(...manySections(CAP - 1), '*** Add File: denied.txt', '+y')));
+    expect(res.decision).toBe('deny');
+    expect(res.reason.startsWith(`code-conductor on Codex: the patch is blocked at ${join(dir, 'denied.txt')}:`)).toBe(true);
+    expect(recorded(dir)).toHaveLength(CAP);
+  });
+  it('a malformed patch over the cap gets the grammar reason, not the cap', () => {
+    const dir = stubProject();
+    const res = run(dir, applyPatch(dir, patchText(...manySections(CAP + 1), '*** Frobnicate: x')));
+    expectDenied(res, ['not an exact marker']);
+    expect(decisionOf(res).reason).not.toContain('file sections');
+    expect(recorded(dir)).toHaveLength(0);
+  });
+});
+
 describe('Codex adapter: AC8 against the real guard and pins (BUG-120)', () => {
   it('adds a new file then over an existing one: denied, naming the second', () => {
     const dir = scaffold();

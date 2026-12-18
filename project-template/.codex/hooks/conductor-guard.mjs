@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// code-conductor guard adapter for the Codex CLI, BUG-094, BUG-120.
+// code-conductor guard adapter for the Codex CLI, BUG-094, BUG-120, BUG-121.
 // The .codex/hooks.json bootstrap finds the project root from wherever Codex started
 // and calls main() here. The root comes from THIS file's location, so the guard that
 // runs is always the one next to the hooks.json that was found, never a path resolved
@@ -18,6 +18,9 @@ import { dirname, isAbsolute, join, resolve, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const GUARD_TIMEOUT_MS = 60000;
+// Bounds the guard runs of one apply_patch call (at most two per section, a `Move to` adds the second),
+// so an oversized patch is denied instead of outlasting the Codex hook timeout.
+export const MAX_PATCH_SECTIONS = 100;
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const GUARD = join(ROOT, '.claude', 'hooks', 'pre-tool-use.mjs');
 
@@ -70,6 +73,7 @@ function callerOf(call) {
 
 // ---- apply_patch: a copy of the OpenCode plugin's strict grammar (conductor-guard.js) ----
 const blocked = (why) => ({ deny: `code-conductor guard blocked "apply_patch": ${why}` });
+const tooManySections = (n) => blocked(`the patch has ${n} file sections, more than the ${MAX_PATCH_SECTIONS} this guard checks in one call; split it into smaller patches`);
 const realpathOr = (p) => { try { return realpathSync(p); } catch { return resolve(p); } };
 
 // A patch path is relative to the call's cwd and must land strictly below the project root.
@@ -133,7 +137,9 @@ function patchCall(input, cwd) {
   if (!isText(input.command)) return blocked('argument "command" is missing or not a non-empty string');
   if (!isText(cwd) || !isAbsolute(cwd)) return blocked("the call's cwd is missing or not an absolute path, so the patch paths cannot be resolved");
   const parsed = parseSections(input.command, cwd);
-  return parsed.deny ? parsed : { payloads: parsed.files.flatMap(sectionPayloads), patch: true };
+  if (parsed.deny) return parsed;
+  if (parsed.files.length > MAX_PATCH_SECTIONS) return tooManySections(parsed.files.length);
+  return { payloads: parsed.files.flatMap(sectionPayloads), patch: true };
 }
 
 // ---- collaboration tools ----
