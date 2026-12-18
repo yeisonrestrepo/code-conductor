@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { run as runCli } from '../../bin/code-conductor.mjs';
 import { CODEX_DISCLOSURE, CONSENT_PROMPT, DISCLOSURE } from '../../lib/installer/frontend-skills.mjs';
-import { BOTH_CONSENT_PROMPT, CODEX_CONSENT_PROMPT, CODEX_NOTICES, CODEX_SUPERPOWERS_PLUGIN, CONSENT_PROMPT as PLUGIN_PROMPT, NOTICES, codexFallbackLine } from '../../lib/installer/plugins.mjs';
+import { BOTH_CONSENT_PROMPT, CODEX_CONSENT_PROMPT, CODEX_NOTICES, CODEX_SUPERPOWERS_PLUGIN, CONSENT_PROMPT as PLUGIN_PROMPT, NOTICES, codexDeclinedLine, codexSkippedLine } from '../../lib/installer/plugins.mjs';
 import { askOnce, sharedOffers } from '../../lib/installer/codex-offers.mjs';
 
 let home, cwd, logs, pluginSpawns, frontendSpawns, asked, classified;
@@ -72,7 +72,7 @@ describe('the Codex offers through run() [FEAT-087]', () => {
     expect(asked).toHaveLength(2);
     expect(pluginSpawns).toEqual([]);
     expect(frontendSpawns).toEqual([]);
-    expect(logs).toContain(`stderr:code-conductor: ${codexFallbackLine('declined')}`);
+    expect(logs).toContain(`stderr:code-conductor: ${codexDeclinedLine}`);
     expect(logs.filter((l) => l.includes('frontend design skills for Codex not installed (declined'))).toHaveLength(1);
     expect(logs.filter((l) => l.includes('frontend design skills not installed (declined'))).toHaveLength(1);
   });
@@ -87,7 +87,7 @@ describe('the Codex offers through run() [FEAT-087]', () => {
     run(['--project', '--codex'], { type: 'backend', isInteractive: false });
     expect(frontendSpawns).toEqual([]);
     expect(logs.some((l) => l.includes('for Codex not installed'))).toBe(false);
-    expect(logs).toContain(`stderr:code-conductor: ${codexFallbackLine('non-interactive run; pass --with-plugins to install it')}`);
+    expect(logs).toContain(`stderr:code-conductor: ${codexSkippedLine('non-interactive run; pass --with-plugins to install it')}`);
   });
   it('reports a classification failure for Codex too', () => {
     run(['--project', '--codex'], { isInteractive: false, classify: () => ({ error: 'detector exit 3' }) });

@@ -1,6 +1,6 @@
 # FEAT-087: compaction reset, cc-metrics, superpowers and design skills on Codex
 
-**Status:** Approved 2026-12-17 (epic #471 pre-approval; open choices listed under Needs owner OK)
+**Status:** Approved 2026-12-17 (epic #471 pre-approval; the four choices under Owner decisions approved 2026-12-18)
 
 **Item:** `[FEAT-087]` (issue #507). Pillar 5: infrastructure, ecosystem and QA.
 
@@ -69,10 +69,13 @@ The flow status line has no Codex equivalent (`tui.status_line` cannot run a com
 
 - `plugins.mjs` gains `offerCodexSuperpowers`, the same consent rule, spawn-through-files, timeout and
   never-throw contract, running `codex plugin add superpowers@openai-curated-remote`. There is no
-  registry pre-check (Codex keeps none we can read); an `already installed` reply counts as already.
+  pre-check: `codex plugin list` queries a remote catalog, and one measured run took over two minutes.
+  So a skipped offer says `not offered` and a declined one `left as it is`, never `not installed`, and an
+  `already installed` reply counts as already. An interactive re-run asks again.
 - Every line names its agent: `superpowers plugin already installed for Claude Code`,
   `installed the superpowers plugin for Codex; start a new Codex session to load it`,
-  `superpowers plugin not installed for Codex (<reason>); install it yourself: codex plugin add ...`.
+  `superpowers plugin not installed for Codex (<reason>); install it yourself: codex plugin add ...`
+  (a failed install only).
 - One answer covers both agents: `bin` memoises the answer, and when `--codex` is set the Claude Code
   prompt names both commands.
 
@@ -90,12 +93,14 @@ The flow status line has no Codex equivalent (`tui.status_line` cannot run a com
 ## Answers to the issue's questions
 
 - superpowers present: the BUG-117 in-session fallbacks stay; the Codex skills do not change on
-  superpowers' presence (detecting a plugin at skill time is not reliable). Recorded as Needs owner OK.
+  superpowers' presence (detecting a plugin at skill time is not reliable). See Owner decisions.
 - One `--with-plugins` (and one `--with-frontend-skills`) covers both agents, one line each.
 - Not split: the four parts share the `--codex` install path and ship together with the one
   `.codex/hooks.json` change.
 
-## Needs owner OK
+## Owner decisions
+
+All four approved 2026-12-18.
 
 1. Marketplace `openai-curated-remote` (measured, ChatGPT login only) versus `openai-curated` (the git
    marketplace, not in scope by default).
@@ -112,5 +117,5 @@ The flow status line has no Codex equivalent (`tui.status_line` cannot run a com
   reader reports only sessions whose cwd is in the project.
 - `--codex` offers superpowers and the frontend skills for Codex under the existing consent rules and
   never fails the install; every superpowers line names its agent.
-- Without `--codex`, the installed files are byte-identical apart from Needs owner OK item 4, and
+- Without `--codex`, the installed files are byte-identical apart from Owner decisions item 4, and
   the only output change is the Claude Code superpowers `already` line naming Claude Code.

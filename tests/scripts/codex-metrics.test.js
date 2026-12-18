@@ -1,6 +1,6 @@
 // FEAT-087 (#507): the Codex half of /cc-metrics, driven over SYNTHETIC rollout files only.
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import fs, { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join, resolve, dirname } from 'node:path';
@@ -83,6 +83,40 @@ describe('readRollout', () => {
   });
 });
 
+// Follows the descriptors fs.open hands out for rollout files, and their fs.close.
+function trackDescriptors() {
+  const open = new Set();
+  let opened = 0;
+  const realOpen = fs.open;
+  const realClose = fs.close;
+  vi.spyOn(fs, 'open').mockImplementation((path, ...rest) => {
+    const done = rest.pop();
+    return realOpen(path, ...rest, (e, fd) => {
+      if (!e && String(path).includes('rollout-')) { opened += 1; open.add(fd); }
+      done(e, fd);
+    });
+  });
+  vi.spyOn(fs, 'close').mockImplementation((fd, done) => { open.delete(fd); return realClose(fd, done); });
+  return { open, opened: () => opened };
+}
+
+describe('file descriptors', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it('closes every file, also the many it skips as another project\'s', async () => {
+    for (let i = 0; i < 300; i += 1) writeRollout('15', `f${i}`, [meta(join(tmp, 'elsewhere')), tokenCount(usage(1, 0, 1), usage(1, 0, 1))]);
+    writeRollout('16', 'mine', [meta(project), tokenCount(usage(10, 9, 1), usage(10, 9, 1))]);
+    const seen = trackDescriptors();
+    expect(await runCodex({ dir: sessions, root: project })).toContain('cc-metrics (Codex): 1 sessions');
+    expect(seen.opened()).toBe(301);
+    expect(seen.open.size).toBe(0);
+  });
+  it('rejects on a stream error instead of crashing or hanging', async () => {
+    vi.spyOn(fs, 'open').mockImplementation((...args) => args.at(-1)(Object.assign(new Error('EMFILE: too many open files'), { code: 'EMFILE' })));
+    await expect(readRollout(join(tmp, 'rollout-x.jsonl'), project)).rejects.toThrow('EMFILE');
+  });
+});
+
 describe('runCodex', () => {
   it('names a missing sessions folder', async () => {
     expect(await runCodex({ dir: join(tmp, 'nope'), root: project })).toBe(`cc-metrics: no session logs at ${join(tmp, 'nope')}`);
@@ -122,6 +156,14 @@ describe('session-metrics.mjs --codex', () => {
     const res = runScript(['--codex', `--dir ${sessions}`]);
     expect(res.status).toBe(0);
     expect(res.stdout).toContain('cc-metrics (Codex): 1 sessions');
+  });
+  it('reports a file it cannot open as cc-metrics: failed, with exit 0', () => {
+    writeRollout('15', 'a', [meta(project)]);
+    const preload = join(tmp, 'emfile.cjs');
+    writeFileSync(preload, "require('fs').open = (...a) => a.at(-1)(Object.assign(new Error('EMFILE: too many open files'), { code: 'EMFILE' }));\n");
+    const res = spawnSync(process.execPath, ['--require', preload, SCRIPT, '--codex', `--dir ${sessions}`], { cwd: project, encoding: 'utf8', timeout: 30000 });
+    expect(res.stdout).toBe('cc-metrics: failed: EMFILE: too many open files\n');
+    expect(res.status).toBe(0);
   });
   it('uses CODEX_HOME and keeps the Claude Code path without --codex', () => {
     const viaHome = runScript(['--codex', ''], { CODEX_HOME: join(tmp, 'none') });

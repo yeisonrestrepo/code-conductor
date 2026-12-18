@@ -7,7 +7,7 @@ import {
   SUPERPOWERS_PLUGIN, MANUAL_COMMAND, CONSENT_PROMPT, NOTICES,
   fallbackLine, formatTimeout, isRegistered, readLine, offerSuperpowers,
   BOTH_CONSENT_PROMPT, CODEX_CONSENT_PROMPT, CODEX_MANUAL_COMMAND, CODEX_NOTICES, CODEX_SUPERPOWERS_PLUGIN,
-  codexFallbackLine, offerCodexSuperpowers,
+  codexDeclinedLine, codexFallbackLine, codexSkippedLine, offerCodexSuperpowers,
 } from '../../lib/installer/plugins.mjs';
 import { run } from '../../bin/code-conductor.mjs';
 
@@ -333,20 +333,26 @@ describe('offerCodexSuperpowers [FEAT-087]', () => {
   });
   it('names its agent in every line, and the Claude Code already line names Claude Code', () => {
     expect(NOTICES.already).toBe('superpowers plugin already installed for Claude Code');
-    for (const line of [...Object.values(CODEX_NOTICES), codexFallbackLine('x')]) expect(line).toContain('Codex');
+    for (const line of [...Object.values(CODEX_NOTICES), codexDeclinedLine, codexSkippedLine('x'), codexFallbackLine('x')]) expect(line).toContain('Codex');
   });
   it('skips a non-interactive run without --with-plugins, names the flag and spawns nothing', () => {
     const { spawn, calls } = fakeSpawn();
     const result = offerCodexSuperpowers({ isInteractive: false, spawn });
-    expect(result).toEqual({ status: 'skipped', lines: [codexFallbackLine('non-interactive run; pass --with-plugins to install it')] });
+    expect(result).toEqual({ status: 'skipped', lines: [codexSkippedLine('non-interactive run; pass --with-plugins to install it')] });
     expect(calls).toEqual([]);
   });
   it('asks an interactive run with the Codex prompt and declines on no', () => {
     const { spawn, calls } = fakeSpawn();
     const { asked, ask } = counter('n');
-    expect(offerCodexSuperpowers({ isInteractive: true, ask, spawn }).lines).toEqual([codexFallbackLine('declined')]);
+    expect(offerCodexSuperpowers({ isInteractive: true, ask, spawn }).lines).toEqual([codexDeclinedLine]);
     expect(asked).toEqual([CODEX_CONSENT_PROMPT]);
     expect(calls).toEqual([]);
+  });
+  it('never says the plugin is not installed when it only skipped the offer', () => {
+    for (const line of [codexDeclinedLine, codexSkippedLine('x')]) {
+      expect(line).not.toContain('not installed');
+      expect(line).toContain(CODEX_MANUAL_COMMAND);
+    }
   });
   it('spawns codex plugin add with the shared spawn options', () => {
     const { spawn, calls } = fakeSpawn();

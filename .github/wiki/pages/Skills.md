@@ -61,11 +61,11 @@ Three third-party skills for frontend UI/UX work, offered by `code-conductor --p
 | `emil-design-eng` | `emilkowalski/skill` through `npx skills@1.9.0 add` | commit `64eb3deb9a5fbfa041faf783e0bc3fd635872e9c`, in `skills-lock.json` |
 | `design-taste-frontend` | `Leonxlnx/taste-skill` through `npx skills@1.9.0 add` | commit `952435f63acece7d2fcb4b4d3c1786c1c43603e0`, in `skills-lock.json` |
 
-An interactive run asks first, and the default is Yes. A non-interactive run installs them only with `--with-frontend-skills`. `--with-plugins` does not imply it.
+An interactive run asks first, and the default is Yes. A non-interactive run installs them only with `--with-frontend-skills`. `--with-plugins` does not imply it. With `--codex`, the same answer or flag also installs them for Codex, into `.agents/skills/`.
 
 They are third-party code and run with the agent's permissions. Impeccable's hook runs on the agent's edits even when you deny the model's own commands, and can download Impeccable's engine binary (checksum-verified) on first use. The Impeccable skill fetches visual directions from `impeccable.style` when a new design starts, and its content is signed by the vendor and not pinned to a commit, so the installer records the sha256 of each installed file.
 
-The outcome, the pins and those digests are written to `.claude/frontend-skills.json`. The installer turns the CLIs' telemetry off (`DISABLE_TELEMETRY`, `DO_NOT_TRACK`). If an install cannot run, the installer prints the manual command and still succeeds.
+The outcome, the pins and those digests are written to `.claude/frontend-skills.json`, and those of the Codex copies to `.codex/frontend-skills.json`. The Codex copy of Impeccable adds its hook to `.codex/hooks.json`, so Codex asks for trust again. The installer turns the CLIs' telemetry off (`DISABLE_TELEMETRY`, `DO_NOT_TRACK`). If an install cannot run, the installer prints the manual command and still succeeds.
 
 ## Retired
 

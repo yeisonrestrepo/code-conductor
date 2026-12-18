@@ -74,10 +74,20 @@ function addRecord(session, record) {
   session.window = Math.max(session.window, num(info.model_context_window));
 }
 
-// Reads until session_meta settles whether the file is this project's, then to the end.
+// Closing a readline interface leaves its input open, so a skipped file would keep its descriptor.
+async function closeStream(stream) {
+  stream.destroy();
+  if (!stream.closed) await new Promise((done) => { stream.once('close', done); });
+}
+
+// Reads until session_meta settles whether the file is this project's, then to the end. A read
+// error rejects, so the command reports it instead of crashing on an unhandled stream event.
 export async function readRollout(file, root, platform = process.platform) {
   const session = emptySession();
-  const lines = createInterface({ input: createReadStream(file, { encoding: 'utf8' }), crlfDelay: Infinity });
+  const stream = createReadStream(file, { encoding: 'utf8' });
+  const lines = createInterface({ input: stream, crlfDelay: Infinity });
+  let failure = null;
+  stream.on('error', (e) => { failure ??= e; lines.close(); });
   try {
     for await (const line of lines) {
       const { record, bad } = parse(line);
@@ -88,7 +98,9 @@ export async function readRollout(file, root, platform = process.platform) {
     }
   } finally {
     lines.close();
+    await closeStream(stream);
   }
+  if (failure) throw failure;
   return isInProject(session.cwd, root, platform) ? session : null;
 }
 
