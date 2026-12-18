@@ -74,7 +74,7 @@ function callerOf(call) {
 // ---- apply_patch: a copy of the OpenCode plugin's strict grammar (conductor-guard.js) ----
 const blocked = (why) => ({ deny: `code-conductor guard blocked "apply_patch": ${why}` });
 const tooManySections = (n) => blocked(`the patch has ${n} file sections, more than the ${MAX_PATCH_SECTIONS} this guard checks in one call; split it into smaller patches`);
-const realpathOr =(p) => { try { return realpathSync(p); } catch { return resolve(p); } };
+const realpathOr = (p) => { try { return realpathSync(p); } catch { return resolve(p); } };
 
 // A patch path is relative to the call's cwd and must land strictly below the project root.
 // Absolute paths are refused even inside the project, so the grammar stays strict.
