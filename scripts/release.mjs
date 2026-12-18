@@ -3,7 +3,7 @@
 // release profile; this file holds none. init proposes the profile; digest, check and handoff prove the tree,
 // judge the release role's diff and print the owner's handoff steps. It spawns only git and the profile's checks,
 // never fetches, tags, pushes or publishes, and has no top-level side effect: orchestrate.mjs imports it.
-import { spawnSync } from 'node:child_process';
+import { runChild } from './child-process.mjs';
 import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative, win32 } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -34,7 +34,7 @@ const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v)
 // ---- git and text helpers ----
 
 function git(root, args) {
-  const r = spawnSync('git', ['-c', 'core.quotepath=off', ...args], { cwd: root, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+  const r = runChild('git', ['-c', 'core.quotepath=off', ...args], { cwd: root, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
   return { status: r.status, out: r.stdout ?? '', err: r.stderr ?? '' };
 }
 
@@ -623,7 +623,7 @@ function spawnCheck(root, check) {
     const note = `cannot find ${check.argv[0]} on PATH with PATHEXT ${pathExtensions(process.env).join(';')}`;
     return haltLines(check, 127, [`  ${note}`]);
   }
-  const r = spawnSync(call.file, call.args, { cwd: root, encoding: 'utf8', shell: false, maxBuffer: 64 * 1024 * 1024, windowsHide: true, windowsVerbatimArguments: call.verbatim });
+  const r = runChild(call.file, call.args, { cwd: root, encoding: 'utf8', shell: false, maxBuffer: 64 * 1024 * 1024, windowsHide: true, windowsVerbatimArguments: call.verbatim });
   if (r.error) return haltLines(check, 127, [`  ${r.error.message}`]);
   if (r.status === 0) return null;
   return haltLines(check, r.status ?? r.signal, [...indent(r.stdout ?? ''), ...indent(r.stderr ?? '')]);

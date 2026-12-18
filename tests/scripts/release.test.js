@@ -260,7 +260,7 @@ describe('release.mjs validator and surface [FEAT-035]', () => {
     }
     const imports = text.split('\n').filter((l) => /^import /.test(l))
     expect(imports.length).toBeGreaterThan(0)
-    for (const l of imports) expect(l).toMatch(/from '(node:[a-z/_]+|\.\/snap-contract\.mjs|\.\/ticket\.mjs|\.\/orchestrate\.mjs)'/)
+    for (const l of imports) expect(l).toMatch(/from '(node:[a-z/_]+|\.\/snap-contract\.mjs|\.\/ticket\.mjs|\.\/orchestrate\.mjs|\.\/child-process\.mjs)'/)
     const r = spawnSync(process.execPath, ['--input-type=module', '-e', `await import(${JSON.stringify(pathToFileURL(SCRIPT).href)})`], { encoding: 'utf8' })
     expect({ status: r.status, out: r.stdout, err: r.stderr }).toEqual({ status: 0, out: '', err: '' })
   })

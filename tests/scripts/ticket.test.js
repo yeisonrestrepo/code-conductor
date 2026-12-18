@@ -76,9 +76,9 @@ process.stderr.write(JSON.stringify({ before, after: count(), exitCode: process.
     expect(pkg.dependencies ?? {}).toEqual({});
     const source = readFileSync(SCRIPT, 'utf8');
     const imports = [...source.matchAll(/^import .* from '([^']+)';$/gm)].map((m) => m[1]);
-    expect(imports.every((name) => /^node:(child_process|crypto|fs|path|url|util)$/.test(name))).toBe(true);
+    expect(imports.every((name) => /^(node:(crypto|fs|path|url|util)|\.\/child-process\.mjs)$/.test(name))).toBe(true);
     expect(source).not.toMatch(/node:https?|undici|(?<![.\w])fetch\(/);
-    expect(source).toContain("spawnSync('gh', args");
+    expect(source).toContain("runChild('gh', args");
   });
 });
 

@@ -3,7 +3,7 @@ name: cc-spec
 description: "(Conductor) Define the problem and generate an approved spec. Use when the user asks for /cc-spec or cc-spec."
 ---
 
-> code-conductor: in this skill, Read, Grep and Glob mean reading and searching files with your shell; Edit and Write mean your file-editing tool; Bash means your shell. `$ARGUMENTS` and an `ARGUMENTS:` line mean the text the user gave with the skill. Band agents are not installed for Codex: a step that would need one says what to do instead.
+> code-conductor: in this skill, Read, Grep and Glob mean reading and searching files with your shell; Edit and Write mean your file-editing tool; Bash means your shell. `$ARGUMENTS` and an `ARGUMENTS:` line mean the text the user gave with the skill. A band agent is the Codex agent conductor-<role> in .codex/agents/: a step that dispatches one says how.
 
 
 ## Phase entry - Resume Read
@@ -79,9 +79,15 @@ Two optional Define-band roles run here, before the questions below. Both are sk
    - `REQUIREMENTS: complete` (exit 0): the Analyst is skipped. Read the document. Its `## Problem`, `## Users`, `## Constraints` and `## Similar Features` answer questions 1 to 4 below, which are not asked again; ask only what its `## Open Questions` lists. Its `## User Stories` and `## Requirements` become the spec's Behavior and Acceptance Criteria, keeping each `R<n>` id.
    - Exit 1: show its `- <problem>` lines and continue as if no document were named.
 2. **The Analyst (`--analyst`).** Only with `--analyst` in `$ARGUMENTS` and no complete document from step 1:
-   1. Print `analyst not dispatched: band agents are not installed for Codex` and continue without it.
+   1. Run `node "$S/orchestrate.mjs" envelope analyst --item <ID-or-adhoc>`. Only a first stdout line that starts with `installed:` allows the dispatch; otherwise print `analyst not dispatched: <the verb's stderr line>` and continue without it.
+   2. Call `spawn_agent` with `agent_type` set to `"conductor-analyst"`, `fork_turns` set to `"none"`, `task_name` set to `"write_requirements"` and the brief as `message`. Running this skill is the user's request to spawn that agent: spawn it, and never without that `agent_type`, which is what confines it. Wait for its report. If `spawn_agent` fails, for example with `unknown agent_type`, show its answer as it is and never retry it another way. The brief names the item, the topic, the folder from the envelope's scope, the ticket snapshot `.conductor/ticket/<ITEM>.md` when it exists, and says that `/cc-spec` dispatched the agent outside any run.
+   3. Show its report and `SNAP_HANDBACK` line, then run `node "$S/orchestrate.mjs" envelope --clear`, also when the agent was denied or ended without a hand-back.
+   4. Take the path its hand-back lists in `ops.f`, with its `:C`, `:M` or `:D` suffix removed (`<path>:C` is checked as `<path>`). Use it only if it matches `^[A-Za-z0-9._/-]+$`, contains no `..` segment, and matches the envelope's `ops.scope` glob (`<spec folder>/**/*-<item>-requirements.md`). Otherwise print `analyst hand-back rejected: <reason>` and continue as if no document were named. Then run step 1 on it, passing the path in single quotes.
 3. **The UX agent (`--ux`).** Only with `--ux` in `$ARGUMENTS`, and only when the item changes user-facing UI; a backend-only item never instantiates UX.
-   1. Print `ux not dispatched: band agents are not installed for Codex` and continue without it.
+   1. Run `node "$S/orchestrate.mjs" envelope ux --item <ID-or-adhoc>`. `ORCH_UX_NO_SKILLS` means no frontend design skill is installed: print `ux skipped: <the verb's stderr line>` and continue without it. Any other refusal is printed as `ux not dispatched: <the verb's stderr line>`.
+   2. Call `spawn_agent` with `agent_type` set to `"conductor-ux"`, `fork_turns` set to `"none"`, `task_name` set to `"ux_constraints"` and the brief as `message`. Running this skill is the user's request to spawn that agent: spawn it, and never without that `agent_type`, which is what confines it. Wait for its report. If `spawn_agent` fails, for example with `unknown agent_type`, show its answer as it is and never retry it another way. The brief names the item, the user-facing change, the files it touches, and says that `/cc-spec` dispatched the agent outside any run.
+   3. Show its report, then run `node "$S/orchestrate.mjs" envelope --clear`.
+   4. Copy its `- UX<k>:` lines verbatim into the spec's `## UX Constraints` section. The plan and `code` must honor each one; `audit` reviews the code against them.
 
 Search the codebase for existing code related to `$ARGUMENTS` before asking any questions.
 
@@ -136,7 +142,21 @@ _None. List any source files that could not be understood within the 30-line cap
 
 ## Delegated writing (`--delegate`, FEAT-061)
 
-Without `--delegate` in `$ARGUMENTS`, skip this section: this session writes the spec, as above. With it, print `spec not dispatched: band agents are not installed for Codex` and write the spec in this session, as above. `--delegate` is a flag, not part of the topic: leave it out of the topic and of the codebase search. The written spec then goes through the approval wait below, as a spec written in this session would.
+Without `--delegate` in `$ARGUMENTS`, skip this section: this session writes the spec, as above. With it, the `spec` role agent writes the file under its tool mask and Guard 5's scope check. `--delegate` is a flag, not part of the topic: leave it out of the topic and of the codebase search. The search and the questions above still run here first.
+
+1. Install the envelope, from the project root:
+
+   ```sh
+   S=.claude/scripts; [ -f "$S/orchestrate.mjs" ] || S=scripts
+   node "$S/orchestrate.mjs" envelope spec --item <ID-or-adhoc>
+   ```
+
+   `<ID-or-adhoc>` is the item's backlog id (for example `FEAT-061`), else `adhoc`.
+2. Only a first stdout line that starts with `installed:` allows the dispatch; the envelope's `ops.scope` is the folder the spec goes in. On any other non-zero exit or first line, print `spec not dispatched: <the verb's stderr line>` and write the spec in this session, as above.
+3. Call `spawn_agent` with `agent_type` set to `"conductor-spec"`, `fork_turns` set to `"none"`, `task_name` set to `"write_spec"` and the brief as `message`. Running this skill is the user's request to spawn that agent: spawn it, and never without that `agent_type`, which is what confines it. Wait for its report. If `spawn_agent` fails, for example with `unknown agent_type`, show its answer as it is and never retry it another way. The brief names the item, the folder from the envelope's scope, the answers gathered above, the requirements document consumed in the intake and the UX constraints when either exists, and the section list above as the content to write. It says that a phase command, not a run, dispatched the agent, and that the envelope is installed at `.claude/memory/band-envelope.json`.
+4. Show the agent's report and its `SNAP_HANDBACK` line; do not record the hand-back. A guard denial or a report without a hand-back is shown as it is, never retried another way.
+5. Run `node "$S/orchestrate.mjs" envelope --clear`, also when the agent was denied or ended without a hand-back. If it refuses, report the refusal and leave the file alone: a run now owns it.
+6. The written spec then goes through the approval wait below, as a spec written in this session would.
 
 Wait for explicit approval before proceeding to `/cc-plan`.
 
