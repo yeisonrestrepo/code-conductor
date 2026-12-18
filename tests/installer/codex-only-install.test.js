@@ -217,6 +217,20 @@ describe('Codex-only install layout (FEAT-085)', () => {
     expect(out.warned).toContain('code-conductor: did not copy .claude/memory/private.md: git ignores it there, and would see it in .conductor/memory/; copy it yourself if it may be committed');
   });
 
+  it('names each memory subfolder it does not copy, and says to move it before removing .claude/', () => {
+    mkdirSync(join(project, '.claude', 'memory', 'topics'), { recursive: true });
+    writeFileSync(join(project, '.claude', 'memory', 'topics', 'a.md'), 'MINE\n');
+    writeFileSync(join(project, '.claude', 'memory', 'private.md'), 'MINE\n');
+    writeFileSync(join(project, '.gitignore'), '.claude/memory/private.md\n');
+    gitIn(project);
+    const out = capture();
+    deployProject(ROOT, project, { ...out.opts, codex: true });
+    expect(out.warned).toContain('code-conductor: did not copy .claude/memory/topics/: subfolders are not copied; move it yourself if you need it');
+    expect(out.said.find((m) => m.includes('no longer uses .claude/'))).toMatch(/remove it yourself once none uses it, after moving what was not copied from \.claude\/memory\/ \(private\.md, topics\/\)$/);
+    expect(existsSync(join(project, '.conductor', 'memory', 'topics'))).toBe(false);
+    expect(read('.claude', 'memory', 'topics', 'a.md')).toBe('MINE\n');
+  });
+
   it('copies a project.md that git ignored, and says that git can see the copy', () => {
     mkdirSync(join(project, '.claude', 'memory'), { recursive: true });
     writeFileSync(join(project, '.claude', 'memory', 'project.md'), 'MINE\n');

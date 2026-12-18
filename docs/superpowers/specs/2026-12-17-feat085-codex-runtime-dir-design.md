@@ -137,6 +137,8 @@ line says so. The installer then lists the `.claude/` entries Codex no longer ne
 
 `.conductor/memory/` is visible to git, so a file that git ignored in `.claude/memory/` is not copied, with a
 warning, unless it is one code-conductor knows. `project.md` is still copied, and a warning says git can see it.
+Subfolders are not copied either: each is named in a warning, and the line that lists the unused `.claude/` entries
+says to move what was left behind before removing the folder.
 
 ### .gitignore
 
