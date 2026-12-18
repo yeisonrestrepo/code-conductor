@@ -261,6 +261,7 @@ tests/.tmp/
 !/docs/superpowers/plans/2026-12-06-feat079-readme-slim.md
 !/docs/superpowers/plans/2026-12-07-bug113-powershell-hook-entries-fail-on-every-prompt.md
 !/docs/superpowers/plans/2026-12-08-feat083-multi-harness-scope-in-the-public-project.md
+!/docs/superpowers/plans/2026-12-17-bug115-guard-3-attributes-a-glob-in-a-later-chained.md
 !/docs/superpowers/plans/2026-12-17-bug116-post-compact-hook-writes-through-a-symlinked.md
 !/docs/superpowers/plans/2026-12-17-bug117-codex-skills-call-claude-code-tools-skills-and.md
 !/docs/superpowers/plans/2026-12-17-bug118-codex-agents-md.md
@@ -422,6 +423,7 @@ tests/.tmp/
 !/docs/superpowers/specs/2026-12-06-feat079-readme-slim-design.md
 !/docs/superpowers/specs/2026-12-07-bug113-powershell-hook-entries-fail-on-every-prompt-design.md
 !/docs/superpowers/specs/2026-12-08-feat083-multi-harness-scope-in-the-public-project-design.md
+!/docs/superpowers/specs/2026-12-17-bug115-guard-3-attributes-a-glob-in-a-later-chained-design.md
 !/docs/superpowers/specs/2026-12-17-bug116-post-compact-hook-writes-through-a-symlinked-design.md
 !/docs/superpowers/specs/2026-12-17-bug117-codex-skills-call-claude-code-tools-skills-and-design.md
 !/docs/superpowers/specs/2026-12-17-bug118-codex-agents-md-design.md
