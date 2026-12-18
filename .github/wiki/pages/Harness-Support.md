@@ -69,7 +69,7 @@ npx @yeison.restrepo.r/code-conductor@latest --project --codex
 
 On a Codex-only install, the installer itself writes nothing to your home folder; only an offer you accept does. The `cc-*` skills work without superpowers: they do those steps in the session.
 
-**Moving from an earlier `--codex` install.** Before `[FEAT-085]`, `--codex` always installed Claude Code too; add `--claude` to keep that. Without it, the next run switches the project to the Codex-only layout: `.claude/` is kept, its memory files are copied to their new places unless a file is already there, and the installer lists what Codex no longer uses. A memory file of your own that git ignores is not copied, and the installer names it. `personal.md` is copied and stays ignored. `project.md` is copied too; if git ignored it, a warning says that git can see the copy. The copy goes one way: if you add `--claude` to a Codex-only install later, copy what you need from `.conductor/memory/` to `.claude/memory/` yourself. If it warns about a `.conductor/` line of your own in `.gitignore`, change that line to `.conductor/*` and move it above the installer's block. Below the block it still hides the project memory from git.
+**Moving from an earlier `--codex` install.** Before `[FEAT-085]`, `--codex` always installed Claude Code too; add `--claude` to keep that. Without it, the next run switches the project to the Codex-only layout: `.claude/` is kept, its memory files are copied to their new places unless a file is already there, and the installer lists what Codex no longer uses. A memory file of your own that git ignores is not copied, and neither are subfolders. The installer names what it left behind: move it yourself before you remove `.claude/`. `personal.md` is copied and stays ignored. `project.md` is copied too; if git ignored it, a warning says that git can see the copy. The copy goes one way: if you add `--claude` to a Codex-only install later, copy what you need from `.conductor/memory/` to `.claude/memory/` yourself. If it warns about a `.conductor/` line of your own in `.gitignore`, change that line to `.conductor/*` and move it above the installer's block. Below the block it still hides the project memory from git.
 
 ### Where the files live
 
@@ -109,7 +109,7 @@ If the guard cannot run or its answer cannot be read, the call is blocked. Codex
 
 **What a band agent may do.** Codex has no tool list or sandbox per agent, so the guards are the only limit on a `conductor-<role>` agent:
 
-- Read one file at a time through the shell, inside the project and with a plain command, judged by Guards 1 and 4.
+- Read one file at a time through the shell, inside the project and with a plain command, judged by Guards 1 and 4. On Windows, a role without a shell quotes file names only with double quotes, uses `type` only without options and with `\` in the path, and cannot read a name with `~` followed by a digit.
 - Run the commands recorded for it, only as `code`, `qa`, `security` or `test-writer`.
 - Change files only when its Claude Code tool list has `Edit` or `Write`; create, move or delete them only with `Write`.
 - Nothing else: no other agent, no message to one, no MCP tool and no image viewer.
@@ -175,4 +175,4 @@ Limits of this project's support:
 - **MCP tools in the main session are not inspected.** They pass; for a band agent they are blocked.
 - **With `--claude`, the guard sits in `.claude/`**, a folder the agent can edit. On a Codex-only install it sits in `.codex/`, which Codex's sandbox protects by default ([openai/codex#19846](https://github.com/openai/codex/pull/19846)); this was not tested here.
 - **A Codex-only install does not apply `--verbosity` and does not record `--profile`.** The profile picks the text of `AGENTS.md`; the guards stay `strict`.
-- **`[BUG-123]` is open.** It concerns the file reads of band agents on Windows: if Codex runs the command through `cmd.exe`, a single-quoted path can get past the read checks. Whether Codex uses `cmd.exe` is unconfirmed. See the [README's Known limits](https://github.com/yeisonrestrepo/code-conductor#known-limits).
+- **Windows short names are open (`[BUG-126]`).** In the main session, a read through a short name such as `NODE_M~1` gets past Guard 4. See [#536](https://github.com/yeisonrestrepo/code-conductor/issues/536).

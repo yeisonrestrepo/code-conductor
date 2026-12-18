@@ -17,7 +17,8 @@ compaction hook and the Codex offers).
 - "Partial support" stays true, so `package.json`, the root `CLAUDE.md` and the GitHub About line do not change.
 - Two Codex agent texts that were false are corrected through `CODEX_AGENT_SUBSTITUTIONS`: `conductor-audit` said no
   `AGENTS.md` is loaded, and `conductor-docs` named a file that does not exist. The Claude Code sources do not change.
-- `[BUG-123]`'s fix (PR #533) is still open, so the page says the defect is open.
+- `[BUG-123]` shipped in PR #533, so the wiki describes its rules. Its README entry stays until the owner closes the
+  backlog item, because `repo-invariants.test.js` lists every open defect there.
 
 This branch is built on PRs #529, #528 and #511 and describes what they ship.
 
