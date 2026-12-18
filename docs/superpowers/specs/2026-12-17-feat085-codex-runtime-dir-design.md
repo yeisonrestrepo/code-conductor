@@ -112,7 +112,9 @@ to change rather than editing a host line.
 The managed block's own `.conductor/` line, left there by an earlier Claude Code install, is rewritten in place to
 the two lines above (line endings kept), because `mergeGitignoreText` only appends and an appended `!` line cannot
 re-include a folder git never descends into. A re-run finds nothing to rewrite and prints nothing. A plain
-`.conductor/` line outside the block is the host's: it is reported, never edited.
+`.conductor/` line outside the block is the host's: it is reported, never edited. The warning says to write it as
+`.conductor/*` and keep it above the block: below it, the host line is the last match and hides the memory again, so
+a `.conductor/*` line found there is reported too.
 
 ### Symlinks
 

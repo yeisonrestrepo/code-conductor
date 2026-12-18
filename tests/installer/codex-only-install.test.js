@@ -153,6 +153,28 @@ describe('Codex-only install layout (FEAT-085)', () => {
     expect(out.warned.some((m) => m.includes('hides .conductor/memory/project.md'))).toBe(true);
   });
 
+  // Each expectation is git's own answer, so the warning and what git ignores cannot drift apart.
+  it.each([
+    ['.conductor/*', 'above', false],
+    ['.conductor/*', 'below', true],
+    ['/.conductor/*', 'below', true],
+    ['.conductor/', 'above', true],
+    ['.conductor/', 'below', true],
+    ['/.conductor/', 'above', true],
+    ['.conductor/**', 'above', true],
+  ])('a host line %s %s the block: warns %s, as git check-ignore says', (line, where, hidden) => {
+    deployProject(ROOT, project, { ...capture().opts, codex: true });
+    const block = read('.gitignore');
+    writeFileSync(join(project, '.gitignore'), where === 'above' ? `${line}\n\n${block}` : `${block}\n${line}\n`);
+    const out = capture();
+    deployProject(ROOT, project, { ...out.opts, codex: true });
+    const warned = out.warned.filter((m) => m.includes('hides .conductor/memory/project.md'));
+    expect(warned).toEqual(hidden ? [`code-conductor: .gitignore has the line "${line}", which hides .conductor/memory/project.md from git; to commit project memory, write it as ".conductor/*" and keep it above the block "# Code Conductor (added by the installer; safe to keep)"`] : []);
+    const git = (args) => spawnSync('git', args, { cwd: project, encoding: 'utf8' });
+    if (git(['init', '-q']).status !== 0) return;
+    expect(git(['check-ignore', '-q', '.conductor/memory/project.md']).status).toBe(hidden ? 0 : 1);
+  });
+
   it('keeps an existing .claude/, copies its memory once and lists what Codex no longer uses', () => {
     mkdirSync(join(project, '.claude', 'memory'), { recursive: true });
     mkdirSync(join(project, '.claude', 'hooks'), { recursive: true });
