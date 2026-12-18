@@ -13,6 +13,9 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 const HOOK_TIMEOUT_MS = 10000;
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const HOOKS = ['verbosity-remind.sh', 'context-guard.sh'];
+// FEAT-087: Codex fires PostCompact after a compaction; the unchanged Claude Code hook resets the
+// turn counter. Codex's handling of PostCompact output is not measured, so nothing is printed.
+const COMPACT_HOOK = 'post-compact.sh';
 
 // On Windows the `bash` on PATH may be the WSL launcher, which cannot run a native path
 // (BUG-062). Git for Windows keeps bash.exe three levels above its exec path
@@ -51,9 +54,19 @@ export function contextFor(input) {
   return HOOKS.map((name) => runHook(bash, name, input)).filter(Boolean).join('\n');
 }
 
+function eventOf(input) {
+  try { return JSON.parse(input)?.hook_event_name; } catch { return undefined; }
+}
+
 export function main() {
+  let input = '';
+  try { input = readFileSync(0, 'utf8'); } catch { return; }
+  if (eventOf(input) === 'PostCompact') {
+    try { runHook(findBash(), COMPACT_HOOK, input); } catch { /* advisory: fail open */ }
+    return;
+  }
   let context = '';
-  try { context = contextFor(readFileSync(0, 'utf8')); } catch { context = ''; }
+  try { context = contextFor(input); } catch { context = ''; }
   if (!context) return;
   process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: 'UserPromptSubmit', additionalContext: context } }));
 }

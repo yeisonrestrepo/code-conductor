@@ -325,7 +325,15 @@ describe('committed Codex skills (BUG-117)', () => {
   const files = dirs.map((d) => [`${d}/SKILL.md`]);
   const read = (rel) => readFileSync(join(skillsDir, rel), 'utf8');
   it.each(files)('%s says nothing about Claude Code and names no excluded command', (rel) => {
-    for (const token of ['Claude Code', 'written for', 'cc-metrics']) expect(read(rel)).not.toContain(token);
+    for (const token of ['Claude Code', 'written for', ...CODEX_EXCLUDED]) expect(read(rel)).not.toContain(token);
+  });
+  // FEAT-087: cc-metrics ships again and runs the reader in its Codex mode.
+  it('ships cc-metrics running the reader with --codex and naming Codex\'s session files (FEAT-087)', () => {
+    const text = read('cc-metrics/SKILL.md');
+    expect(text).toContain('node "$M" --codex \'$ARGUMENTS\'');
+    expect(text).toContain('$CODEX_HOME/sessions');
+    expect(text).not.toContain('main checkout');
+    expect(CODEX_EXCLUDED).toEqual([]);
   });
   const forbidden = ['Skill(', 'Agent(', 'subagent_type', 'CLAUDE_CODE_', '`Explore`', '~/.claude/skills', 'brainstorming', 'writing-plans', 'subagent-driven-development', 'Superpowers skill', '`Agent`', 'SendMessage', 'SubagentHandback'];
   it.each(files)('%s names no tool, skill, agent or variable the Codex install lacks', (rel) => {

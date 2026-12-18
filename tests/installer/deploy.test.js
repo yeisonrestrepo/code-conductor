@@ -7,7 +7,7 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { assertAssets, deployGlobal, deployProject, chmodHooks, assertMergeTargets } from '../../lib/installer/deploy.mjs';
 import { SENTINEL_START, SENTINEL_END, GITIGNORE_HEADER } from '../../lib/installer/merge-md.mjs';
-import { PREAMBLE } from '../../lib/installer/harness-commands.mjs';
+import { CODEX_EXCLUDED, PREAMBLE } from '../../lib/installer/harness-commands.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const LEGACY_STUB = readFileSync(join(ROOT, 'tests', 'fixtures', 'legacy-project-memory-stub.md'), 'utf8');
@@ -948,7 +948,7 @@ describe('deployProject: Codex hook (FEAT-048, BUG-094)', () => {
   const OURS_CONTEXT = TEMPLATE_HOOKS.UserPromptSubmit[0];
   const LEGACY = { matcher: '.*', hooks: [{ type: 'command', command: 'node .claude/hooks/pre-tool-use.mjs' }] };
   const SHIPPED_HOOKS = `${JSON.stringify({ hooks: { PreToolUse: [OURS], UserPromptSubmit: [OURS_CONTEXT] } }, null, 2)}\n`;
-  const CONTEXT_INSTALLED = 'code-conductor: installed the Codex context hooks (verbosity, context guard) in .codex/hooks.json';
+  const CONTEXT_INSTALLED = 'code-conductor: installed the Codex context hooks (verbosity, context guard, compaction reset) in .codex/hooks.json';
   const INSTALLED = 'code-conductor: installed the Codex guard hook in .codex/hooks.json; trust it once in Codex with /hooks';
   const REPLACED = 'code-conductor: replaced the old Codex guard hook in .codex/hooks.json; Codex asks for trust again after this edit, so the guards are not enforced until you re-trust the hooks in Codex with /hooks';
   const UPDATED = 'code-conductor: updated the Codex hooks in .codex/hooks.json; Codex asks for trust again after this edit, so the guards are not enforced until you re-trust the hooks in Codex with /hooks';
@@ -993,6 +993,22 @@ describe('deployProject: Codex hook (FEAT-048, BUG-094)', () => {
     expect(JSON.parse(written).hooks.UserPromptSubmit).toEqual([mine, OURS_CONTEXT]);
     deployProject(asset, home, { ...capture().opts, codex: true });
     expect(readFileSync(join(home, HOOKS_REL), 'utf8')).toBe(written);
+  });
+  it('adds the PostCompact entry to an earlier install and says Codex needs a re-trust (FEAT-087)', () => {
+    const shipped = readFileSync(join(ROOT, 'project-template', HOOKS_REL), 'utf8');
+    writeFileSync(join(asset, 'project-template', HOOKS_REL), shipped);
+    mkdirSync(join(home, '.codex'), { recursive: true });
+    writeFileSync(join(home, HOOKS_REL), SHIPPED_HOOKS);
+    const out = capture();
+    deployProject(asset, home, { ...out.opts, codex: true });
+    const hooks = JSON.parse(readFileSync(join(home, HOOKS_REL), 'utf8')).hooks;
+    expect(hooks.PostCompact).toEqual(TEMPLATE_HOOKS.PostCompact);
+    expect(hooks.UserPromptSubmit).toEqual([OURS_CONTEXT]);
+    expect(out.said).toContain(UPDATED);
+    const again = capture();
+    deployProject(asset, home, { ...again.opts, codex: true });
+    expect(JSON.parse(readFileSync(join(home, HOOKS_REL), 'utf8')).hooks.PostCompact).toHaveLength(1);
+    expect(again.said).toContain(INSTALLED);
   });
   it('ships a UserPromptSubmit bootstrap that targets the context adapter and never the guard', () => {
     const command = OURS_CONTEXT.hooks[0].command;
@@ -1147,7 +1163,10 @@ describe('deployProject: cc-* commands for Antigravity and Codex (FEAT-048)', ()
     expect(readFileSync(join(home, WORKFLOW), 'utf8')).toBe('workflow\n');
   });
 
-  // BUG-117: an earlier install shipped cc-metrics, which cannot run on Codex.
+  // BUG-117: an earlier install may have shipped a skill that cannot run on Codex. No real
+  // command is excluded since FEAT-088, so these tests exclude a made-up one.
+  beforeEach(() => { CODEX_EXCLUDED.push('cc-retired'); });
+  afterEach(() => { CODEX_EXCLUDED.pop(); });
   const oldRender = (name, eol = '\n') => ['---', `name: ${name}`, '---', '', PREAMBLE, '', 'body', ''].join(eol);
   const writeSkill = (name, text) => {
     mkdirSync(join(home, '.agents', 'skills', name), { recursive: true });
@@ -1164,28 +1183,35 @@ describe('deployProject: cc-* commands for Antigravity and Codex (FEAT-048)', ()
     expect(readFileSync(join(skillDir('cc-orchestrate'), 'SKILL.md'), 'utf8')).toBe('skill\n');
     expect([...out.said, ...out.warned].join('\n')).not.toContain('cc-orchestrate');
   });
-  it('removes an unchanged earlier cc-metrics render with CRLF endings (BUG-117)', () => {
+  it('removes an unchanged earlier cc-retired render with CRLF endings (BUG-117)', () => {
     const out = capture();
-    writeSkill('cc-metrics', oldRender('cc-metrics', '\r\n'));
+    writeSkill('cc-retired', oldRender('cc-retired', '\r\n'));
     deployProject(asset, home, { ...out.opts, codex: true });
-    expect(existsSync(skillDir('cc-metrics'))).toBe(false);
-    expect(out.said).toContain('code-conductor: removed the cc-metrics Codex skill, which cannot run on Codex');
+    expect(existsSync(skillDir('cc-retired'))).toBe(false);
+    expect(out.said).toContain('code-conductor: removed the cc-retired Codex skill, which cannot run on Codex');
   });
   it('leaves an edited earlier render in place with a warning (BUG-117)', () => {
     const out = capture();
+    writeSkill('cc-retired', oldRender('cc-retired'));
+    writeFileSync(join(skillDir('cc-retired'), 'notes.md'), 'mine');
+    deployProject(asset, home, { ...out.opts, codex: true });
+    expect(existsSync(join(skillDir('cc-retired'), 'SKILL.md'))).toBe(true);
+    expect(existsSync(join(skillDir('cc-retired'), 'notes.md'))).toBe(true);
+    expect(out.warned).toContain(leftLine('cc-retired'));
+  });
+  it('neither removes nor warns about an earlier cc-metrics render, which ships on Codex again (FEAT-087)', () => {
+    const out = capture();
     writeSkill('cc-metrics', oldRender('cc-metrics'));
-    writeFileSync(join(skillDir('cc-metrics'), 'notes.md'), 'mine');
     deployProject(asset, home, { ...out.opts, codex: true });
     expect(existsSync(join(skillDir('cc-metrics'), 'SKILL.md'))).toBe(true);
-    expect(existsSync(join(skillDir('cc-metrics'), 'notes.md'))).toBe(true);
-    expect(out.warned).toContain(leftLine('cc-metrics'));
+    for (const line of [...out.said, ...out.warned]) expect(line).not.toContain('cc-metrics');
   });
   it('leaves a render without the old preamble in place with a warning (BUG-117)', () => {
     const out = capture();
-    writeSkill('cc-metrics', 'my own\n');
+    writeSkill('cc-retired', 'my own\n');
     deployProject(asset, home, { ...out.opts, codex: true });
-    expect(readFileSync(join(skillDir('cc-metrics'), 'SKILL.md'), 'utf8')).toBe('my own\n');
-    expect(out.warned).toContain(leftLine('cc-metrics'));
+    expect(readFileSync(join(skillDir('cc-retired'), 'SKILL.md'), 'utf8')).toBe('my own\n');
+    expect(out.warned).toContain(leftLine('cc-retired'));
   });
   it('no earlier render: nothing removed or reported (BUG-117)', () => {
     const out = capture();
@@ -1201,9 +1227,9 @@ describe('deployProject: cc-* commands for Antigravity and Codex (FEAT-048)', ()
     expect(readFileSync(join(skillDir('critical-review'), 'SKILL.md'), 'utf8')).toBe('host');
   });
   it('removes nothing without the codex option (BUG-117)', () => {
-    writeSkill('cc-metrics', oldRender('cc-metrics'));
+    writeSkill('cc-retired', oldRender('cc-retired'));
     deployProject(asset, home, { ...capture().opts, antigravity: true });
-    expect(existsSync(join(skillDir('cc-metrics'), 'SKILL.md'))).toBe(true);
+    expect(existsSync(join(skillDir('cc-retired'), 'SKILL.md'))).toBe(true);
   });
 });
 
