@@ -23,12 +23,17 @@ What the code shows about these failures:
    with `timeout: 60000` (`runIn`, `claudeStdout`, `forced` and the direct guard runs).
    `tests/helpers/orchestrate-fixture.js` spawns the CLI with `timeout: 30000`, and
    `tests/helpers/orch-inproc.js` waits up to 60000 ms (`Atomics.wait`) for an in-process verb.
-2. **A synchronous call blocks vitest's own timer.** `spawnSync` and `Atomics.wait` block the
-   worker's event loop, so vitest cannot stop the test at 30 s. It waits until the call returns,
-   then reports only `Test timed out in 30000ms`. A test whose child never finishes therefore
-   takes as long as the child's own bound (60 s in `codex-guard`, which matches both specimens).
-   The failure message never names the process, its exit signal or its stderr, because the
-   result that holds them is discarded once vitest has already failed the test on time.
+2. **A synchronous call blocks vitest's own timer, and the hung result is lost in an assertion.**
+   `spawnSync` and `Atomics.wait` block the worker's event loop, so vitest cannot stop the test at
+   30 s. A test whose child never finishes therefore takes as long as the child's own bound (60 s
+   in `codex-guard`, which matches both specimens). What the test then reports depends on how it
+   ends. In the installed `@vitest/runner` (`dist/chunk-artifact.js`, the `withTimeout` wrapper), a
+   synchronous test that throws is rejected with its own error whatever the elapsed time; only a
+   test that *returns normally* after its limit is failed with `Test timed out in 30000ms`. A
+   killed `codex-guard` child comes back with `status: null` and `error.code === 'ETIMEDOUT'`, and
+   the first helper that reads it (`verdict`, line 69, `decisionOf`, line 239, or `claudeStdout`'s
+   `expect(res.status).toBe(0)`) fails with `expected null to be +0`. That message names no
+   process, no exit signal and no stderr: the result holding them is dropped by the assertion.
 3. **Which 60 s limit fired cannot be told apart today.** The test's 60 s limit kills the shell or
    `node` that it started. The adapter's `GUARD_TIMEOUT_MS` (60000,
    `project-template/.codex/hooks/conductor-guard.mjs`) bounds the guard process inside it, and
@@ -77,15 +82,29 @@ shows. Where running the child again is safe, it retries one hung attempt.
    role corpus, and the tool probe) goes through `spawnWatched`. These runs produce a verdict for a
    payload, and the only state they leave is the stub guard's record file (`payloads.jsonl`, which
    the stub appends to on every run and many tests read whole: `toHaveLength`, `toEqual` on the
-   full list). So a retry has to start from the record state the first attempt started from:
-   `runIn` and the direct guard runs read the record file of the project whose adapter or guard
-   the call runs before the first attempt (the adapter sets `CLAUDE_PROJECT_DIR` to the directory
-   two levels above its own file, `conductor-guard.mjs` line 24, so that is the `dir` the call's
-   command or guard path comes from, whatever its `cwd`), and
-   pass a `beforeRetry` that writes that content back, or deletes the file if it did not exist.
+   full list). So a retry has to start from the record state the first attempt started from. **The rule: every
+   `retryHung: true` call that runs a project's adapter or guard passes a `beforeRetry`.** That is
+   `runIn`, `claudeStdout`, `forced` and the direct guard runs, which is every retried call except
+   the tool probe. `forced` is not an exception: it imports the project's `conductor-guard.mjs`,
+   and the FEAT-090 tests (`codex-guard.test.js` lines 748 to 807) call it on `relayProject()`,
+   whose guard appends to `payloads.jsonl` (line 732) before the tests read the whole list
+   (`toEqual(['Bash', 'Read'])`, `toHaveLength(1)`). Before the first attempt, each of these calls
+   reads `payloads.jsonl` of the project whose adapter or guard it runs (the adapter sets
+   `CLAUDE_PROJECT_DIR` to the directory two levels above its own file, `conductor-guard.mjs` line
+   24, so that is the `dir` the call's command, guard path or imported module comes from, whatever
+   its `cwd`; the direct run through a link at line 929 reaches the same file through the link).
+   Its `beforeRetry` writes that content back, or deletes the file if it did not exist. For a
+   project with no recording guard the file never exists and the restore is a no-op, so the rule
+   needs no list of which projects record.
    With that, a second run of a killed attempt is the same check made again, and a test that reads
    the records sees exactly the runs of the attempt that answered. The default `attemptMs`
    (2 × 12 s = 24 s) keeps the rule `2 × attemptMs < test timeout` for the 30 s default.
+   **The tool probe** (line 132) runs while the `describe` is collected, outside any test, so
+   an error there fails the whole file. It goes through `spawnWatched` with `retryHung: true` and
+   no `beforeRetry` (it touches no project). If it hangs twice, it lets the error through and the
+   file fails with both reports. It does not treat the hang as "pwsh unavailable": that would turn
+   a hang into a silent skip of the pwsh row on the Windows legs, where the row runs today, and
+   the hang would leave no failure that names it.
    **The two 100-section tests** (`{ timeout: 90000 }`) make one call that runs the guard 100
    times in series, so their healthy duration is far above a single chain's. The plan measures
    that call's duration locally and sets their `attemptMs` to at least three times the measured
@@ -94,9 +113,14 @@ shows. Where running the child again is safe, it retries one hung attempt.
    with its report, before vitest's 90 s, and a healthy run is never killed by a limit sized for
    one chain. The plan records the measured duration and the value it chose.
 3. **The orchestrate fixtures use it with `retryHung: false`.** `orchestrate-fixture.js` spawns the
-   CLI (`timeout: 30000`) and git through `spawnWatched`, with `attemptMs` 25000. A verb or a git
-   command changes the fixture's state, so running it again is not the same check, and these
-   calls get the report without a retry.
+   CLI (`orch()`, `timeout: 30000` today) and git (`fixtureGit()`, no limit today) through
+   `spawnWatched`, with `attemptMs` 25000. A verb or a git command changes the fixture's state, so
+   running it again is not the same check, and these calls get the report without a retry. In
+   `orch()`, the hang report replaces today's `orchestrate spawn failed: <error message>` for a
+   timeout (that line also throws on `ETIMEDOUT` today, with only `spawnSync ... ETIMEDOUT` as its
+   text); a spawn error that is not a hang still throws `orchestrate spawn failed: …` as today.
+   `fixtureGit()` gains its first bound, 25 s; its callers keep reading `status`, `stdout` and
+   `stderr` from the unchanged result.
 4. **`orchInProcess` gets the same report and drops a stuck worker.** Its wait becomes 25000 ms.
    When no answer arrives, it terminates the worker and clears the session (the next call starts
    a new worker, so a late answer can never be read as another call's result). Then it throws
@@ -109,8 +133,12 @@ Choices the entry leaves open, and the ones taken:
 
 1. **Report, then retry once, only where a retry is the same check.** The entry wants a report
    and a shard that does not fail at random, and rejects "raising the limit alone". Raising the
-   limit is the wrong direction anyway: any bound above 30 s is invisible to vitest (Problem, point
-   2). A single retry of a hung, side-effect-free child, with the hang written to the log, removes
+   limit would not help anyway: a hang lasts as long as the bound, and the result is still lost in
+   an assertion (Problem, point 2). The report alone needs no particular bound, since a thrown
+   `Error` reaches vitest's output whatever the elapsed time. The bound matters for the retry: a
+   test that passes on its second attempt returns normally, and vitest fails a test that returns
+   after its limit with `Test timed out`, so the two attempts must fit inside the test's timeout
+   (`2 × attemptMs < timeout`). A single retry of a hung, side-effect-free child, with the hang written to the log, removes
    the random failure without hiding it. A child that hangs every time still fails the test, with
    both reports.
 2. **12 s per attempt.** A healthy chain in this file takes well under a second (978 tests in about
@@ -155,7 +183,8 @@ Choices the entry leaves open, and the ones taken:
 ### Error cases
 
 1. **Both attempts hang (`codex-guard`).** The test fails with an `Error` holding both reports,
-   after about 24 s. vitest's own timeout does not fire first.
+   after about 24 s. vitest reports that error as the test's failure: a synchronous test that
+   throws is rejected with its own error, not with `Test timed out` (Problem, point 2).
 2. **A hung orchestrate spawn or git call.** The test fails at 25 s with one report.
 3. **A hung in-process verb.** The test fails at 25 s with the in-process report. The worker is
    terminated, and the next call in the file gets a new worker and that worker's answer. The old
@@ -197,8 +226,10 @@ so `tools/skip-baseline.json` does not change.
   the text of the stub script written at `codex-guard.test.js` line 734, which runs inside a child
   and is not a test-side call.
 - [ ] **AC7.** Every `attemptMs` passed in `codex-guard.test.js` with `retryHung: true` keeps
-  `2 × attemptMs` below the timeout of the test that makes the call. Checked in the plan's
-  verification step.
+  `2 × attemptMs` below the timeout of the test that makes the call, and every `retryHung: true`
+  call there except the tool probe passes a `beforeRetry` that restores the project's
+  `payloads.jsonl` (`runIn`, `claudeStdout`, `forced`, the direct guard runs). Checked in the
+  plan's verification step.
 - [ ] **AC8.** With `retryHung: true` and a `beforeRetry`, a child that appends a line to a file and
   hangs on its first run, then appends and exits 0 on its second, leaves exactly one line in the
   file when `beforeRetry` restores the file's content from before the call; `beforeRetry` is called
@@ -239,10 +270,12 @@ so `tools/skip-baseline.json` does not change.
   `.github/workflows/`, `tools/skip-baseline.json`, the records.
 - **Runtime:** a healthy run is unchanged. A hung `codex-guard` child now costs about 12 s instead
   of 60 s, and a hung orchestrate call 25 s instead of 30 to 60 s.
-- **Known risk:** a retry restores the stub's record file before it runs (Solution, point 2), but
-  on Windows a `node` left over from the killed attempt (next risk) could still append to it after
-  the restore. It would have to be the stub guard itself that hung past its own write, and the
-  stub does nothing after writing but print one line. The plan lists every assertion that reads
+- **Known risk:** a retry restores the record file before it runs, for every retried call that runs
+  a project's adapter or guard, `forced` included (Solution, point 2), but on Windows a `node` left
+  over from the killed attempt (next risk) could still append to it after the restore. It would
+  have to be the recording guard itself that hung past its own write; the stub at line 321 does
+  nothing after writing but print one line, and the relay guard at line 732 only waits for the
+  real guard and prints its answer. The plan lists every assertion that reads
   `recorded(dir)` so a stray record would be visible as that test's failure, not a silent pass.
 - **Known risk:** on Windows, killing the shell at 12 s does not kill a `node` started under it. The
   orphan ends by itself at the adapter's 60 s bound, and it holds no file the test reads.
