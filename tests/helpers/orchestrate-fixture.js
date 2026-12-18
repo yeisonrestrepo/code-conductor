@@ -45,10 +45,12 @@ afterEach(() => {
 });
 
 // Through the CLI's real contract: verb on argv, hand-back on stdin, this session's id in env.
-export function orch(args, { input = '', sid = 'sess-1' } = {}) {
+export function orch(args, { input = '', sid = 'sess-1', env: extra = {} } = {}) {
   const env = { ...cleanGitEnv(), HOME: home, USERPROFILE: home };
   delete env.CLAUDE_CODE_SESSION_ID;
+  delete env.CODEX_SESSION_ID;
   if (sid !== null) env.CLAUDE_CODE_SESSION_ID = sid;
+  Object.assign(env, extra);
   const r = spawnSync(process.execPath, [script, ...args], { cwd: root, env, input, encoding: 'utf8', timeout: 30000 });
   if (r.error) throw new Error(`orchestrate spawn failed: ${r.error.message}`);
   return { status: r.status, out: r.stdout.trim(), err: r.stderr.trim() };
@@ -59,6 +61,7 @@ export function orch(args, { input = '', sid = 'sess-1' } = {}) {
 export function step(args, { input = '', sid = 'sess-1' } = {}) {
   const env = { ...cleanGitEnv(), HOME: home, USERPROFILE: home };
   delete env.CLAUDE_CODE_SESSION_ID;
+  delete env.CODEX_SESSION_ID;
   if (sid !== null) env.CLAUDE_CODE_SESSION_ID = sid;
   const r = orchInProcess(script, args, { cwd: root, env, input });
   return { status: r.status, out: r.stdout.trim(), err: r.stderr.trim() };

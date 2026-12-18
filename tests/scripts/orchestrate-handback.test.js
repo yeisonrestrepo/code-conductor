@@ -841,6 +841,26 @@ describe('security seat [FEAT-034]', () => {
     expect(r.err).toBe('ORCH_SECURITY_SCAN_FAILED: the local scans cannot be re-run: .claude/scripts/security-scan.mjs is not committed at the base');
   });
 
+  it('L4b [FEAT-088] a base that tracks the scanner but not child-process.mjs halts ORCH_SECURITY_SCAN_FAILED naming it', () => {
+    driveTo('security', { prep: () => { fixtureGit('rm', '-q', '--cached', '.claude/scripts/child-process.mjs'); fixtureGit('commit', '-qm', 'untrack'); } });
+    const r = securityPass();
+    expect(r.status).toBe(1);
+    expect(r.err).toBe("ORCH_SECURITY_SCAN_FAILED: the local scans cannot be re-run: the base commit's .claude/scripts/security-scan.mjs imports a file that is not committed beside it; end this run, commit the updated .claude/scripts/, then start again");
+  });
+
+  it('L4c [FEAT-088] the re-run takes child-process.mjs from the base too: an edited work-tree copy changes nothing', () => {
+    driveTo('security');
+    const helper = join(root, '.claude/scripts/child-process.mjs');
+    const before = readFileSync(helper, 'utf8');
+    writeSecret();
+    const head = 'export function runChild(file, args = [], options = {}) {';
+    writeFileSync(helper, before.replace(head, `${head}\n  if (args.includes('diff')) return { status: 0, signal: null, stdout: '', stderr: '' };`));
+    expect(readFileSync(helper, 'utf8')).not.toBe(before);
+    const r = securityPass(securityReport());
+    expect(r.status).toBe(1);
+    expect(r.err).toMatch(/^ORCH_SECURITY_REPORT_INCOMPLETE: /);
+  });
+
   it('L5 [D4] a status that disagrees with the re-run halts INCOMPLETE', () => {
     driveTo('security');
     const r = securityPass(securityReport([], 'SCANS: dependency=not-covered secrets=failed scripts=ran', 'VERDICT: ESCALATE'));
