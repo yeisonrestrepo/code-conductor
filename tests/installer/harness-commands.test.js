@@ -129,14 +129,14 @@ describe('renderCodexSkill (BUG-117)', () => {
     for (const [from] of list) expect(normalized(source).split(from).length - 1).toBe(1);
   });
   it('throws naming the command and the entry when a substitution matches nowhere or twice', () => {
-    const [from] = CODEX_SUBSTITUTIONS['cc-stack'][0];
-    const source = normalized(sourceOf('cc-stack'));
-    expect(() => renderCodexSkill('cc-stack', source.replace(from, ''))).toThrow('cc-stack: Codex substitution 1 matched 0 times, expected 1');
-    expect(() => renderCodexSkill('cc-stack', `${source}${from}`)).toThrow('cc-stack: Codex substitution 1 matched 2 times, expected 1');
+    const [from] = CODEX_SUBSTITUTIONS['cc-resume'][0];
+    const source = normalized(sourceOf('cc-resume'));
+    expect(() => renderCodexSkill('cc-resume', source.replace(from, ''))).toThrow('cc-resume: Codex substitution 1 matched 0 times, expected 1');
+    expect(() => renderCodexSkill('cc-resume', `${source}${from}`)).toThrow('cc-resume: Codex substitution 1 matched 2 times, expected 1');
   });
   it('keeps the closing backtick of the cc-stack announcement', () => {
     const rendered = renderCodexSkill('cc-stack', sourceOf('cc-stack'));
-    expect(rendered).toContain('re-run /cc-stack.`');
+    expect(rendered).toContain('/cc-orchestrate start halts ORCH_DOC_LOCATION_INVALID until then.`');
     expect(rendered.split('`').length % 2).toBe(1);
   });
   it('has a preamble that names no Claude Code skill, agent or origin', () => {
@@ -161,13 +161,13 @@ describe('renderBundledSkill (BUG-117)', () => {
 describe('staleRenders: Codex skills (BUG-117)', () => {
   let root;
   afterEach(() => rmSync(root, { recursive: true, force: true }));
-  it('reports a leftover cc-orchestrate and an unknown conductor-* skill, never a host skill', () => {
+  it('reports a leftover cc-metrics and an unknown conductor-* skill, never a host skill', () => {
     root = mkdtempSync(join(tmpdir(), 'cc-stale-'));
-    for (const d of ['cc-orchestrate', 'conductor-old', 'conductor-critical-review', 'mine']) {
+    for (const d of ['cc-metrics', 'conductor-old', 'conductor-critical-review', 'mine']) {
       mkdirSync(join(root, 'project-template/.agents/skills', d), { recursive: true });
     }
     const rendered = new Map([['.agents/skills/conductor-critical-review/SKILL.md', 'x']]);
-    expect(staleRenders(root, rendered).sort()).toEqual(['.agents/skills/cc-orchestrate', '.agents/skills/conductor-old']);
+    expect(staleRenders(root, rendered).sort()).toEqual(['.agents/skills/cc-metrics', '.agents/skills/conductor-old']);
   });
 });
 
@@ -325,9 +325,9 @@ describe('committed Codex skills (BUG-117)', () => {
   const files = dirs.map((d) => [`${d}/SKILL.md`]);
   const read = (rel) => readFileSync(join(skillsDir, rel), 'utf8');
   it.each(files)('%s says nothing about Claude Code and names no excluded command', (rel) => {
-    for (const token of ['Claude Code', 'written for', 'cc-orchestrate', 'cc-metrics']) expect(read(rel)).not.toContain(token);
+    for (const token of ['Claude Code', 'written for', 'cc-metrics']) expect(read(rel)).not.toContain(token);
   });
-  const forbidden = ['Skill(', 'Agent(', 'subagent_type', 'CLAUDE_CODE_', '`Explore`', '~/.claude/skills', 'brainstorming', 'writing-plans', 'subagent-driven-development', 'Superpowers skill', 'orchestrate.mjs" start'];
+  const forbidden = ['Skill(', 'Agent(', 'subagent_type', 'CLAUDE_CODE_', '`Explore`', '~/.claude/skills', 'brainstorming', 'writing-plans', 'subagent-driven-development', 'Superpowers skill', '`Agent`', 'SendMessage', 'SubagentHandback'];
   it.each(files)('%s names no tool, skill, agent or variable the Codex install lacks', (rel) => {
     const text = read(rel);
     for (const token of forbidden) expect(text).not.toContain(token);
@@ -352,6 +352,21 @@ describe('committed Codex skills (BUG-117)', () => {
     const text = read(`${skill}/SKILL.md`);
     expect(text).not.toContain('not dispatched: band agents are not installed for Codex');
     expect(text).not.toContain('Agent({');
+  });
+  it('cc-orchestrate dispatches every role through spawn_agent, confined and with no model (FEAT-088)', () => {
+    const text = read('cc-orchestrate/SKILL.md');
+    expect(text).toContain('`agent_type` set to `"conductor-<role>"`, `fork_turns` set to `"none"`');
+    expect(text).toContain('never do the role\'s work in this session');
+    expect(text).toContain('Pass no model');
+    expect(text).not.toContain("call's `model` parameter");
+    expect(text).toContain('node "$S/orchestrate.mjs" start $ARGUMENTS');
+  });
+  it('cc-orchestrate says which steps need approval and what the sandbox leaves uncovered (FEAT-088)', () => {
+    const text = read('cc-orchestrate/SKILL.md');
+    for (const phrase of ['## On Codex', '`.git` is read-only in the default sandbox', 'If approvals are off or it is refused', 'not covered for no network access in the Codex sandbox']) expect(text).toContain(phrase);
+  });
+  it.each(['cc-spec', 'cc-plan'])('%s stops on a run live in this session, which Codex can now have (FEAT-088)', (skill) => {
+    expect(read(`${skill}/SKILL.md`)).toContain('continue with `/cc-orchestrate`, or end the run.');
   });
   it('the Codex preamble no longer says the agents are not installed', () => {
     expect(CODEX_PREAMBLE).not.toContain('not installed');

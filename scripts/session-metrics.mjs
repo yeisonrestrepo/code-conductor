@@ -4,7 +4,7 @@
 // Every failure degrades to a named note on stdout and exit 0, never a wrong number.
 import { createReadStream, existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { createInterface } from 'node:readline';
-import { execFileSync } from 'node:child_process';
+import { runChild } from './child-process.mjs';
 import { homedir } from 'node:os';
 import { basename, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -359,12 +359,9 @@ export async function run({ dir, root, env = process.env, home = homedir() }) {
 }
 
 function projectRoot() {
-  try {
-    const top = execFileSync('git', ['rev-parse', '--show-toplevel'],
-      { encoding: 'utf8', timeout: 2000, stdio: ['ignore', 'pipe', 'ignore'] }).trim();
-    if (top) return top;
-  } catch { /* not a git checkout: fall back to cwd */ }
-  return process.cwd();
+  const git = runChild('git', ['rev-parse', '--show-toplevel'], { encoding: 'utf8', timeout: 2000 });
+  const top = git.status === 0 ? git.stdout.trim() : '';
+  return top || process.cwd(); // not a git checkout: fall back to cwd
 }
 
 // The command passes $ARGUMENTS as one quoted word so a path with spaces survives the shell,

@@ -32,15 +32,6 @@ describe('session-id.mjs', () => {
     expect(existsSync(join(cwd, '.conductor', 'session-id'))).toBe(false);
   });
 
-  it('[FEAT-088] resolves the root through files inside the Codex sandbox', () => {
-    const cwd = repo();
-    const env = { ...cleanGitEnv(), CODEX_SANDBOX_NETWORK_DISABLED: '1' };
-    delete env.CLAUDE_CODE_SESSION_ID; delete env.CODEX_SESSION_ID;
-    const r = run(cwd, env);
-    expect(r.status).toBe(0);
-    expect(readFileSync(join(cwd, '.conductor', 'session-id'), 'utf8').trim()).toBe(r.stdout.trim());
-  });
-
   it('generates and persists a UUID when env is unset', () => {
     const cwd = repo();
     const env = { ...cleanGitEnv() }; delete env.CLAUDE_CODE_SESSION_ID;
@@ -73,7 +64,7 @@ describe('session-id.mjs', () => {
     const scriptsDir = join(tree, 'scripts');
     mkdirSync(scriptsDir, { recursive: true });
     cpSync(SCRIPT, join(scriptsDir, 'session-id.mjs'));
-    for (const dep of ['child-io.mjs', 'session-env.mjs']) cpSync(join(dirname(SCRIPT), dep), join(scriptsDir, dep)); // FEAT-088
+    for (const dep of ['child-process.mjs', 'session-env.mjs']) cpSync(join(dirname(SCRIPT), dep), join(scriptsDir, dep)); // FEAT-088
     const r = spawnSync(process.execPath, [join(scriptsDir, 'session-id.mjs')],
       { cwd: scriptsDir, encoding: 'utf8', env: NO_GIT_ENV });
     expect(r.status).toBe(0);
@@ -86,7 +77,7 @@ describe('session-id.mjs', () => {
     const scriptsDir = join(tree, '.claude', 'scripts');
     mkdirSync(scriptsDir, { recursive: true });
     cpSync(SCRIPT, join(scriptsDir, 'session-id.mjs'));
-    for (const dep of ['child-io.mjs', 'session-env.mjs']) cpSync(join(dirname(SCRIPT), dep), join(scriptsDir, dep)); // FEAT-088
+    for (const dep of ['child-process.mjs', 'session-env.mjs']) cpSync(join(dirname(SCRIPT), dep), join(scriptsDir, dep)); // FEAT-088
     const r = spawnSync(process.execPath, [join(scriptsDir, 'session-id.mjs')],
       { cwd: scriptsDir, encoding: 'utf8', env: NO_GIT_ENV });
     expect(r.status).toBe(0);

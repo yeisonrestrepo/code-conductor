@@ -30,7 +30,7 @@ export class DocsSyncError extends Error {
 // -c core.quotepath=off keeps non-ASCII paths literal; every call is an argument array, never a shell.
 function git(root, args) {
   const r = runChild('git', ['-c', 'core.quotepath=off', ...args], { cwd: root, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
-  return { status: r.status, out: r.stdout ?? '', err: r.stderr ?? '' };
+  return { status: r.status, out: r.stdout ?? '', err: r.stderr || (r.error?.message ?? '') };
 }
 const nulList = (text) => text.split('\0').filter(Boolean);
 

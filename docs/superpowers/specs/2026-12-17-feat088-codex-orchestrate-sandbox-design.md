@@ -1,87 +1,69 @@
-# FEAT-088: Scripts that work inside Codex's sandbox, and a run bound to Codex's session id
+# FEAT-088: `cc-orchestrate` on Codex, and scripts that work inside its sandbox
 
-**Item:** `[FEAT-088]` (issue #506). Pillar 5: infrastructure, ecosystem and QA. Needs #503 (`[BUG-120]`) and #505
-(`[FEAT-089]`) for its third part only.
+**Item:** `[FEAT-088]` (issue #506). Pillar 5: infrastructure, ecosystem and QA. Builds on `[BUG-120]` (the Codex
+guard adapter) and `[FEAT-089]` (the band agents on Codex and `scripts/child-process.mjs`), both on `main`.
 
 ## Problem
 
-Three things keep `cc-orchestrate` off Codex (issue #506):
+Three things keep `cc-orchestrate` off Codex:
 
 1. `orchestrate.mjs` binds a run to `CLAUDE_CODE_SESSION_ID`, which Codex never sets. Codex sets `CODEX_SESSION_ID`
-   in every shell command, and the same value reaches its hooks as `session_id`, which is the binding Guard 6 needs.
-2. In Codex's default sandbox (network access off), Linux blocks a call Node needs to give a child process piped
-   stdio ([openai/codex#64509](https://github.com/openai/codex/issues/64509)). `spawnSync` returns `EPERM`, often
-   with empty output, or hangs. Nine bundled scripts start child processes: `conductor-db`, `docs-sync`,
-   `orchestrate`, `release`, `resume-read`, `security-scan`, `session-id`, `session-metrics` and `ticket`. The same
-   calls work when the child's stdin, stdout and stderr are files.
-3. `[BUG-117]` (D1) took the Codex render of `cc-orchestrate` off the install and made the installer remove it.
+   in every shell command, and the same value reaches its hooks as `session_id`, the binding Guard 6 needs.
+2. In Codex's default Linux sandbox a Node child process with piped output fails or hangs
+   ([openai/codex#64509](https://github.com/openai/codex/issues/64509)). `[FEAT-089]` moved four scripts to
+   `runChild`, which uses files. `conductor-db`, `resume-read`, `security-scan`, `session-id` and `session-metrics`
+   still use pipes, and so does the base commit's scanner that `handback security` re-runs (`[FEAT-089]` O6).
+3. `[BUG-117]` took the Codex render of `cc-orchestrate` off the install and made the installer remove it.
 
 ## Solution
 
-**One session id resolver.** `scripts/session-env.mjs` exports `sessionIdFrom(env)`: a non-blank `CODEX_SESSION_ID`
-(trimmed) wins, otherwise `CLAUDE_CODE_SESSION_ID` is returned untouched. `orchestrate.mjs`'s `cli` and
-`session-id.mjs` call it instead of reading `CLAUDE_CODE_SESSION_ID`. Codex wins when both are set because a Codex
-session started from a Claude Code terminal inherits `CLAUDE_CODE_SESSION_ID`, and binding to it would leave Guard 6
-watching the wrong session.
+**Session id.** `scripts/session-env.mjs` exports `sessionIdFrom(env)`: a non-blank `CODEX_SESSION_ID` (trimmed)
+wins, otherwise `CLAUDE_CODE_SESSION_ID` is returned untouched. `orchestrate.mjs` and `session-id.mjs` use it.
 
-**One child-process helper.** `scripts/child-io.mjs` exports `spawnSync` and `execFileSync` with
-`node:child_process`'s own signatures, so each of the nine scripts changes only its import line.
+**Child processes.** The other five scripts use `runChild`, so only `child-process.mjs` imports `node:child_process`.
+`security-scan.mjs` now imports `./child-process.mjs`, so `baseScan` takes both files from the base commit into one
+temporary directory: the change under scan can edit neither. A base that tracks the scanner and not the helper halts
+`ORCH_SECURITY_SCAN_FAILED` and names the file to commit. A base scanner from before this change still loads.
 
-- Outside the sandbox the call is `node:child_process`'s own, unchanged. Only an `EPERM` from it, which means the
-  child never started, is retried through files.
-- Inside the sandbox it goes through files up front, because the defect can hang rather than fail. Codex sets
-  `CODEX_SANDBOX_NETWORK_DISABLED=1` in every command it runs without network access, which is exactly when the
-  defect applies.
-- Through files: a private directory from `mkdtempSync` under `os.tmpdir()` (owner-only, random name), which the
-  workspace-write sandbox lets the agent write. A piped stdin slot reads a file holding `options.input` (empty when
-  there is none), and piped stdout and stderr slots write files. A slot set to `ignore`, `inherit` or an fd is
-  passed through. The result has the shape `spawnSync` returns, decoded by `options.encoding`. The directory is
-  removed on every path, a missing command included.
-- With no temporary directory (a read-only sandbox), the call fails with `error.code` `CHILD_IO_NO_TEMP` and a
-  message naming the directory and the cause, instead of an empty result.
+**A named cause.** When a child cannot start, for example with no writable temporary directory, `orchestrate`,
+`docs-sync`, `release` and `resume-read` carry the error's message instead of an empty result.
 
-`orchestrate.mjs`'s `CONTROL_PLANE` gains `scripts/child-io.mjs` and `scripts/session-env.mjs`, the modules its
-imports now load.
+**The skill.** `cc-orchestrate` leaves `CODEX_EXCLUDED`, so the installer ships it and no longer removes it. Its
+render replaces each `Agent` dispatch with `spawn_agent`, `agent_type` `conductor-<role>` and `fork_turns` `"none"`,
+as `[FEAT-089]` does elsewhere, and adds an "On Codex" section. `cc-spec` and `cc-plan` keep their "a run is live in
+this session" stop, and `cc-stack` its `/cc-orchestrate start` sentence, since a Codex session can now hold a run.
 
 ## Decisions
 
-- **D1. The Codex render of `cc-orchestrate` is not restored in this change.** The render dispatches band agents and
-  relies on Guards 5 to 7, which Codex gets only from #505 and #503, both unmerged. Restoring it now would ship a
-  skill whose every dispatch fails, the reason `[BUG-117]` removed it, and would conflict with #505's edits to the
-  Codex preamble and substitutions. This answers the issue's third question: the helper and the resolver ship
-  first, because they fix skills that already ship on Codex. Restoring the render, and the skill's text for
-  approvals when `.git` is read-only, follow #505. **Needs owner OK.**
-- **D2. Codex wins when both ids are set.** No variable tells the two nestings apart, since both are inherited. The
-  issue names Codex inside Claude Code as the case to handle; the reverse (Claude Code started from a Codex shell)
-  would bind to the Codex id. **Needs owner OK.**
-- **D3. The halt reason with no id is unchanged** (`CLAUDE_CODE_SESSION_ID is absent or empty, ...`), so Claude
-  Code's halt text stays byte-identical.
-- **D4. File mode does not enforce `maxBuffer`.** Files have no buffer limit; no caller depends on `ENOBUFS`.
-- **D5. Sandbox detection uses `CODEX_SANDBOX_NETWORK_DISABLED`**, from Codex's source, not measured on this branch.
-  The `EPERM` retry covers a sandbox that does not set it, except the hang.
-- **D6. The `security` role's dependency scan without network** is left to the change that restores the skill,
-  since only a run on Codex reaches it; the role's `SCANS:` line already has a `dependency=not-covered` value.
+- **D1. Codex wins when both ids are set (needs owner OK).** No variable tells the two nestings apart, since both
+  are inherited. The issue names Codex inside a Claude Code terminal as the case to handle. The reverse, Claude Code
+  started from a Codex shell, would bind to the Codex id.
+- **D2. No network: the dependency scan is recorded as not covered (needs owner OK).** `start` reads
+  `CODEX_SANDBOX_NETWORK_DISABLED=1` and records `not-covered`, and the start line gives the reason. The variable's
+  name comes from Codex's source and has not been measured here. If Codex does not set it, the audit fails and the
+  run halts `ORCH_SECURITY_ESCALATE` or `ORCH_SECURITY_SCAN_FAILED`, as today.
+- **D3. Approvals (needs owner OK).** No step of a run commits. A commit the owner asks for, `--ticket` and the ticket
+  write-back request approval for that one command, and the skill stops when approvals are off or it is refused. It
+  never asks for network access for the whole sandbox.
+- **D4. `- Role models:` has no effect on Codex (needs owner OK).** Its values are Claude aliases. The skill passes no
+  model and says so. Naming Codex models in that line is a later item.
+- **D5. The halt reason with no id is unchanged,** so Claude Code's text stays as it is.
 
 ## Out of scope
 
-- The Codex render of `cc-orchestrate` and the retired-skills list (D1).
-- The live Codex suite (#511) proving a run end to end in the real sandbox.
+- The live Codex suite and its CI job (`[FEAT-091]`, #511), and Windows and macOS sessions.
 
 ## Acceptance criteria
 
-- [ ] **AC1.** `sessionIdFrom` returns a non-blank, trimmed `CODEX_SESSION_ID` over `CLAUDE_CODE_SESSION_ID`, and
-  `CLAUDE_CODE_SESSION_ID` untouched when there is no Codex id.
-- [ ] **AC2.** `orchestrate.mjs start` binds the run to `CODEX_SESSION_ID` when it is set, alone or with
-  `CLAUDE_CODE_SESSION_ID`, and halts `ORCH_NO_SESSION_ID` with the same reason as before when neither is.
-- [ ] **AC3.** `session-id.mjs` prints `CODEX_SESSION_ID` the same way, cacheless.
-- [ ] **AC4.** With `CODEX_SANDBOX_NETWORK_DISABLED=1`, `spawnSync` and `execFileSync` return the same result as
-  through pipes (input, stdout, stderr, status, encoding or Buffer, `null` for a slot that is not piped), and leave
-  no temporary files.
-- [ ] **AC5.** Without it, both return what `node:child_process` returns.
-- [ ] **AC6.** With no temporary directory, the call fails with `CHILD_IO_NO_TEMP` naming the cause.
-- [ ] **AC7.** Each of the nine scripts imports `./child-io.mjs`, and no script but `child-io.mjs` imports
-  `node:child_process`.
-- [ ] **AC8.** Inside the sandbox variable, a run starts, installs a role and ends, and records the same run as
-  outside it.
-- [ ] **AC9.** Claude Code's behaviour, halt codes and reasons included, is unchanged: every existing suite for the
-  nine scripts passes with only the fixture changes the new files need.
+- [x] **AC1.** `sessionIdFrom` follows the order above.
+- [x] **AC2.** `start` binds to `CODEX_SESSION_ID`, alone or beside `CLAUDE_CODE_SESSION_ID`, and with neither halts
+  `ORCH_NO_SESSION_ID` with the same reason as before. `session-id.mjs` prints the same id.
+- [x] **AC3.** A run started with `CODEX_SESSION_ID` is enforced by the real Codex adapter: the dispatch and a write to
+  `.conductor/` pass, a repository write and a nested dispatch are denied.
+- [x] **AC4.** Only `child-process.mjs` in `scripts/` imports `node:child_process`.
+- [x] **AC5.** `handback security` loads the scanner and its helper from the base commit, and names a missing helper.
+- [x] **AC6.** With the network off, `start` records and reports the dependency scan as not covered.
+- [x] **AC7.** With no temporary directory, `start` names the cause.
+- [x] **AC8.** The Codex render ships, names no Claude Code tool, and a re-install keeps it.
+- [ ] **AC9.** In a live Codex session, in the default sandbox, a run starts, installs a role, dispatches it and ends.
+  Pending `[FEAT-091]`.

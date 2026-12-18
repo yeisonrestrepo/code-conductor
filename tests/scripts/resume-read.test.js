@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { cleanGitEnv } from '../helpers/git-env.js';
 
+const CHILD = fileURLToPath(new URL('../../scripts/child-process.mjs', import.meta.url));
 const SCRIPT = fileURLToPath(new URL('../../scripts/resume-read.mjs', import.meta.url));
 const HANDOFF_REL = '.claude/memory/session-snapshot.json';
 const LEGACY_REL = '.claude/memory/session-snapshot.md';
@@ -231,6 +232,7 @@ describe('resume-read.mjs root resolution fallbacks (no git)', () => {
     const scriptsDir = join(tree, 'scripts');
     mkdirSync(scriptsDir, { recursive: true });
     cpSync(SCRIPT, join(scriptsDir, 'resume-read.mjs'));
+    cpSync(CHILD, join(scriptsDir, 'child-process.mjs'));
     const r = spawnSync(process.execPath, [join(scriptsDir, 'resume-read.mjs')],
       { cwd: scriptsDir, encoding: 'utf8', env: NO_GIT_ENV });
     expect(r.status).toBe(3); // total miss, but proves the trace file lands at the right root
@@ -243,6 +245,7 @@ describe('resume-read.mjs root resolution fallbacks (no git)', () => {
     const scriptsDir = join(tree, '.claude', 'scripts');
     mkdirSync(scriptsDir, { recursive: true });
     cpSync(SCRIPT, join(scriptsDir, 'resume-read.mjs'));
+    cpSync(CHILD, join(scriptsDir, 'child-process.mjs'));
     const r = spawnSync(process.execPath, [join(scriptsDir, 'resume-read.mjs')],
       { cwd: scriptsDir, encoding: 'utf8', env: NO_GIT_ENV });
     expect(r.status).toBe(3);

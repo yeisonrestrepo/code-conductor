@@ -1147,7 +1147,7 @@ describe('deployProject: cc-* commands for Antigravity and Codex (FEAT-048)', ()
     expect(readFileSync(join(home, WORKFLOW), 'utf8')).toBe('workflow\n');
   });
 
-  // BUG-117: an earlier install shipped cc-orchestrate and cc-metrics, which cannot run on Codex.
+  // BUG-117: an earlier install shipped cc-metrics, which cannot run on Codex.
   const oldRender = (name, eol = '\n') => ['---', `name: ${name}`, '---', '', PREAMBLE, '', 'body', ''].join(eol);
   const writeSkill = (name, text) => {
     mkdirSync(join(home, '.agents', 'skills', name), { recursive: true });
@@ -1155,12 +1155,14 @@ describe('deployProject: cc-* commands for Antigravity and Codex (FEAT-048)', ()
   };
   const skillDir = (name) => join(home, '.agents', 'skills', name);
   const leftLine = (name) => `code-conductor: left .agents/skills/${name}/ in place: it is not an unchanged code-conductor render, and ${name} cannot run on Codex`;
-  it('removes an unchanged earlier cc-orchestrate render (BUG-117)', () => {
+  it('installs cc-orchestrate and replaces an earlier render of it (FEAT-088)', () => {
     const out = capture();
     writeSkill('cc-orchestrate', oldRender('cc-orchestrate'));
+    mkdirSync(join(asset, 'project-template', '.agents', 'skills', 'cc-orchestrate'), { recursive: true });
+    writeFileSync(join(asset, 'project-template', '.agents', 'skills', 'cc-orchestrate', 'SKILL.md'), 'skill\n');
     deployProject(asset, home, { ...out.opts, codex: true });
-    expect(existsSync(skillDir('cc-orchestrate'))).toBe(false);
-    expect(out.said).toContain('code-conductor: removed the cc-orchestrate Codex skill, which cannot run on Codex');
+    expect(readFileSync(join(skillDir('cc-orchestrate'), 'SKILL.md'), 'utf8')).toBe('skill\n');
+    expect([...out.said, ...out.warned].join('\n')).not.toContain('cc-orchestrate');
   });
   it('removes an unchanged earlier cc-metrics render with CRLF endings (BUG-117)', () => {
     const out = capture();
@@ -1180,10 +1182,10 @@ describe('deployProject: cc-* commands for Antigravity and Codex (FEAT-048)', ()
   });
   it('leaves a render without the old preamble in place with a warning (BUG-117)', () => {
     const out = capture();
-    writeSkill('cc-orchestrate', 'my own\n');
+    writeSkill('cc-metrics', 'my own\n');
     deployProject(asset, home, { ...out.opts, codex: true });
-    expect(readFileSync(join(skillDir('cc-orchestrate'), 'SKILL.md'), 'utf8')).toBe('my own\n');
-    expect(out.warned).toContain(leftLine('cc-orchestrate'));
+    expect(readFileSync(join(skillDir('cc-metrics'), 'SKILL.md'), 'utf8')).toBe('my own\n');
+    expect(out.warned).toContain(leftLine('cc-metrics'));
   });
   it('no earlier render: nothing removed or reported (BUG-117)', () => {
     const out = capture();
@@ -1199,9 +1201,9 @@ describe('deployProject: cc-* commands for Antigravity and Codex (FEAT-048)', ()
     expect(readFileSync(join(skillDir('critical-review'), 'SKILL.md'), 'utf8')).toBe('host');
   });
   it('removes nothing without the codex option (BUG-117)', () => {
-    writeSkill('cc-orchestrate', oldRender('cc-orchestrate'));
+    writeSkill('cc-metrics', oldRender('cc-metrics'));
     deployProject(asset, home, { ...capture().opts, antigravity: true });
-    expect(existsSync(join(skillDir('cc-orchestrate'), 'SKILL.md'))).toBe(true);
+    expect(existsSync(join(skillDir('cc-metrics'), 'SKILL.md'))).toBe(true);
   });
 });
 

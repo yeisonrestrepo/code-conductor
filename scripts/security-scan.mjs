@@ -4,8 +4,9 @@
 // commit's own Guard 3. It reads git and writes nothing in the project: the only file
 // it creates is a temporary directory of its own, removed before it returns.
 // FEAT-059: findings carry the audit's severities, and those already present at the base are printed in an owner-only block, never mixed with the ones the change introduces.
-// node: builtins only; no network call.
-import { spawnSync } from 'node:child_process';
+// node: builtins and ./child-process.mjs only; no network call. orchestrate.mjs loads the base commit's copy of
+// both files from one temporary directory, so this file must import nothing else from scripts/ (FEAT-088).
+import { runChild } from './child-process.mjs';
 import { closeSync, existsSync, lstatSync, mkdirSync, mkdtempSync, openSync, readFileSync, readSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
@@ -47,7 +48,7 @@ const ROOT_TEST_SCRIPTS = ['pretest', 'test', 'posttest'];
 class ScanFailure extends Error {}
 
 function git(root, args) {
-  const r = spawnSync('git', ['-c', 'core.quotepath=off', ...args], { cwd: root, maxBuffer: 1 << 30 });
+  const r = runChild('git', ['-c', 'core.quotepath=off', ...args], { cwd: root, maxBuffer: 1 << 30 });
   if (r.error) throw new ScanFailure(r.error.message);
   if (r.status !== 0) throw new ScanFailure(String(r.stderr).trim() || `git ${args[0]} failed`);
   return r.stdout;
@@ -136,7 +137,7 @@ export function scanSecrets(lines, threshold) {
 // A null value (a marker row) fails closed: the hit stays introduced.
 function atBase(root, base, value) {
   if (value === null) return false;
-  const r = spawnSync('git', ['grep', '-F', '-q', '-e', value, base, '--'], { cwd: root });
+  const r = runChild('git', ['grep', '-F', '-q', '-e', value, base, '--'], { cwd: root });
   if (r.status === 0) return true;
   if (r.status === 1 && !r.error) return false;
   throw new ScanFailure('git grep could not search the base tree');
@@ -194,7 +195,7 @@ function withBaseHook(root, base, fn) {
   const dir = mkdtempSync(join(tmpdir(), 'cc-security-'));
   try {
     writeFileSync(join(dir, 'hook.mjs'), git(root, ['show', `${base}:./${HOOK_REL}`]));
-    const list = spawnSync('git', ['show', `${base}:./${ALLOWLIST_REL}`], { cwd: root });
+    const list = runChild('git', ['show', `${base}:./${ALLOWLIST_REL}`], { cwd: root });
     if (list.status === 0) {
       mkdirSync(join(dir, '.claude', 'memory'), { recursive: true });
       writeFileSync(join(dir, ALLOWLIST_REL), list.stdout);
@@ -216,7 +217,7 @@ function askHook(dir, command) {
   const env = { ...process.env };
   for (const k of ['CC_GUARD3_WARN', 'CC_HOOK_ALLOW', 'CLAUDE_PROJECT_DIR']) delete env[k];
   const input = JSON.stringify({ tool_name: 'Bash', tool_input: { command } });
-  const r = spawnSync(process.execPath, [join(dir, 'hook.mjs')], { cwd: dir, input, env: { ...env, CLAUDE_PROJECT_DIR: dir }, encoding: 'utf8' });
+  const r = runChild(process.execPath, [join(dir, 'hook.mjs')], { cwd: dir, input, env: { ...env, CLAUDE_PROJECT_DIR: dir }, encoding: 'utf8' });
   if (r.error || r.status !== 0) throw new ScanFailure('the base hook did not run');
   if (r.stdout.trim() === '') return null;
   let out;
@@ -271,7 +272,7 @@ function pnpmVersions(text) {
 
 // C4: the agent and the router read this one function, the router through the base commit's copy.
 export function changedPackages(root, base, lockfile) {
-  const shown = spawnSync('git', ['show', `${base}:./${lockfile}`], { cwd: root, encoding: 'utf8', maxBuffer: 1 << 30 });
+  const shown = runChild('git', ['show', `${base}:./${lockfile}`], { cwd: root, encoding: 'utf8', maxBuffer: 1 << 30 });
   if (shown.error || shown.status !== 0) return 'all';
   try {
     const read = lockfile === 'pnpm-lock.yaml' ? pnpmVersions : npmVersions;

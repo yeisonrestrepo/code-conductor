@@ -1,5 +1,5 @@
 import { readFileSync, writeFileSync, renameSync, unlinkSync, mkdirSync, existsSync } from 'node:fs';
-import { execFileSync } from 'node:child_process';
+import { runChild } from './child-process.mjs';
 import { sessionIdFrom } from './session-env.mjs';
 import { randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
@@ -7,11 +7,9 @@ import { dirname, basename, join } from 'node:path';
 
 // Repo root: git toplevel, else bounded .git upward walk, else this script's parent.
 function resolveRoot() {
-  try {
-    const top = execFileSync('git', ['rev-parse', '--show-toplevel'],
-      { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
-    if (top) return top;
-  } catch { /* fall through */ }
+  const git = runChild('git', ['rev-parse', '--show-toplevel'], { encoding: 'utf8' });
+  const top = git.status === 0 ? git.stdout.trim() : '';
+  if (top) return top;
   let dir = process.cwd();
   for (let i = 0; i < 40; i++) {
     if (existsSync(join(dir, '.git'))) return dir;

@@ -1,17 +1,19 @@
-# FEAT-088 implementation plan: scripts that work inside Codex's sandbox
+# FEAT-088 implementation plan: `cc-orchestrate` on Codex
 
 **Spec:** `docs/superpowers/specs/2026-12-17-feat088-codex-orchestrate-sandbox-design.md`. **Branch:**
 `feat/issue-506-codex-orchestrate`.
 
 ## Tasks
 
-- [x] **Task 1: failing tests.** `tests/scripts/child-io.test.js` (AC4 to AC7), `tests/scripts/session-env.test.js`
-  (AC1), `tests/scripts/session-id.test.js` (AC3), `tests/scripts/orchestrate-codex.test.js` (AC2, AC8), and the
-  `CONTROL_PLANE` row in `tests/scripts/orchestrate-resume.test.js`.
-- [x] **Task 2: helper and resolver.** `scripts/child-io.mjs`, `scripts/session-env.mjs`.
-- [x] **Task 3: wire the scripts.** The nine scripts import `./child-io.mjs`; `orchestrate.mjs` and `session-id.mjs`
-  call `sessionIdFrom`; `CONTROL_PLANE` lists the two modules.
-- [x] **Task 4: fixtures.** Tests that copy one script alone also copy the helpers it imports; the orchestrate
-  fixture drops an inherited `CODEX_SESSION_ID` and takes extra env.
-- [x] **Task 5: verify.** The new suites, the suites of the nine scripts, and the orchestrate suites one at a time
-  (they flake under load), plus `tests/unit/gitignore-block-parity.test.js`.
+- [x] **Task 1: session id.** `scripts/session-env.mjs`, used by `orchestrate.mjs` and `session-id.mjs`. Tests:
+  `tests/scripts/session-env.test.js`, `session-id.test.js`, `orchestrate-codex.test.js`.
+- [x] **Task 2: child processes.** `conductor-db`, `resume-read`, `security-scan`, `session-id` and `session-metrics`
+  use `runChild`; `baseScan` loads `child-process.mjs` from the base commit. Tests: `child-process.test.js`,
+  `orchestrate-handback.test.js` L4b and L4c.
+- [x] **Task 3: named causes and the dependency scan with no network.** `orchestrate.mjs`, `docs-sync.mjs`,
+  `release.mjs`, `resume-read.mjs`. Tests: `orchestrate-codex.test.js`.
+- [x] **Task 4: the Codex render.** `lib/installer/harness-commands.mjs`, re-rendered skills, the wiki's Harness
+  Support page. Tests: `tests/installer/harness-commands.test.js`, `deploy.test.js`.
+- [x] **Task 5: verify.** The suites of the changed scripts, the orchestrate suites, the installer suites and
+  `tests/unit/gitignore-block-parity.test.js`, one vitest process at a time.
+- [ ] **Task 6: live check.** Pending `[FEAT-091]` (#511).
