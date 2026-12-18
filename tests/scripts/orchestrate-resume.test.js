@@ -575,6 +575,32 @@ describe('resume verb [FEAT-055]', () => {
     expect(envelopeText()).toBe(env);
   });
 
+  it('[BUG-124] resume refuses two different ids with exit 2 and writes nothing', () => {
+    built(1);
+    haltAgentMissing();
+    const before = runBytes();
+    const env = envelopeText();
+    const r = orch(['resume'], { sid: 'sess-1', env: { CODEX_SESSION_ID: 'codex-1' } });
+    expect(r.status).toBe(2);
+    expect(r.err).toMatch(/^orchestrate: ORCH_SESSION_ID_CONFLICT: /);
+    expect(runBytes()).toBe(before);
+    expect(envelopeText()).toBe(env);
+  });
+
+  it.each([
+    ['only the Claude Code id', 'sess-1', {}, 'sess-1'],
+    ['only the Codex id', null, { CODEX_SESSION_ID: 'codex-1' }, 'codex-1'],
+    ['equal ids', 'same', { CODEX_SESSION_ID: 'same' }, 'same'],
+    ['an empty Codex id', 'sess-1', { CODEX_SESSION_ID: '' }, 'sess-1'],
+    ['an empty Claude Code id', '', { CODEX_SESSION_ID: 'codex-1' }, 'codex-1'],
+  ])('[BUG-124] resume binds the run with %s', (_, sid, env, bound) => {
+    built(1);
+    haltAgentMissing();
+    const r = orch(['resume'], { sid, env });
+    expect([r.status, r.err]).toEqual([0, '']);
+    expect(runFile().session_id).toBe(bound);
+  });
+
   // The record.
   it('RS18 [AC8] a resume records itself, binds the caller\'s session and removes the envelope', () => {
     built(1);

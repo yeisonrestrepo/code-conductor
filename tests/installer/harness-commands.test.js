@@ -373,13 +373,13 @@ describe('committed Codex skills (BUG-117)', () => {
     const text = read('cc-orchestrate/SKILL.md');
     for (const phrase of ['## On Codex', '`.git` is read-only in the default sandbox', 'If approvals are off or it is refused', 'not covered for no network access in the Codex sandbox']) expect(text).toContain(phrase);
   });
-  it('cc-orchestrate gives PowerShell forms with no nested shell, and continues on the two-id warning (FEAT-088)', () => {
+  it('cc-orchestrate gives PowerShell forms with no nested shell, and stops on two different session ids (FEAT-088, BUG-124)', () => {
     const text = read('cc-orchestrate/SKILL.md');
     expect(text).not.toMatch(/bash -c '/);
     expect(text).toContain("`--known-failure 'tests/x.test.js > suite'`");
     expect(text).toContain('`cmd /c "node .claude/scripts/orchestrate.mjs handback <role> < <that file>"`');
-    expect(text).toContain('the run is bound to this Codex session, as it should be: report the line and continue.');
-    expect(text).toContain('holds the two-id warning step 1 describes, report the line and continue.');
+    expect(text).toContain('On `ORCH_SESSION_ID_CONFLICT`, report it and stop.');
+    expect(text).not.toContain('two-id warning');
     expect(text).toContain('or holds a space and ends in `\\`, which gains a stray `"`');
   });
   it.each(['cc-spec', 'cc-plan'])('%s stops on a run live in this session, which Codex can now have (FEAT-088)', (skill) => {

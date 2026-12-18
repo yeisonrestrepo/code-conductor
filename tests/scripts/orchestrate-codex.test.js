@@ -2,7 +2,7 @@
 // and names the cause when a child process cannot start. The shared fixture is tests/helpers/orchestrate-fixture.js.
 import { describe, it, expect } from 'vitest';
 import { spawnSync } from 'node:child_process';
-import { cpSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { RUN_FILE } from '../../scripts/orchestrate.mjs';
 import { REPO_ROOT, agents, configured, envelope, orch, root, runFile, say, script } from '../helpers/orchestrate-fixture.js';
@@ -18,11 +18,32 @@ describe('session id on Codex [FEAT-088]', () => {
     expect(runFile().session_id).toBe('codex-1');
   });
 
-  it('start binds to CODEX_SESSION_ID over an inherited CLAUDE_CODE_SESSION_ID', () => {
-    const r = startConfigured({ sid: 'sess-1', env: { CODEX_SESSION_ID: 'codex-1' } });
-    expect(r.status).toBe(0);
-    expect(runFile().session_id).toBe('codex-1');
-    expect(r.err).toMatch(/^orchestrate: warning: CODEX_SESSION_ID and CLAUDE_CODE_SESSION_ID are both set and differ; .*unset CODEX_SESSION_ID in that terminal/);
+  it('[BUG-124] start refuses two different ids with exit 2 and writes nothing', () => {
+    agents(); configured()();
+    const before = readdirSync(root, { recursive: true }).sort();
+    const r = orch(['start', 'FEAT-011'], { sid: 'sess-1', env: { CODEX_SESSION_ID: 'codex-1' } });
+    expect(r.status).toBe(2);
+    expect(r.out).toBe('');
+    expect(r.err).toMatch(/^orchestrate: ORCH_SESSION_ID_CONFLICT: .*in Codex, unset CLAUDE_CODE_SESSION_ID; .*in Claude Code, unset CODEX_SESSION_ID\./);
+    expect(readdirSync(root, { recursive: true }).sort()).toEqual(before);
+  });
+
+  it('[BUG-124] start leaves another session\'s run as it was when the two ids differ', () => {
+    expect(startConfigured({ sid: 'old' }).status).toBe(0);
+    const before = readFileSync(join(root, RUN_FILE), 'utf8');
+    expect(orch(['start', 'FEAT-012'], { sid: 'sess-1', env: { CODEX_SESSION_ID: 'codex-1' } }).status).toBe(2);
+    expect(readFileSync(join(root, RUN_FILE), 'utf8')).toBe(before);
+  });
+
+  it.each([
+    ['only the Claude Code id', 'sess-1', {}, 'sess-1'],
+    ['equal ids', 'same', { CODEX_SESSION_ID: 'same' }, 'same'],
+    ['an empty Codex id', 'sess-1', { CODEX_SESSION_ID: '' }, 'sess-1'],
+    ['an empty Claude Code id', '', { CODEX_SESSION_ID: 'codex-1' }, 'codex-1'],
+  ])('[BUG-124] start binds the run with %s', (_, sid, env, bound) => {
+    const r = startConfigured({ sid, env });
+    expect([r.status, r.err]).toEqual([0, '']);
+    expect(runFile().session_id).toBe(bound);
   });
 
   it('with neither id, start still halts ORCH_NO_SESSION_ID with the same reason', () => {
