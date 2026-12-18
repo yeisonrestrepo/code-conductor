@@ -173,6 +173,49 @@ describe('Codex-only install layout (FEAT-085)', () => {
     expect(read('.conductor', 'memory', 'project.md')).toBe('EDITED UNDER CODEX\n');
   });
 
+  // 'junction' is a directory junction on Windows, which needs no privilege, and a symlink elsewhere.
+  it.each([
+    ['.claude', ['.claude']],
+    ['.claude/memory', ['.claude', 'memory']],
+  ])('copies no memory when %s is a link', (linked, parts) => {
+    const outside = tempDir('cc-outside-');
+    const memory = join(outside, ...['.claude', 'memory'].slice(parts.length));
+    mkdirSync(memory, { recursive: true });
+    writeFileSync(join(memory, 'project.md'), 'PRIVATE\n');
+    writeFileSync(join(memory, 'personal.md'), 'PRIVATE\n');
+    writeFileSync(join(memory, 'bash-scan-allowlist.txt'), 'PRIVATE\n');
+    mkdirSync(dirname(join(project, ...parts)), { recursive: true });
+    symlinkSync(outside, join(project, ...parts), 'junction');
+    const before = tree(outside);
+    const out = capture();
+    deployProject(ROOT, project, { ...out.opts, codex: true });
+    expect(readdirSync(join(project, '.conductor', 'memory')).sort()).toEqual(['conductor-version.md', 'context-threshold.txt', 'project.md']);
+    expect(read('.conductor', 'memory', 'project.md')).not.toContain('PRIVATE');
+    expect(read('.codex', 'bash-scan-allowlist.txt')).not.toContain('PRIVATE');
+    expect(tree(outside)).toEqual(before);
+    expect(out.warned).toContain(`code-conductor: skipping .claude/memory — ${linked} is a symlink; nothing was copied from it`);
+  });
+
+  it('writes no memory through a linked .conductor', () => {
+    const outside = tempDir('cc-outside-');
+    symlinkSync(outside, join(project, '.conductor'), 'junction');
+    mkdirSync(join(project, '.claude', 'memory'), { recursive: true });
+    writeFileSync(join(project, '.claude', 'memory', 'personal.md'), 'carried\n');
+    const out = capture();
+    deployProject(ROOT, project, { ...out.opts, codex: true });
+    expect(readdirSync(outside)).toEqual([]);
+    expect(out.warned.some((m) => m.includes('.conductor is a symlink'))).toBe(true);
+  });
+
+  it.skipIf(!CAN_SYMLINK)('copies no memory file that is itself a symlink', () => {
+    const outside = tempDir('cc-outside-');
+    writeFileSync(join(outside, 'secret.md'), 'PRIVATE\n');
+    mkdirSync(join(project, '.claude', 'memory'), { recursive: true });
+    symlinkSync(join(outside, 'secret.md'), join(project, '.claude', 'memory', 'personal.md'));
+    deployProject(ROOT, project, { ...capture().opts, codex: true });
+    expect(existsSync(join(project, '.conductor', 'memory', 'personal.md'))).toBe(false);
+  });
+
   it.skipIf(!CAN_SYMLINK)('never writes through a symlinked .codex/scripts or memory file', () => {
     const outside = tempDir('cc-outside-');
     mkdirSync(join(project, '.codex'), { recursive: true });

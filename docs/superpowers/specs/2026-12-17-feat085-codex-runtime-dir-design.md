@@ -112,7 +112,8 @@ removed and the shipped file written in its place, as BUG-087 does for the plugi
 in for the guard; the file it pointed to is not touched. A symlink at any folder between the project root and the
 file skips the file with a warning; if that file is the guard, the adapter keeps denying, so the result fails
 closed, and a symlinked `.codex/hooks/` wires no hook at all. Memory is written only to an absent path, and the
-memory copy skips a source that is a symlink.
+memory copy reads nothing through a link: a symlink or junction at `.claude` or `.claude/memory` skips the whole copy
+with a warning, and a memory file that is itself a symlink is skipped.
 
 ## Acceptance criteria
 
