@@ -4071,3 +4071,17 @@ Known limits: the `[BUG-123]` line is removed, since it ships closed. BUG-125 an
 Not verified at landing: PowerShell 7, and whether any Codex setup selects `cmd.exe`. #533 reports CI green on dd4c765 (Ubuntu Node 20 and 24, Windows Node 24, both `codex-live` legs) and, locally on Windows, 10 affected suites on 76f2ab7 at 1771 passed, 0 failed, 10 skipped, with 65 of the 97 selected tests failing against `main`'s adapter. CI on the release PR is the authority.
 
 Upgrade note: on Codex under Windows, a role's read must quote with double quotes only, write `type` paths with `\` and without options (or use `Get-Content`), and cannot name a file holding `~` and a digit. The main session's reads are unchanged except that `gc 2026` and its `-Path`/`-LiteralPath` forms are judged by Guards 1 and 4 again.
+
+## Release: 1.69.2 patch landing 2026-12-18
+
+One PR merged since `v1.69.1`, one change. One existing id closed, no new id proposed:
+
+- BUG-126 (#547 by cc-lane-bot, Guard 4 did not recognise Windows 8.3 short names of `node_modules`; issue #536). In both copies of `.claude/hooks/pre-tool-use.mjs`, `guard4BlockedRead` keeps its lexical check and, when it finds no `node_modules` and a component matches `/~[0-9]/`, calls the new `resolvesIntoBlocked`, which resolves the path with `realpathSync.native` (against an absolute payload `cwd`, else the hook's working directory) and denies on a `node_modules` component in the real path. On `win32` a local long-path prefix (`\\?\C:\`, `\\.\C:\`, `//` forms) is dropped first; any other `\\` or `//` path is never resolved. Missing or unresolvable paths keep the old verdict; a real `docs~1` stays readable; denial text and `NODE_MODULES` flow code unchanged; Codex adapter unchanged (its main-session shell reads reach Guard 4 as a `Read`; a role's read is still denied earlier by BUG-123's text rule). Tests: new `Guard 4: Windows short names (BUG-126)` describe in `tests/hooks/guard4.test.js` (9) and `Codex adapter: Windows short names (BUG-126)` in `tests/hooks/codex-guard.test.js` (4), a `NODE_M~1` junction standing in for the alias on every platform. Spec and plan leaves added to the `.gitignore` tracked-surface block. Spec approved by independent review round 2, plan round 1.
+
+Minted (proposed, owner-blessed at approval): none. BUG-126 was filed at intake (#536). Reserved ids not yet on `main` (FEAT-064, FEAT-067, FEAT-069 to FEAT-074, BUG-109, BUG-110, and the triage reservations FEAT-092 and ARCH-011) are untouched; BUG-125 is filed open and not part of this release.
+
+Known limits: the `[BUG-126]` line is removed, since it ships closed. BUG-125 remains the one open filed defect; the three open dossiers are unchanged. A link without `~<digit>` in its name that leads into `node_modules` stays outside this item, per the spec's Out of Scope.
+
+Not verified at landing: a real 8.3 alias in CI. The spec names the risk that the Windows runner's volume creates no 8.3 names, so the real-alias test always takes its "no alias" branch and the native expansion is confirmed only by the reporter's machine. #547 reports the 13 new tests failing or passing as predicted before and after the change, and the existing Guard 4, Codex, shell-read, flow-events and installer-template suites passing unchanged. CI on the release PR is the authority.
+
+Upgrade note: re-running `--project` updates the hook. A `Read` or a main-session Codex shell read through a short name of `node_modules` is now denied; paths without `~` followed by a digit are judged exactly as before.

@@ -1,5 +1,10 @@
 # Changelog
 
+## [1.69.2] - 2026-12-18
+
+### Fixed
+- **[BUG-126]** Guard 4 now denies a read through a Windows 8.3 short name of `node_modules`, such as `NODE_M~1`, which opens the same folder and used to pass because the guard compared only the path as written. `guard4BlockedRead` (`.claude/hooks/pre-tool-use.mjs` and its byte-identical `project-template/` copy) keeps its lexical check; when that finds no `node_modules` and some path component matches `~` followed by a digit, the new `resolvesIntoBlocked` resolves the path with `realpathSync.native` (against the payload's `cwd` when it is absolute, else the hook's working directory) and denies if the real path holds `node_modules`. Every other path is decided as before, without touching the disk. On Windows a local long-path prefix (`\\?\C:\…`, `\\.\C:\…` and their `//` forms) is dropped before resolving; any other `\\` or `//` path, UNC and device paths included, is never resolved, so the hook opens no network connection. A path that does not exist or fails to resolve keeps its old verdict, and a file whose real name holds `~1` (a real `docs~1` folder) stays readable. The denial text and the `NODE_MODULES` flow code are unchanged. The Codex adapter needs no change, since a main-session shell read reaches Guard 4 as a `Read`; a Codex role's one-file read is still denied earlier by `[BUG-123]`'s text rule. The README Known limits line is removed. Not verified in CI: whether the Windows runner's volume creates 8.3 names; if it does not, the real-alias test always takes its "no alias" branch and the native expansion is confirmed only by the reporter's machine. Pinned by the new `Guard 4: Windows short names (BUG-126)` describe in `tests/hooks/guard4.test.js` (9 tests) and `Codex adapter: Windows short names (BUG-126)` in `tests/hooks/codex-guard.test.js` (4 tests), where a junction named `NODE_M~1` stands in for the alias on every platform. Landed from PR #547 (cc-lane-bot), intake of issue #536.
+
 ## [1.69.1] - 2026-12-18
 
 ### Fixed
