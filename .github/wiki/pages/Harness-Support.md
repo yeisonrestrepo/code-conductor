@@ -69,7 +69,7 @@ npx @yeison.restrepo.r/code-conductor@latest --project --codex
 
 On a Codex-only install, the installer itself writes nothing to your home folder; only an offer you accept does. The `cc-*` skills work without superpowers: they do those steps in the session.
 
-**Moving from an earlier `--codex` install.** Before `[FEAT-085]`, `--codex` always installed Claude Code too; add `--claude` to keep that. Without it, the next run switches the project to the Codex-only layout: `.claude/` is kept, each of its memory files is copied to its new place unless a file is already there, and the installer lists what Codex no longer uses. The copy goes one way: if you add `--claude` to a Codex-only install later, copy what you need from `.conductor/memory/` to `.claude/memory/` yourself. If it warns about a `.conductor/` line of your own in `.gitignore`, change that line to `.conductor/*` and move it above the installer's block. Below the block it still hides the project memory from git.
+**Moving from an earlier `--codex` install.** Before `[FEAT-085]`, `--codex` always installed Claude Code too; add `--claude` to keep that. Without it, the next run switches the project to the Codex-only layout: `.claude/` is kept, its memory files are copied to their new places unless a file is already there, and the installer lists what Codex no longer uses. A memory file of your own that git ignores is not copied, and the installer names it. `personal.md` is copied and stays ignored. `project.md` is copied too; if git ignored it, a warning says that git can see the copy. The copy goes one way: if you add `--claude` to a Codex-only install later, copy what you need from `.conductor/memory/` to `.claude/memory/` yourself. If it warns about a `.conductor/` line of your own in `.gitignore`, change that line to `.conductor/*` and move it above the installer's block. Below the block it still hides the project memory from git.
 
 ### Where the files live
 
@@ -84,7 +84,7 @@ On a Codex-only install, the installer itself writes nothing to your home folder
 | Project memory, run files | `.conductor/memory/` | `.claude/memory/` |
 | Guard 3 allowlist | `.codex/bash-scan-allowlist.txt` | `.claude/memory/bash-scan-allowlist.txt` |
 
-Other wiki pages name the `.claude/` paths; on a Codex-only install read them through this table. Commit `AGENTS.md`, `.gitignore`, `.agents/`, `.codex/` and `.conductor/memory/`. The installer's `.gitignore` block keeps the run files in that folder out of git.
+Other wiki pages name the `.claude/` paths; on a Codex-only install read them through this table. Commit `AGENTS.md`, `.gitignore`, `.agents/`, `.codex/` and `.conductor/memory/`. The installer's `.gitignore` block keeps the run files, `personal.md`, the session snapshots and `*.tmp` in that folder out of git; `project.md` and the other files there are visible.
 
 A `CLAUDE.md` already in the project is kept. Its filled fields are copied to `AGENTS.md`, and it gains an `@AGENTS.md` import so Claude Code reads the same rules (`[BUG-118]`). Agent files of your own in `.codex/agents/` are kept too.
 
