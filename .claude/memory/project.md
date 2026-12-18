@@ -3983,3 +3983,31 @@ Known limits: the `[BUG-115]` line is removed, since it ships closed. BUG-121, B
 Not verified at landing: #523 reports all guard suites and the mirror test passing and the bash case runner unchanged at 107 passed; its full `npm test` showed 3 failures it attributes to the sandbox (one `role-profiles` listing that saw an extra directory in `project-template/.claude/agents/`, and the two `staging-convention` rows reported at earlier releases). CI on the release PR is the authority.
 
 Upgrade note: Claude Code, OpenCode, Antigravity and Codex installs pick up the new hook on re-running `--project`; no settings or hook registration changes, so no re-trust. Chains of a bounded pager or `cat` read followed by a command with an unquoted glob are now allowed; every previously denied single-command shape still denies.
+
+## Release: 1.66.2 patch landing 2026-12-18
+
+One PR merged since `v1.66.1`, one change. One existing id closed, no new id proposed:
+
+- BUG-121 (#525 by cc-lane-bot, the Codex guard's unbounded patch section count could outlast the hook timeout; issue #515, reported by the automated security review of the `1.65.2` candidate #514). `project-template/.codex/hooks/conductor-guard.mjs` exports `MAX_PATCH_SECTIONS = 100`; the `apply_patch` mapping denies a patch whose parsed file sections exceed it before any guard run (`tooManySections`, the reason naming the count and asking for smaller patches). The cap is checked after `parseSections`, so a malformed over-cap patch keeps its grammar reason; at or under the cap the per-section guard runs (two for a `Move to`, each bounded by `GUARD_TIMEOUT_MS` 60 s) are unchanged. `.codex/hooks.json` and `pre-tool-use.mjs` unchanged. Tests: new `Codex adapter: the patch section cap (BUG-121)` describe in `tests/hooks/codex-guard.test.js` (cap pinned at 100; 101 and 5000 denied with zero runs; 100 allowed one run per section in order; 100 denied at the last section naming it; malformed over-cap keeps the grammar reason). Spec and plan leaves added to the `.gitignore` tracked-surface block. Spec and plan approved by independent review, round 1 each.
+
+Minted (proposed, owner-blessed at approval): none. BUG-121 was filed at intake (#515). Reserved ids not yet on `main` (FEAT-064, FEAT-067, FEAT-069 to FEAT-074, BUG-109, BUG-110) are untouched; BUG-122 and BUG-123 are filed open and not part of this release.
+
+Known limits: the `[BUG-121]` line is removed, since it ships closed. BUG-122 and BUG-123 remain the open filed defects; the three open dossiers are unchanged.
+
+Not verified at landing: how Codex treats a call whose hook times out (the issue left it open; the cap makes the question moot for patches over 100 sections). #525 reports the new tests red before the change and green after, and the Codex adapter and patch-parity suites passing whole; its full suite showed `tests/unit/role-profiles.test.js` and `tests/unit/staging-convention.test.js` failing in the sandbox, the same environment failures reported at earlier releases. CI on the release PR is the authority.
+
+Upgrade note: Claude Code, OpenCode and Antigravity installs are unchanged. On Codex, re-running `--project --codex` updates the adapter; `.codex/hooks.json` is unchanged, so the hooks need no new trust. An `apply_patch` call with more than 100 file sections is now denied and must be split.
+
+## Release: 1.66.3 patch landing 2026-12-18
+
+One PR merged since `v1.66.2`, one change. One existing id closed, no new id proposed:
+
+- BUG-122 (#527 by cc-lane-bot, Guard 7's PowerShell read allowance accepted an unquoted numeric-literal operand as a file name; issue #521, reported by the automated security review of the `1.66.0` candidate #520). Both grammar copies (`.claude/hooks/pre-tool-use.mjs` with its byte-identical `project-template/` copy, and `project-template/.codex/hooks/conductor-guard.mjs`) now return a per-token `bare` flag; for PowerShell, a positional file operand or a `-Path`/`-LiteralPath` value that is bare and matches `AR_PS_NUMBER` / `PS_NUMBER` (hex, binary, decimal, exponent, type suffixes, `kb` to `pb`; the union of Windows PowerShell 5.1 and 7) is not a read, so the command falls back to `ROLE_SHELL_DENIED`, whose PowerShell text now asks for quotes around such a name. Quoted operands, non-numeric names and POSIX reads unchanged; nothing newly allowed. Side effect through the shared adapter grammar: a main-session PowerShell read of an unquoted numeric operand on Codex is no longer judged as a `Read` and is left to Guard 3 alone. Tests: new `Codex roles: numeric PowerShell operands (BUG-122)` describe in `tests/hooks/codex-guard.test.js` (56 numeric misses in both grammars, 3 quoted reads, 10 unchanged rows, end-to-end `gc 0x10` denied / `gc '0x10'` allowed beside a 400-line `16`, the deny-text clause) and the grammar-parity corpus extended. Spec and plan leaves added to the `.gitignore` tracked-surface block. Spec approved by independent review round 1, plan round 2.
+
+Minted (proposed, owner-blessed at approval): none. BUG-122 was filed at intake (#521). Reserved ids not yet on `main` (FEAT-064, FEAT-067, FEAT-069 to FEAT-074, BUG-109, BUG-110) are untouched; BUG-123 is filed open and not part of this release.
+
+Known limits: the `[BUG-122]` line is removed, since it ships closed. BUG-123 remains the one open filed defect; the three open dossiers are unchanged.
+
+Not verified at landing: the behavior in a live Windows PowerShell session (the issue and the PR both leave it open). #527 reports the new tests red before the change (58 failed, 14 passed) and all 72 green after, with the guard, Codex guard and installer template suites passing whole; its full suite showed 3 failures in the sandbox (the two `staging-convention` `git add -u` rows and the `role-profiles` stray directory listing), the same environment failures reported at earlier releases. CI on the release PR is the authority.
+
+Upgrade note: Claude Code, OpenCode and Antigravity verdicts are unchanged (no `conductor_shell`, no PowerShell read grammar in play). On Codex, re-running `--project --codex` (or `--project` for the hook) picks up both grammar copies; `.codex/hooks.json` is unchanged, so no re-trust. A role on Windows that reads a file with a numeric name must quote it.
