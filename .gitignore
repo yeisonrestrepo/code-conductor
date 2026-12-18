@@ -275,6 +275,7 @@ tests/.tmp/
 !/docs/superpowers/plans/2026-12-17-feat089-band-agents-installed-on-codex-with-a-read-only.md
 !/docs/superpowers/plans/2026-12-17-feat090-guards-1-and-4-for-shell-reads-on-codex-and.md
 !/docs/superpowers/plans/2026-12-18-bug121-codex-guard-unbounded-patch-section-count-can.md
+!/docs/superpowers/plans/2026-12-18-bug122-guard-7-powershell-read-allowance-accepts-an.md
 !/docs/superpowers/plans/pillar-3/2026-12-07-feat080-orchestration-eval-harness.md
 !/docs/superpowers/specs/2026-06-09-bug001-cc-compact-design.md
 !/docs/superpowers/specs/2026-06-09-bug002-spec-read-budget-design.md
@@ -439,6 +440,7 @@ tests/.tmp/
 !/docs/superpowers/specs/2026-12-17-feat089-band-agents-installed-on-codex-with-a-read-only-design.md
 !/docs/superpowers/specs/2026-12-17-feat090-guards-1-and-4-for-shell-reads-on-codex-and-design.md
 !/docs/superpowers/specs/2026-12-18-bug121-codex-guard-unbounded-patch-section-count-can-design.md
+!/docs/superpowers/specs/2026-12-18-bug122-guard-7-powershell-read-allowance-accepts-an-design.md
 !/docs/superpowers/specs/pillar-3/2026-12-07-feat080-orchestration-eval-harness-design.md
 # --- END tracked-surface block (BUG-042) ---
 
