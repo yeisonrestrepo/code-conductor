@@ -2,7 +2,7 @@ import { describe, it, expect, afterEach } from 'vitest';
 import { spawnSync } from 'node:child_process';
 import { mkdtempSync, rmSync, existsSync, readFileSync, writeFileSync, mkdirSync, cpSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { randomUUID } from 'node:crypto';
 import { cleanGitEnv } from '../helpers/git-env.js';
@@ -10,6 +10,7 @@ import { cleanGitEnv } from '../helpers/git-env.js';
 const SCRIPT = fileURLToPath(new URL('../../scripts/session-id.mjs', import.meta.url));
 const NO_GIT_ENV = { ...cleanGitEnv(), PATH: '' };
 delete NO_GIT_ENV.CLAUDE_CODE_SESSION_ID;
+delete NO_GIT_ENV.CODEX_SESSION_ID;
 const dirs = [];
 function repo() { const d = mkdtempSync(join(tmpdir(), 'sid-')); dirs.push(d); mkdirSync(join(d, '.git')); return d; }
 function run(cwd, env) { return spawnSync(process.execPath, [SCRIPT], { cwd, encoding: 'utf8', env: env ?? cleanGitEnv() }); }
@@ -22,6 +23,13 @@ describe('session-id.mjs', () => {
     expect(r.status).toBe(0);
     expect(r.stdout.trim()).toBe('sess-123');
     expect(existsSync(join(cwd, '.conductor', 'session-id'))).toBe(false); // env path is cacheless
+  });
+
+  it('[FEAT-088] prints CODEX_SESSION_ID in Codex, and prefers it to an inherited CLAUDE_CODE_SESSION_ID', () => {
+    const cwd = repo();
+    expect(run(cwd, { ...cleanGitEnv(), CODEX_SESSION_ID: 'codex-1' }).stdout.trim()).toBe('codex-1');
+    expect(run(cwd, { ...cleanGitEnv(), CLAUDE_CODE_SESSION_ID: 'sess-123', CODEX_SESSION_ID: 'codex-1' }).stdout.trim()).toBe('codex-1');
+    expect(existsSync(join(cwd, '.conductor', 'session-id'))).toBe(false);
   });
 
   it('generates and persists a UUID when env is unset', () => {
@@ -56,6 +64,7 @@ describe('session-id.mjs', () => {
     const scriptsDir = join(tree, 'scripts');
     mkdirSync(scriptsDir, { recursive: true });
     cpSync(SCRIPT, join(scriptsDir, 'session-id.mjs'));
+    for (const dep of ['child-process.mjs', 'session-env.mjs']) cpSync(join(dirname(SCRIPT), dep), join(scriptsDir, dep)); // FEAT-088
     const r = spawnSync(process.execPath, [join(scriptsDir, 'session-id.mjs')],
       { cwd: scriptsDir, encoding: 'utf8', env: NO_GIT_ENV });
     expect(r.status).toBe(0);
@@ -68,6 +77,7 @@ describe('session-id.mjs', () => {
     const scriptsDir = join(tree, '.claude', 'scripts');
     mkdirSync(scriptsDir, { recursive: true });
     cpSync(SCRIPT, join(scriptsDir, 'session-id.mjs'));
+    for (const dep of ['child-process.mjs', 'session-env.mjs']) cpSync(join(dirname(SCRIPT), dep), join(scriptsDir, dep)); // FEAT-088
     const r = spawnSync(process.execPath, [join(scriptsDir, 'session-id.mjs')],
       { cwd: scriptsDir, encoding: 'utf8', env: NO_GIT_ENV });
     expect(r.status).toBe(0);

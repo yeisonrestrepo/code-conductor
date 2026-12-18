@@ -7,7 +7,7 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { assertAssets, deployGlobal, deployProject, chmodHooks, assertMergeTargets } from '../../lib/installer/deploy.mjs';
 import { SENTINEL_START, SENTINEL_END, GITIGNORE_HEADER } from '../../lib/installer/merge-md.mjs';
-import { PREAMBLE } from '../../lib/installer/harness-commands.mjs';
+import { CODEX_EXCLUDED, PREAMBLE } from '../../lib/installer/harness-commands.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const LEGACY_STUB = readFileSync(join(ROOT, 'tests', 'fixtures', 'legacy-project-memory-stub.md'), 'utf8');
@@ -1163,7 +1163,10 @@ describe('deployProject: cc-* commands for Antigravity and Codex (FEAT-048)', ()
     expect(readFileSync(join(home, WORKFLOW), 'utf8')).toBe('workflow\n');
   });
 
-  // BUG-117: an earlier install shipped cc-orchestrate and cc-metrics, which cannot run on Codex.
+  // BUG-117: an earlier install may have shipped a skill that cannot run on Codex. No real
+  // command is excluded since FEAT-088, so these tests exclude a made-up one.
+  beforeEach(() => { CODEX_EXCLUDED.push('cc-retired'); });
+  afterEach(() => { CODEX_EXCLUDED.pop(); });
   const oldRender = (name, eol = '\n') => ['---', `name: ${name}`, '---', '', PREAMBLE, '', 'body', ''].join(eol);
   const writeSkill = (name, text) => {
     mkdirSync(join(home, '.agents', 'skills', name), { recursive: true });
@@ -1171,28 +1174,30 @@ describe('deployProject: cc-* commands for Antigravity and Codex (FEAT-048)', ()
   };
   const skillDir = (name) => join(home, '.agents', 'skills', name);
   const leftLine = (name) => `code-conductor: left .agents/skills/${name}/ in place: it is not an unchanged code-conductor render, and ${name} cannot run on Codex`;
-  it('removes an unchanged earlier cc-orchestrate render (BUG-117)', () => {
+  it('installs cc-orchestrate and replaces an earlier render of it (FEAT-088)', () => {
     const out = capture();
     writeSkill('cc-orchestrate', oldRender('cc-orchestrate'));
+    mkdirSync(join(asset, 'project-template', '.agents', 'skills', 'cc-orchestrate'), { recursive: true });
+    writeFileSync(join(asset, 'project-template', '.agents', 'skills', 'cc-orchestrate', 'SKILL.md'), 'skill\n');
     deployProject(asset, home, { ...out.opts, codex: true });
-    expect(existsSync(skillDir('cc-orchestrate'))).toBe(false);
-    expect(out.said).toContain('code-conductor: removed the cc-orchestrate Codex skill, which cannot run on Codex');
+    expect(readFileSync(join(skillDir('cc-orchestrate'), 'SKILL.md'), 'utf8')).toBe('skill\n');
+    expect([...out.said, ...out.warned].join('\n')).not.toContain('cc-orchestrate');
   });
-  it('removes an unchanged earlier cc-orchestrate render with CRLF endings (BUG-117)', () => {
+  it('removes an unchanged earlier cc-retired render with CRLF endings (BUG-117)', () => {
     const out = capture();
-    writeSkill('cc-orchestrate', oldRender('cc-orchestrate', '\r\n'));
+    writeSkill('cc-retired', oldRender('cc-retired', '\r\n'));
     deployProject(asset, home, { ...out.opts, codex: true });
-    expect(existsSync(skillDir('cc-orchestrate'))).toBe(false);
-    expect(out.said).toContain('code-conductor: removed the cc-orchestrate Codex skill, which cannot run on Codex');
+    expect(existsSync(skillDir('cc-retired'))).toBe(false);
+    expect(out.said).toContain('code-conductor: removed the cc-retired Codex skill, which cannot run on Codex');
   });
   it('leaves an edited earlier render in place with a warning (BUG-117)', () => {
     const out = capture();
-    writeSkill('cc-orchestrate', oldRender('cc-orchestrate'));
-    writeFileSync(join(skillDir('cc-orchestrate'), 'notes.md'), 'mine');
+    writeSkill('cc-retired', oldRender('cc-retired'));
+    writeFileSync(join(skillDir('cc-retired'), 'notes.md'), 'mine');
     deployProject(asset, home, { ...out.opts, codex: true });
-    expect(existsSync(join(skillDir('cc-orchestrate'), 'SKILL.md'))).toBe(true);
-    expect(existsSync(join(skillDir('cc-orchestrate'), 'notes.md'))).toBe(true);
-    expect(out.warned).toContain(leftLine('cc-orchestrate'));
+    expect(existsSync(join(skillDir('cc-retired'), 'SKILL.md'))).toBe(true);
+    expect(existsSync(join(skillDir('cc-retired'), 'notes.md'))).toBe(true);
+    expect(out.warned).toContain(leftLine('cc-retired'));
   });
   it('neither removes nor warns about an earlier cc-metrics render, which ships on Codex again (FEAT-087)', () => {
     const out = capture();
@@ -1203,10 +1208,10 @@ describe('deployProject: cc-* commands for Antigravity and Codex (FEAT-048)', ()
   });
   it('leaves a render without the old preamble in place with a warning (BUG-117)', () => {
     const out = capture();
-    writeSkill('cc-orchestrate', 'my own\n');
+    writeSkill('cc-retired', 'my own\n');
     deployProject(asset, home, { ...out.opts, codex: true });
-    expect(readFileSync(join(skillDir('cc-orchestrate'), 'SKILL.md'), 'utf8')).toBe('my own\n');
-    expect(out.warned).toContain(leftLine('cc-orchestrate'));
+    expect(readFileSync(join(skillDir('cc-retired'), 'SKILL.md'), 'utf8')).toBe('my own\n');
+    expect(out.warned).toContain(leftLine('cc-retired'));
   });
   it('no earlier render: nothing removed or reported (BUG-117)', () => {
     const out = capture();
@@ -1222,9 +1227,9 @@ describe('deployProject: cc-* commands for Antigravity and Codex (FEAT-048)', ()
     expect(readFileSync(join(skillDir('critical-review'), 'SKILL.md'), 'utf8')).toBe('host');
   });
   it('removes nothing without the codex option (BUG-117)', () => {
-    writeSkill('cc-orchestrate', oldRender('cc-orchestrate'));
+    writeSkill('cc-retired', oldRender('cc-retired'));
     deployProject(asset, home, { ...capture().opts, antigravity: true });
-    expect(existsSync(join(skillDir('cc-orchestrate'), 'SKILL.md'))).toBe(true);
+    expect(existsSync(join(skillDir('cc-retired'), 'SKILL.md'))).toBe(true);
   });
 });
 
