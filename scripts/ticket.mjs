@@ -5,7 +5,7 @@
 // GitHub is reached only through the gh binary. Zero dependencies, node: builtins only.
 // orchestrate.mjs imports this module, so it has no top-level side effects, installs no
 // process handler, and sets an exit code only from its CLI entry (spec B1.7).
-import { spawnSync } from 'node:child_process';
+import { runChild } from './child-process.mjs';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, realpathSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
@@ -67,7 +67,7 @@ function firstLine(text) {
 }
 
 function gh(args, cwd) {
-  const r = spawnSync('gh', args, { ...GH_OPTIONS, cwd });
+  const r = runChild('gh', args, { ...GH_OPTIONS, cwd });
   if (r.error?.code === 'ENOENT') throw new TicketHalt('TICKET_UNREACHABLE', 'gh is not on PATH; install GitHub CLI, then run gh auth login');
   if (r.error) throw new TicketHalt('TICKET_UNREACHABLE', `gh did not finish: ${r.error.message}`);
   if (r.status !== 0) throw new TicketHalt('TICKET_UNREACHABLE', `gh exited ${r.status}: ${firstLine(r.stderr)}`);

@@ -403,6 +403,63 @@ export const CORPUS = [
   // still command text and must not be blanked.
   { label: 'heredoc: redirect after the introducer on the same line', verdict: 'allow', // [BUG-047] flipped
     command: "cat <<'EOF' > out.txt\n[x]\nEOF\n" },
+
+  // ── [BUG-115] a reader's glob scan ends with its simple command ─────────────
+  // P4 and P7 used to scan from the pager or cat to the end of the command string, so
+  // a glob in a later chained command was attributed to the reader (issue #466). The
+  // scan now stops at the first separator that is outside quotes, not escaped, and not
+  // inside a parenthesis opened after the reader. The walk still continues past the
+  // cut, so a later reader is judged on its own arguments.
+  { label: 'chained read: sed range && grep glob', command: "sed -n 1,5p README.md && grep -n 'run:' .github/workflows/*.yml", verdict: 'allow' }, // [BUG-115] flipped
+  { label: 'chained read: cat file && grep glob', command: "cat VERSION && grep -n 'run:' .github/workflows/*.yml", verdict: 'allow' }, // [BUG-115] flipped
+  { label: 'chained read: sed range ; grep glob', command: "sed -n 1,5p README.md ; grep -n 'run:' .github/workflows/*.yml", verdict: 'allow' }, // [BUG-115] flipped
+  { label: 'chained read: sed range | head && grep glob', command: "sed -n 1,5p README.md | head -3 && grep -n 'run:' .github/workflows/*.yml", verdict: 'allow' }, // [BUG-115] flipped
+  { label: 'chained read: tail && ls glob', command: 'tail -2 CHANGELOG.md && ls docs/*.md', verdict: 'allow' }, // [BUG-115] flipped
+  { label: 'chained read: cat file && ls glob', command: 'cat package.json && ls docs/*.md', verdict: 'allow' }, // [BUG-115] flipped
+  { label: 'chained read: sed range, newline, grep glob', command: "sed -n 1,5p README.md\ngrep -n 'run:' .github/workflows/*.yml", verdict: 'allow' }, // [BUG-115] flipped
+  { label: 'chained read: head || ls glob', command: 'head -3 README.md || ls docs/*.md', verdict: 'allow' }, // [BUG-115] flipped
+  { label: 'chained read: head in the background & ls glob', command: 'head -1 f & ls *.md', verdict: 'allow' }, // [BUG-115] flipped
+  { label: 'chained read: heredoc cat, then ls glob on the next line', command: 'cat <<EOF\nhello\nEOF\nls *.md', verdict: 'allow' }, // [BUG-115] flipped
+  { label: 'chained read: brace group with head && ls glob', command: '{ head -1 f; } && ls *.md', verdict: 'allow' }, // [BUG-115] flipped
+  { label: 'chained read: tail piped into grep with a glob', command: 'tail -5 log | grep -l x *.md', verdict: 'allow' }, // [BUG-115] flipped
+  // The depth rule must not over-extend: the ; is back at depth 0, and a ) at depth 0
+  // closes a group opened before the reader.
+  { label: 'chained read: head of a process substitution with a pipe ; ls glob', command: 'head -5 <(a | b); ls *.md', verdict: 'allow' }, // [BUG-115] flipped
+  { label: 'chained read: head in a subshell && ls glob', command: '(head -1 f) && ls *.md', verdict: 'allow' }, // [BUG-115] flipped
+  // Controls: a glob in the reader's own simple command still denies.
+  { label: 'reader scope: head glob (control)', command: 'head -5 *.md', verdict: 'deny' },
+  { label: 'reader scope: sed range over a glob (control)', command: 'sed -n 1,200p src/*.ts', verdict: 'deny' },
+  { label: 'reader scope: quoted && before head glob (control)', command: 'echo "a && b" && head -5 *.md', verdict: 'deny' },
+  { label: 'reader scope: quoted ; inside head args', command: 'head -5 "a;b" *.md', verdict: 'deny' },
+  { label: 'reader scope: escaped ; inside head args', command: 'head -5 f \\; *.md', verdict: 'deny' },
+  { label: 'reader scope: escaped | inside head args', command: 'head -5 f \\| *.md', verdict: 'deny' },
+  { label: 'reader scope: 2>&1 inside head args', command: 'head -5 2>&1 *.md', verdict: 'deny' },
+  { label: 'reader scope: &> redirect inside tail args', command: 'tail -1 &>/dev/null *.md', verdict: 'deny' },
+  { label: 'reader scope: >| redirect inside head args', command: 'head -5 >|out *.md', verdict: 'deny' },
+  { label: 'reader scope: glob inside a process substitution', command: 'head -5 <(ls *.md)', verdict: 'deny' },
+  { label: 'reader scope: ; inside a command substitution', command: 'head -5 $(true; ls *.md)', verdict: 'deny' },
+  { label: 'reader scope: later tail with its own glob', command: 'head -1 f && tail -2 *.md', verdict: 'deny' },
+  { label: 'reader scope: later cat with its own glob', command: 'head -1 f; cat *.ts', verdict: 'deny' },
+  { label: 'reader scope: later sudo cat with its own glob', command: 'head -1 f && sudo cat *.ts', verdict: 'deny' },
+  { label: 'reader scope: head piped into xargs cat', command: 'head -5 f | xargs cat *.ts', verdict: 'deny' },
+  // A separator inside a parenthesis opened after the reader does not end its scan.
+  { label: 'reader scope: | inside a process substitution before a cat glob', command: 'cat <(sort a | uniq) *.ts', verdict: 'deny' },
+  { label: 'reader scope: ; inside a process substitution before a head glob', command: 'head -5 <(true; echo a) *.md', verdict: 'deny' },
+  { label: 'reader scope: case pattern ) inside a process substitution before a cat glob', command: 'cat <(case x in a) true;; esac) *.ts', verdict: 'deny' },
+  { label: 'reader scope: ; and a glob inside a process substitution', command: 'head -5 <(ls a; ls *.md)', verdict: 'deny' },
+  // KNOWN-GAP rows. Each asserts the verdict after [BUG-115]. The reader in the second
+  // command sits behind a prefix the position anchor (G3_POS, G3_MOD) does not know, the
+  // gap being any such prefix, so no check matches it. The old scan denied these only
+  // because a pager came first. Each standalone form is allowed today too. An anchor fix
+  // flips these rows to deny, visibly.
+  // Standalone form, allowed: if cat *.ts; then :; fi
+  { label: 'KNOWN-GAP anchor: if cat glob after a chained head', command: 'head -1 f; if cat *.ts; then :; fi', verdict: 'allow' }, // [BUG-115] flipped
+  // Standalone form, allowed: nice head *.log
+  { label: 'KNOWN-GAP anchor: nice head glob after a chained head', command: 'head -1 f && nice head *.log', verdict: 'allow' }, // [BUG-115] flipped
+  // Standalone form, allowed: timeout 5 cat *.ts
+  { label: 'KNOWN-GAP anchor: timeout cat glob after a chained head', command: 'head -1 f && timeout 5 cat *.ts', verdict: 'allow' }, // [BUG-115] flipped
+  // Standalone form, allowed: LC_ALL=C cat *.ts
+  { label: 'KNOWN-GAP anchor: name assignment before a cat glob after a chained head', command: 'head -1 f; LC_ALL=C cat *.ts', verdict: 'allow' }, // [BUG-115] flipped
 ];
 
 // Rows that exist because the translation could have gone wrong in a specific way.
@@ -421,6 +478,85 @@ export const DIALECT = [
   { label: 'dialect extent P5: env assignment then reader', command: 'env A=1 B=2 cat $(ls)', verdict: 'deny' },
   { label: 'dialect extent P6: git grep after a semicolon', command: "echo x; git grep '.*'", verdict: 'deny' },
   { label: 'dialect extent P7: path-invoked pager', command: '/usr/bin/less *.ts', verdict: 'deny' },
+];
+
+// The PowerShell checks PS1 to PS4 (FEAT-090). The Unix reference cannot judge them,
+// so this corpus, with its expected verdicts, is their authority (owner ruling Q1,
+// [FEAT-090]). Rows are judged with conductor_shell: "powershell". ids, when present,
+// must all appear in the denial's "Pattern ids:" list.
+export const POWERSHELL = [
+  // the six measured rows
+  { label: 'W1 Get-Content *.log', command: 'Get-Content *.log', verdict: 'deny', ids: ['PS1'] },
+  { label: 'W2 gc *.ts', command: 'gc *.ts', verdict: 'deny', ids: ['PS1'] },
+  { label: 'W3 type *.log', command: 'type *.log', verdict: 'deny', ids: ['PS1'] },
+  { label: 'W4 Get-ChildItem -Recurse | Get-Content', command: 'Get-ChildItem -Recurse | Get-Content', verdict: 'deny', ids: ['PS2'] },
+  { label: 'W5 Get-Content (Get-ChildItem -Recurse -Filter *.js)', command: 'Get-Content (Get-ChildItem -Recurse -Filter *.js)', verdict: 'deny', ids: ['PS3'] },
+  { label: 'W6 powershell -Command "Get-Content *.log"', command: 'powershell -Command "Get-Content *.log"', verdict: 'deny', ids: ['PS4'] },
+
+  // PS1: reader with a wildcard
+  { label: 'GET-CONTENT *.log', command: 'GET-CONTENT *.log', verdict: 'deny', ids: ['PS1'] },
+  { label: 'Gc *.ts', command: 'Gc *.ts', verdict: 'deny', ids: ['PS1'] },
+  { label: '& gc *.log', command: '& gc *.log', verdict: 'deny', ids: ['PS1'] },
+  { label: "Get-Content '*.log'", command: "Get-Content '*.log'", verdict: 'deny', ids: ['PS1'] },
+  { label: 'Get-Content -Path "*.log"', command: 'Get-Content -Path "*.log"', verdict: 'deny', ids: ['PS1'] },
+  { label: 'Get-Content *.log -TotalCount 5', command: 'Get-Content *.log -TotalCount 5', verdict: 'deny', ids: ['PS1'] },
+  { label: 'Set-Location src; gc *.log', command: 'Set-Location src; gc *.log', verdict: 'deny', ids: ['PS1'] },
+  { label: 'Unix form still denied: cat *.log', command: 'cat *.log', verdict: 'deny', ids: ['P4', 'PS1'] },
+
+  // PS2: listing piped into a reader
+  { label: 'Get-ChildItem *.log | Get-Content', command: 'Get-ChildItem *.log | Get-Content', verdict: 'deny', ids: ['PS2'] },
+  { label: 'gci src | gc', command: 'gci src | gc', verdict: 'deny', ids: ['PS2'] },
+  { label: 'dir *.ts | % { gc $_ }', command: 'dir *.ts | % { gc $_ }', verdict: 'deny', ids: ['PS2'] },
+  { label: 'Get-ChildItem | ForEach-Object { Get-Content $_ }', command: 'Get-ChildItem | ForEach-Object { Get-Content $_ }', verdict: 'deny', ids: ['PS2'] },
+  { label: 'Get-ChildItem *.ts | % { Write-Host $_.Name; Get-Content $_ }', command: 'Get-ChildItem *.ts | % { Write-Host $_.Name; Get-Content $_ }', verdict: 'deny', ids: ['PS2'] },
+  { label: 'Get-ChildItem src -File | ForEach-Object { "== $($_.Name)"; Get-Content $_.FullName }', command: 'Get-ChildItem src -File | ForEach-Object { "== $($_.Name)"; Get-Content $_.FullName }', verdict: 'deny', ids: ['PS2'] },
+  { label: 'Get-ChildItem *.ts | foreach { gc $_ }', command: 'Get-ChildItem *.ts | foreach { gc $_ }', verdict: 'deny', ids: ['PS2'] },
+  { label: 'Get-ChildItem *.ts | ForEach-Object -Process { gc $_ }', command: 'Get-ChildItem *.ts | ForEach-Object -Process { gc $_ }', verdict: 'deny', ids: ['PS2'] },
+
+  // PS3: reader over a computed listing
+  { label: 'Get-Content $(gci -Recurse)', command: 'Get-Content $(gci -Recurse)', verdict: 'deny', ids: ['PS3'] },
+  { label: 'gc (Resolve-Path *.md)', command: 'gc (Resolve-Path *.md)', verdict: 'deny', ids: ['PS3'] },
+  { label: 'Get-Content(Get-ChildItem -Recurse)', command: 'Get-Content(Get-ChildItem -Recurse)', verdict: 'deny', ids: ['PS3'] },
+
+  // PS4: PowerShell inside PowerShell
+  { label: "pwsh -c 'gc *.log'", command: "pwsh -c 'gc *.log'", verdict: 'deny', ids: ['PS4'] },
+  { label: 'powershell.exe -NoProfile -Command "Get-ChildItem -Recurse | Get-Content"', command: 'powershell.exe -NoProfile -Command "Get-ChildItem -Recurse | Get-Content"', verdict: 'deny', ids: ['PS4'] },
+  { label: 'powershell -ExecutionPolicy Bypass -Command "Get-Content *.log"', command: 'powershell -ExecutionPolicy Bypass -Command "Get-Content *.log"', verdict: 'deny', ids: ['PS4'] },
+  { label: 'powershell -NoProfile -ExecutionPolicy Bypass -Command "Get-ChildItem -Recurse | Get-Content"', command: 'powershell -NoProfile -ExecutionPolicy Bypass -Command "Get-ChildItem -Recurse | Get-Content"', verdict: 'deny', ids: ['PS4'] },
+
+  // bounded forms and shapes that must stay allowed
+  { label: 'Get-Content big.txt -TotalCount 100', command: 'Get-Content big.txt -TotalCount 100', verdict: 'allow' },
+  { label: 'Get-Content big.txt -Head 100', command: 'Get-Content big.txt -Head 100', verdict: 'allow' },
+  { label: 'Get-Content big.txt | Select-Object -First 50', command: 'Get-Content big.txt | Select-Object -First 50', verdict: 'allow' },
+  { label: 'Select-String -Pattern x -Path big.txt', command: 'Select-String -Pattern x -Path big.txt', verdict: 'allow' },
+  { label: "Get-Content -LiteralPath '*.log'", command: "Get-Content -LiteralPath '*.log'", verdict: 'allow' },
+  { label: 'Get-Content -LiteralPath *.log', command: 'Get-Content -LiteralPath *.log', verdict: 'allow' },
+  { label: "Write-Output 'gc *.log'", command: "Write-Output 'gc *.log'", verdict: 'allow' },
+  { label: 'echo "Get-Content *.log"', command: 'echo "Get-Content *.log"', verdict: 'allow' },
+  { label: 'Get-ChildItem -Recurse', command: 'Get-ChildItem -Recurse', verdict: 'allow' },
+  { label: 'Get-ChildItem -Recurse | Select-String x', command: 'Get-ChildItem -Recurse | Select-String x', verdict: 'allow' },
+  { label: 'Get-ChildItem src -Name', command: 'Get-ChildItem src -Name', verdict: 'allow' },
+  { label: "Get-Content (Join-Path $d 'a.txt')", command: "Get-Content (Join-Path $d 'a.txt')", verdict: 'allow' },
+  { label: "gc a.txt | ? { $_ -match 'x' }", command: "gc a.txt | ? { $_ -match 'x' }", verdict: 'allow' },
+  { label: 'Test-Path node_modules\\x\\index.js', command: 'Test-Path node_modules\\x\\index.js', verdict: 'allow' },
+  { label: 'Get-Content big.txt', command: 'Get-Content big.txt', verdict: 'allow' },
+  { label: 'Get-ChildItem *.log', command: 'Get-ChildItem *.log', verdict: 'allow' },
+  { label: 'gcc *.c -o app', command: 'gcc *.c -o app', verdict: 'allow' },
+  { label: 'gcloud storage ls gs://b/*.log', command: 'gcloud storage ls gs://b/*.log', verdict: 'allow' },
+  { label: 'typeperf "*" -sc 1', command: 'typeperf "*" -sc 1', verdict: 'allow' },
+  { label: 'lsof -i | cat', command: 'lsof -i | cat', verdict: 'allow' },
+  { label: 'dirname src/a.ts | cat', command: 'dirname src/a.ts | cat', verdict: 'allow' },
+  { label: 'gci src | % { $_.Name }; gc a.txt -Head 5', command: 'gci src | % { $_.Name }; gc a.txt -Head 5', verdict: 'allow' },
+  { label: '(gci src).Count; gc a.txt -Head 5', command: '(gci src).Count; gc a.txt -Head 5', verdict: 'allow' },
+];
+
+// Allow rows of CORPUS and DIALECT that turn deny under conductor_shell "powershell":
+// PowerShell expands a wildcard inside quotes and treats a backslash as no escape.
+export const POWERSHELL_FLIPS = [
+  { label: "cat '*.md' (quoted passes)", id: 'PS1' },
+  { label: 'cat "*.ts" (quoted passes)', id: 'PS1' },
+  { label: 'cat \\*.ts (escaped passes)', id: 'PS1' },
+  { label: 'single-backslash-star safe', id: 'PS1' },
 ];
 
 // The ONE sanctioned divergence between the two subjects, recorded in

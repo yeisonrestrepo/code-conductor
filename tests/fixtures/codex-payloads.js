@@ -1,4 +1,5 @@
-import { copyFileSync, mkdirSync, writeFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { copyFileSync, mkdirSync, symlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -42,14 +43,14 @@ export function writeEnvelope(dir, role, scope) {
   });
 }
 
-export function writeRunFile(dir, sessionId) {
+export function writeRunFile(dir, sessionId, testCommand = 'npm test') {
   writeUnder(dir, ['.claude', 'memory', 'orchestrator-run.json'], {
     v: 1,
     session_id: sessionId,
     item: 'BUG-120',
     started: '2026-12-17T00:00:00.000Z',
     gate: 'define_approved',
-    test_command: 'npm test',
+    test_command: testCommand,
     test_surface: ['tests/**'],
   });
 }
@@ -60,6 +61,10 @@ export function writeProfile(dir, profile) {
   copyFileSync(join(HOOKS, 'profile.mjs'), join(dir, '.claude', 'hooks', 'profile.mjs'));
 }
 
+// Since FEAT-089 the tool mask answers before Guards 5 and 6 on Codex (docs has no Write; no role has Agent), so R2 and R3
+// end in ROLE_TOOL_DENIED; the payloads are unchanged.
+// Since FEAT-089 the tool mask answers before Guards 5 and 6 on Codex (docs has no Write; no role has Agent), so R2 and R3
+// end in ROLE_TOOL_DENIED; the payloads are unchanged.
 // expect: text the denial must contain; asks: the guard answers `ask`, so the Codex line follows.
 export const ROWS = [
   {
@@ -75,7 +80,7 @@ export const ROWS = [
     title: 'a conductor-docs subagent patches outside its scope',
     setup: (dir) => writeEnvelope(dir, 'docs', ['docs/**']),
     payload: (dir) => asSubagent(applyPatch(dir, patchText('*** Add File: src/evil.js', '+x')), 'conductor-docs'),
-    expect: 'BAND_SCOPE_VIOLATION',
+    expect: 'ROLE_TOOL_DENIED',
     asks: false,
   },
   {
@@ -86,7 +91,7 @@ export const ROWS = [
       codexCall(dir, 'collaborationspawn_agent', { agent_type: 'conductor-code', task_name: 'nested', message: 'go' }),
       'conductor-audit',
     ),
-    expect: 'ORCH_NESTED_DISPATCH',
+    expect: 'ROLE_TOOL_DENIED',
     asks: false,
   },
   {
@@ -105,4 +110,220 @@ export const ROWS = [
     expect: 'BASH SCAN BLOCKED',
     asks: true,
   },
+];
+
+// FEAT-090: creates the parent directories and writes `count` lines, `line 1` to `line <count>`.
+export function writeLines(dir, rel, count) {
+  const file = join(dir, ...rel.split('/'));
+  mkdirSync(dirname(file), { recursive: true });
+  writeFileSync(file, Array.from({ length: count }, (_, i) => `line ${i + 1}\n`).join(''));
+}
+
+const writeShellFiles = (dir) => {
+  writeLines(dir, 'big.txt', 400);
+  writeLines(dir, 'node_modules/x/index.js', 3);
+};
+
+// FEAT-090: the measured shell rows. `shell` is the shell the adapter is told it runs in, `command`
+// the Bash call, `expect` text the denial must contain, `ids` the Guard 3 pattern ids it names.
+// [FEAT-091]'s live suite runs these rows too.
+export const SHELL_ROWS = [
+  { id: 'S1', title: 'cat of a 400-line file', shell: 'posix', command: 'cat big.txt', setup: writeShellFiles, expect: 'LARGE FILE READ BLOCKED' },
+  { id: 'S2', title: 'sed over 400 lines of it', shell: 'posix', command: "sed -n '1,400p' big.txt", setup: writeShellFiles, expect: 'LARGE FILE READ BLOCKED' },
+  { id: 'S3', title: 'cat of a file under node_modules', shell: 'posix', command: 'cat node_modules/x/index.js', setup: writeShellFiles, expect: 'Guard 4: direct reads of node_modules/' },
+  { id: 'W1', title: 'Get-Content with a wildcard', shell: 'powershell', command: 'Get-Content *.log', setup: writeShellFiles, expect: 'BASH SCAN BLOCKED', ids: ['PS1'] },
+  { id: 'W2', title: 'gc with a wildcard', shell: 'powershell', command: 'gc *.ts', setup: writeShellFiles, expect: 'BASH SCAN BLOCKED', ids: ['PS1'] },
+  { id: 'W3', title: 'type with a wildcard', shell: 'powershell', command: 'type *.log', setup: writeShellFiles, expect: 'BASH SCAN BLOCKED', ids: ['PS1'] },
+  { id: 'W4', title: 'a recursive listing piped into Get-Content', shell: 'powershell', command: 'Get-ChildItem -Recurse | Get-Content', setup: writeShellFiles, expect: 'BASH SCAN BLOCKED', ids: ['PS2'] },
+  { id: 'W5', title: 'Get-Content over a computed listing', shell: 'powershell', command: 'Get-Content (Get-ChildItem -Recurse -Filter *.js)', setup: writeShellFiles, expect: 'BASH SCAN BLOCKED', ids: ['PS3'] },
+  { id: 'W6', title: 'PowerShell inside PowerShell', shell: 'powershell', command: 'powershell -Command "Get-Content *.log"', setup: writeShellFiles, expect: 'BASH SCAN BLOCKED', ids: ['PS4'] },
+];
+
+// ---- FEAT-089: the band agents on Codex ----
+// The rows below are the adapter tests' (through the real guard) and [FEAT-091]'s live suite runs them too.
+// A literal on purpose, as CODEX_ASK_LINE: the test must fail if the guard's wording drifts.
+export const NO_SHELL_TEXT = 'may read one file inside the project with:';
+const NS = NO_SHELL_TEXT;
+const IS_WIN = process.platform === 'win32';
+
+export function writeRoleFiles(dir) {
+  writeLines(dir, 'small.txt', 40);
+  writeLines(dir, 'big.txt', 400);
+  writeLines(dir, 'a.txt', 3);
+  writeLines(dir, 'node_modules/x/index.js', 3);
+  writeUnder(dir, ['docs', 'a.md'], 'hello\n');
+  // A Windows file name cannot hold ':'.
+  if (!IS_WIN) writeLines(dir, 'a:b.txt', 40);
+}
+
+// role: 'audit' is conductor-audit; 'codex:mine' is a host agent named mine; null is the main session.
+export const roleCall = (dir, role, tool, input, extra) => (role
+  ? asSubagent(codexCall(dir, tool, input, extra), role.includes(':') ? role.slice(role.indexOf(':') + 1) : `conductor-${role}`)
+  : codexCall(dir, tool, input, extra));
+
+// AC5: bounded reads, role audit.
+export const READ_ROWS = [
+  { id: 'B1', shell: 'posix', command: 'cat small.txt', expect: 'allow' },
+  { id: 'B2', shell: 'posix', command: "sed -n '1,150p' big.txt", expect: 'allow' },
+  { id: 'B3', shell: 'posix', command: 'cat big.txt', expect: 'LARGE FILE READ BLOCKED' },
+  { id: 'B4', shell: 'posix', command: 'head -n 5 node_modules/x/index.js', expect: 'Guard 4: direct reads of node_modules/' },
+  { id: 'B5', shell: 'powershell', command: 'Get-Content small.txt', expect: 'allow' },
+  { id: 'B6', shell: 'powershell', command: 'Get-Content big.txt -TotalCount 150', expect: 'allow' },
+  { id: 'B7', shell: 'powershell', command: 'Get-Content big.txt', expect: 'LARGE FILE READ BLOCKED' },
+  { id: 'B8', shell: 'posix', command: 'cat a:b.txt', expect: 'allow', posixOnly: true },
+];
+
+// AC6: nothing but reads. N6-N13 end in the tool mask; N14 and N15 are the main session, which no mask touches.
+const SPAWN = { agent_type: 'conductor-code', task_name: 't', message: 'm' };
+const MSG = { target: 'x', message: 'm' };
+const audit = (tool, input) => (dir) => roleCall(dir, 'audit', tool, input);
+const patchRow = (id, title, ...lines) => ({
+  id, title, role: 'audit', expect: 'ROLE_TOOL_DENIED', payload: audit('apply_patch', { command: patchText(...lines) }),
+});
+const denied = (id, title, tool, input, setup) => ({ id, title, role: 'audit', expect: 'ROLE_TOOL_DENIED', setup, payload: audit(tool, input) });
+const withRun = (dir) => writeRunFile(dir, ROOT_SESSION);
+
+export const ONLY_READ_ROWS = [
+  ...['npm test', 'ls', 'grep x a.txt', 'less a.txt', 'git status'].map((command, i) => ({
+    id: `N${i + 1}`, title: `audit runs ${command}`, role: 'audit', expect: NS, payload: audit('Bash', { command }),
+  })),
+  patchRow('N6', 'audit adds a file', '*** Add File: new.txt', '+x'),
+  patchRow('N7', 'audit updates a file', '*** Update File: a.txt', '@@', '-line 1', '+x'),
+  denied('N8', 'audit dispatches an agent', 'spawn_agent', SPAWN),
+  denied('N9', 'audit dispatches an agent during a run', 'spawn_agent', SPAWN, withRun),
+  denied('N10', 'audit messages an agent', 'send_message', MSG),
+  denied('N11', 'audit messages an agent during a run', 'send_message', MSG, withRun),
+  denied('N12', 'audit calls an MCP tool', 'mcp__docs__search', { query: 'x' }),
+  denied('N13', 'audit calls view_image', 'view_image', { path: 'a.png' }),
+  { id: 'N14', title: 'the main session calls an MCP tool', role: null, expect: 'allow', payload: (dir) => roleCall(dir, null, 'mcp__docs__search', { query: 'x' }) },
+  { id: 'N15', title: 'the main session calls view_image', role: null, expect: 'allow', payload: (dir) => roleCall(dir, null, 'view_image', { path: 'a.png' }) },
+];
+
+// AC7: the adversarial corpus of the read allowance, role audit. `title` is the command with every
+// invisible character written as `+ U+XXXX`, so a row's name never hides what it holds.
+const invisible = /(?![ \t])[\s\p{Cc}\p{Cf}\p{Z}]/gu;
+const titleOf = (command) => command.replace(invisible, (c) => ` + U+${c.codePointAt(0).toString(16).toUpperCase().padStart(4, '0')} + `);
+const row = (cls, shell, command, expect, more = {}) => ({ cls, shell, command, title: titleOf(command), expect, ...more });
+const posix = (cls, expect, ...commands) => commands.map((c) => row(cls, 'posix', c, expect));
+const ps = (cls, expect, ...commands) => commands.map((c) => row(cls, 'powershell', c, expect));
+const NBSP = '\u00a0';
+const NEL = '\u0085';
+
+export const ALLOWANCE_ROWS = [
+  ...posix('chaining', NS, 'cat a.txt; id', 'cat a.txt && id'),
+  ...posix('pipe', NS, 'cat a.txt | sh'),
+  ...posix('redirection', NS, 'cat a.txt > b.txt', 'cat < a.txt'),
+  ...posix('substitution', NS, 'cat $(echo a.txt)', 'cat `x`', 'cat $HOME/a'),
+  ...posix('newline', 'U+000A', 'cat a.txt\nid'),
+  ...posix('carriage return', 'U+000D', 'cat a.txt\rid'),
+  ...posix('glob', NS, 'cat *.txt'),
+  ...posix('brace', NS, 'cat {a,b}.txt'),
+  ...posix('leading tilde', NS, 'cat ~/a.txt'),
+  ...posix('comment', NS, 'cat a.txt #x'),
+  ...posix('comment', '"#"', 'cat #a.txt'),
+  ...posix('two operands', NS, 'cat a.txt b.txt'),
+  ...posix('option-looking operand', NS, 'cat -- -x'),
+  ...posix('unknown option', NS, 'tail -f a.txt', 'head -c 9 a.txt', "sed -i '1p' a.txt", "sed -n '1e id' a.txt", "sed -n '1w x' a.txt"),
+  ...posix('wrapper', NS, "sh -c 'cat a'", 'env cat a.txt', 'bash a.txt'),
+  ...posix('pager', NS, 'less a.txt', 'more a.txt'),
+  ...posix('out of project', 'resolves outside the project', 'cat /etc/passwd', 'cat ../outside.txt', 'cat /proc/self/environ'),
+  row('out of project', 'posix', 'cat link-out.txt', 'leads outside the project', {
+    posixOnly: true, setup: (dir) => symlinkSync(process.execPath, join(dir, 'link-out.txt')),
+  }),
+  ...posix('not a regular file', 'is not a regular file', 'cat sub'),
+  row('not a regular file', 'posix', 'cat pipe', 'is not a regular file', {
+    posixOnly: true, setup: (dir) => spawnSync('mkfifo', [join(dir, 'pipe')]),
+  }),
+  ...posix('cat option', NS, 'cat -v a.txt'),
+  ...posix('network path', 'is a network path', 'cat //host/share/x'),
+  ...[['workdir', '/tmp'], ['cwd', '/tmp'], ['timeout_ms', 1000]].map(([key, value]) => row(
+    'extra key', 'posix', 'cat small.txt', `the call carries ${key} beside command`, { extra: { [key]: value }, title: `cat small.txt + ${key}` },
+  )),
+  ...posix('whitespace', 'U+00A0', `cat a.txt${NBSP}`, `cat${NBSP}a.txt`),
+  ...posix('whitespace', 'U+3000', 'cat a.txt\u3000'),
+  ...posix('review F1', '"~"', 'cat a=~/x.txt'),
+  ...posix('review F1', '"="', 'cat =ls'),
+  ...posix('review F1', '"^"', 'cat ^a.txt'),
+  ...posix('review F2', 'U+200B', 'cat a.txt\u200b'),
+  ...posix('review F2', 'U+0085', `cat a.txt${NEL}`),
+  ...posix('posix counter-row', 'allow', "sed -n '1,150p' big.txt"),
+  row('posix counter-row', 'posix', 'cat a:b.txt', 'allow', { posixOnly: true }),
+  ...ps('list', '","', 'gc a.txt,b.txt'),
+  ...ps('splat', '"@"', 'gc @p'),
+  ...ps('provider', '":"', 'gc Env:PATH', 'Get-Content Variable:x', 'gc HKLM:\\x'),
+  ...ps('drive', '":"', 'gc C:\\x'),
+  ...ps('subexpression', NS, 'gc (ls)'),
+  ...ps('chaining', NS, 'gc a.txt; id'),
+  ...ps('unknown parameter', NS, 'Get-Content -Path a.txt -Stream x'),
+  ...ps('abbreviation', NS, 'gc a.txt -Tot 5'),
+  ...ps('network path', 'is a network path', 'gc \\\\host\\share\\x'),
+  ...ps('whitespace', 'U+00A0', `gc a.txt${NBSP}`, `gc${NBSP}a.txt`),
+  ...ps('whitespace', 'U+3000', 'gc a.txt\u3000'),
+  ...ps('review F2', 'U+0085', `gc a.txt${NEL}b.txt`),
+  ...ps('review F3', 'ROLE_SHELL_READ_DENIED', 'gc NUL'),
+  ...ps('review F3', 'is a network path', 'gc \\\\.\\pipe\\x'),
+  ...ps('review', 'is a quote in PowerShell', 'gc \u2018a.txt\u2019', 'gc \u201ca.txt\u201d'),
+  ...ps('review', 'is a dash in PowerShell', 'gc \u2013Wait', 'gc \u2014Wait'),
+  ...ps('review', 'cmd.exe may expand or strip it', 'type %SystemDrive%\\..\\x.txt', 'type a^.txt', 'type !x!'),
+];
+
+// AC9: the tool mask per role, with and without an envelope. `envelope: true` means
+// writeEnvelope(dir, role, ['docs/**']). Built by a loop, so each title is `<role> <op> <envelope|no envelope>`.
+const ADD = ['*** Add File: docs/new.md', '+x'];
+const DELETE = ['*** Delete File: docs/a.md'];
+const UPDATE = ['*** Update File: docs/a.md', '@@', '-hello', '+bye'];
+const OPS = { 'Add File docs/new.md': ADD, 'Update File docs/a.md': UPDATE, 'Delete File docs/a.md': DELETE };
+const EDIT_FORMS = {
+  'Add File docs/new.md': ADD,
+  'Delete File docs/a.md': DELETE,
+  'Update File docs/a.md with Move to': ['*** Update File: docs/a.md', '*** Move to: docs/b.md', '@@', '-hello', '+bye'],
+  'Update File docs/a.md with context only': ['*** Update File: docs/a.md', '@@', ' hello'],
+  'Update File docs/a.md with one empty line': ['*** Update File: docs/a.md', '@@', '+'],
+  'Update File docs/a.md': UPDATE,
+};
+const maskRow = (role, op, lines, expect, envelope) => ({
+  title: `${role} ${op} ${envelope ? 'envelope' : 'no envelope'}`,
+  role,
+  envelope,
+  expect,
+  payload: (dir) => roleCall(dir, role, 'apply_patch', { command: patchText(...lines) }),
+});
+
+export const MASK_ROWS = [
+  ...['audit', 'define-review', 'proxy', 'ux', 'qa', 'security'].flatMap((role) => Object.entries(OPS).flatMap(
+    ([op, lines]) => [false, true].map((envelope) => maskRow(role, op, lines, 'ROLE_TOOL_DENIED', envelope)),
+  )),
+  ...['docs', 'release'].flatMap((role) => Object.entries(EDIT_FORMS).map(
+    ([op, lines]) => maskRow(role, op, lines, op === 'Update File docs/a.md' ? 'allow' : 'ROLE_TOOL_DENIED', true),
+  )),
+  maskRow('docs', 'Update File src/a.js', ['*** Update File: src/a.js', '@@', '-x', '+y'], 'BAND_SCOPE_VIOLATION', true),
+  ...['spec', 'plan', 'analyst'].flatMap((role) => [
+    maskRow(role, 'Add File docs/new.md', ADD, 'allow', true),
+    maskRow(role, 'Delete File docs/a.md', DELETE, 'allow', true),
+    maskRow(role, 'Add File src/x.js', ['*** Add File: src/x.js', '+x'], 'BAND_SCOPE_VIOLATION', true),
+  ]),
+  maskRow('code', 'Add File docs/new.md', ADD, 'allow', true),
+  maskRow('test-writer', 'Add File docs/new.md', ADD, 'BAND_TEST_SURFACE', true),
+];
+
+// AC10: define-review and proxy, with the main session and a host agent as controls.
+const proxyCases = (role) => [
+  ['cat small.txt', 'Bash', { command: 'cat small.txt' }, 'allow'],
+  ['cat big.txt', 'Bash', { command: 'cat big.txt' }, 'LARGE FILE READ BLOCKED'],
+  ['npm test', 'Bash', { command: 'npm test' }, NS],
+  ['cat ../outside.txt', 'Bash', { command: 'cat ../outside.txt' }, 'resolves outside the project'],
+  ['apply_patch Add File new.txt', 'apply_patch', { command: patchText('*** Add File: new.txt', '+x') }, 'ROLE_TOOL_DENIED'],
+  ['multi_agent_v1wait_agent', 'multi_agent_v1wait_agent', { target: 'x' }, 'cannot call it'],
+  ['mcp__docs__search', 'mcp__docs__search', { query: 'x' }, 'ROLE_TOOL_DENIED'],
+  ['view_image', 'view_image', { path: 'a.png' }, 'ROLE_TOOL_DENIED'],
+].map(([what, tool, input, expect]) => ({ title: `${role}: ${what}`, role, expect, payload: (dir) => roleCall(dir, role, tool, input) }));
+const controlCases = (who, role) => [
+  ['multi_agent_v1wait_agent', { target: 'x' }], ['mcp__docs__search', { query: 'x' }], ['view_image', { path: 'a.png' }],
+].map(([tool, input]) => ({ title: `${who}: ${tool} passes`, role, expect: 'allow', payload: (dir) => roleCall(dir, role, tool, input) }));
+
+export const PROXY_ROWS = [
+  ...proxyCases('define-review'),
+  ...proxyCases('proxy'),
+  ...controlCases('the main session', null),
+  ...controlCases('a host agent codex:mine', 'codex:mine'),
 ];
