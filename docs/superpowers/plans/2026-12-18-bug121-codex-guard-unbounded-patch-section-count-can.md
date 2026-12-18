@@ -105,8 +105,8 @@ the change. T-003-A: `npm test` exits 0, no new skip.
 **Files:**
 - Test: `tests/hooks/codex-guard.test.js`
 
-- [ ] [T-001] Task 1: the BUG-121 tests
-  - [ ] [T-001-A] Modify `tests/hooks/codex-guard.test.js`: insert the block below directly after the closing `});` of
+- [X] [T-001] Task 1: the BUG-121 tests
+  - [X] [T-001-A] Modify `tests/hooks/codex-guard.test.js`: insert the block below directly after the closing `});` of
     `describe('Codex adapter: the patch fails closed (BUG-120, AC9)', …)` and before the
     `describe('Codex adapter: AC8 against the real guard and pins (BUG-120)', …)` line. It reuses `stubProject`,
     `recorded`, `shape`, `run`, `decide`, `decisionOf`, `expectDenied`, `applyPatch`, `patchText`, `join` and the
@@ -152,9 +152,9 @@ the change. T-003-A: `npm test` exits 0, no new skip.
 
     Rows map to the spec: pin AC5; 101 AC1; 5000 AC2; 100 allowed AC3; 100 denied at the last AC4; malformed AC6.
     Depends on nothing.
-  - [ ] [T-001-B] Run `npx vitest run tests/hooks/codex-guard.test.js -t "BUG-121"`. Expected: exactly the Test
+  - [X] [T-001-B] Run `npx vitest run tests/hooks/codex-guard.test.js -t "BUG-121"`. Expected: exactly the Test
     predictions table after Task 1 (3 failed, 3 passed). Any other result halts the task. Depends on T-001-A.
-  - [ ] [T-001-C] `git add -u tests/hooks/codex-guard.test.js docs/superpowers/plans/2026-12-18-bug121-codex-guard-unbounded-patch-section-count-can.md`.
+  - [X] [T-001-C] `git add -u tests/hooks/codex-guard.test.js docs/superpowers/plans/2026-12-18-bug121-codex-guard-unbounded-patch-section-count-can.md`.
     Depends on T-001-A and T-001-B.
 
 ### Task 2: the cap in the adapter
@@ -162,32 +162,32 @@ the change. T-003-A: `npm test` exits 0, no new skip.
 **Files:**
 - Modify: `project-template/.codex/hooks/conductor-guard.mjs`
 
-- [ ] [T-002] Task 2: the cap
-  - [ ] [T-002-A] Modify `project-template/.codex/hooks/conductor-guard.mjs` per Decisions 1 to 3: the header line,
+- [X] [T-002] Task 2: the cap
+  - [X] [T-002-A] Modify `project-template/.codex/hooks/conductor-guard.mjs` per Decisions 1 to 3: the header line,
     `MAX_PATCH_SECTIONS` with its why-comment under `GUARD_TIMEOUT_MS`, `tooManySections` directly under `blocked`,
     and the clause in `patchCall`. Nothing else in the file changes. Depends on T-001-C.
-  - [ ] [T-002-B] Check `patchCall` and the new helper: at most 30 lines, flat (code-simplifier). Depends on T-002-A.
-  - [ ] [T-002-C] Run `npx vitest run tests/hooks/codex-guard.test.js -t "BUG-121"`. Expected: 6 passed.
+  - [X] [T-002-B] Check `patchCall` and the new helper: at most 30 lines, flat (code-simplifier). Depends on T-002-A.
+  - [X] [T-002-C] Run `npx vitest run tests/hooks/codex-guard.test.js -t "BUG-121"`. Expected: 6 passed.
     Depends on T-002-A.
-  - [ ] [T-002-D] Run `npx vitest run tests/hooks/codex-guard.test.js tests/hooks/codex-patch-parity.test.js`.
+  - [X] [T-002-D] Run `npx vitest run tests/hooks/codex-guard.test.js tests/hooks/codex-patch-parity.test.js`.
     Expected: both pass whole, the skipped set unchanged (AC7). Depends on T-002-C.
-  - [ ] [T-002-E] Run `git diff --stat origin/main -- project-template/.claude project-template/.codex/hooks.json project-template/.opencode project-template/.agents lib tests/hooks/codex-patch-parity.test.js tests/fixtures`.
+  - [X] [T-002-E] Run `git diff --stat origin/main -- project-template/.claude project-template/.codex/hooks.json project-template/.opencode project-template/.agents lib tests/hooks/codex-patch-parity.test.js tests/fixtures`.
     Expected: empty (spec, System Impact). Depends on T-002-A.
-  - [ ] [T-002-F] `git add -u project-template/.codex/hooks/conductor-guard.mjs tests/hooks/codex-guard.test.js docs/superpowers/plans/2026-12-18-bug121-codex-guard-unbounded-patch-section-count-can.md`.
+  - [X] [T-002-F] `git add -u project-template/.codex/hooks/conductor-guard.mjs tests/hooks/codex-guard.test.js docs/superpowers/plans/2026-12-18-bug121-codex-guard-unbounded-patch-section-count-can.md`.
     Depends on T-002-A to T-002-E.
 
 ### Task 3: full suite and the build commit
 
-- [ ] [T-003] Task 3: verify and commit
-  - [ ] [T-003-A] Run `npm test`. Expected: exit 0, no failure, the same skipped set as before (AC7). Depends on T-002-F.
-  - [ ] [T-003-B] `git add -u docs/superpowers/plans/2026-12-18-bug121-codex-guard-unbounded-patch-section-count-can.md`.
+- [X] [T-003] Task 3: verify and commit
+  - [X] [T-003-A] Run `npm test`. Expected: exit 0, no failure, the same skipped set as before (AC7). Depends on T-002-F.
+  - [X] [T-003-B] `git add -u docs/superpowers/plans/2026-12-18-bug121-codex-guard-unbounded-patch-section-count-can.md`.
     Depends on T-003-A.
-  - [ ] [T-003-C] Commit (runner): `fix: the Codex guard denies a patch with more than 100 file sections before any guard run [BUG-121]`.
+  - [X] [T-003-C] Commit (runner): `fix: the Codex guard denies a patch with more than 100 file sections before any guard run [BUG-121]`.
     Depends on T-003-B.
 
 ## Test list
 
-- [ ] [T-101] `tests/hooks/codex-guard.test.js` (Task 1): the cap pinned at 100 (AC5); 101 and 5000 sections denied
+- [X] [T-101] `tests/hooks/codex-guard.test.js` (Task 1): the cap pinned at 100 (AC5); 101 and 5000 sections denied
   with the cap text and zero guard runs (AC1, AC2); 100 sections allowed with one run per section in order (AC3);
   100 sections denied at the last naming it, 100 runs (AC4); a malformed 101-section patch denied with the grammar
   reason and zero runs (AC6).
