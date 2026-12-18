@@ -1,8 +1,8 @@
 # FEAT-085: Codex install without a .claude/ folder
 
 **Status:** Approved: the owner accepted items 1 to 14 under "Needs owner OK" on 2026-12-17, and item 15 and the
-reworded item 13 on 2026-12-18, so all 15 are approved; item 16,
-added with FEAT-087, is pending. Revised after the independent reviews of `0d63745` and `2ad9bfc`.
+reworded item 13 and item 16, added with FEAT-087, on 2026-12-18, so all 16 are approved.
+Revised after the independent reviews of `0d63745` and `2ad9bfc`.
 
 **Item:** `[FEAT-085]` (issue #485, part 2 of 3 of the Codex install report). Pillar 5: infrastructure, ecosystem and
 QA. Labelled `security`.
@@ -112,7 +112,9 @@ to change rather than editing a host line.
 The managed block's own `.conductor/` line, left there by an earlier Claude Code install, is rewritten in place to
 the two lines above (line endings kept), because `mergeGitignoreText` only appends and an appended `!` line cannot
 re-include a folder git never descends into. A re-run finds nothing to rewrite and prints nothing. A plain
-`.conductor/` line outside the block is the host's: it is reported, never edited.
+`.conductor/` line outside the block is the host's: it is reported, never edited. The warning says to write it as
+`.conductor/*` and keep it above the block: below it, the host line is the last match and hides the memory again, so
+a `.conductor/*` line found there is reported too.
 
 ### Symlinks
 
