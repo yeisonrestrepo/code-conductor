@@ -11,7 +11,7 @@
 // All failures are NON-FATAL: one stderr line prefixed "CONDUCTOR_DB:" then exit 0.
 // The plan markdown remains the authoritative task-state record.
 
-import { execFileSync } from 'node:child_process';
+import { runChild } from './child-process.mjs';
 import { mkdirSync, existsSync, renameSync, unlinkSync, statSync, readSync, realpathSync } from 'node:fs';
 import { dirname, basename, join, resolve, relative, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -72,12 +72,9 @@ function validateOptional(name, value) {
 
 function resolveRoot() {
   // 1. Primary: git.
-  try {
-    const out = execFileSync('git', ['rev-parse', '--show-toplevel'], {
-      encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'],
-    }).trim();
-    if (out) return resolve(out);
-  } catch { /* fall through */ }
+  const git = runChild('git', ['rev-parse', '--show-toplevel'], { encoding: 'utf8' });
+  const out = git.status === 0 ? git.stdout.trim() : '';
+  if (out) return resolve(out);
   // 2. Fallback A: bounded walk up from cwd looking for a .git entry.
   let dir = resolve(process.cwd());
   for (let i = 0; i < WALK_CAP; i++) {

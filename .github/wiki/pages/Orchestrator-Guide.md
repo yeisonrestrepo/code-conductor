@@ -60,7 +60,7 @@ A wall of prose never reaches your context.
 | `audit` | Static code review (read-only, no shell). `VERDICT: RETURN` sends the named files back to a fresh `code` agent and re-audits, up to `--audit-rounds` (default 2); past them, or on `VERDICT: ESCALATE`, the run halts before `qa` |
 | `security` | Runs the dependency audit (`npm audit` or `pnpm audit` by lockfile; `not covered` otherwise, or off with `--no-dependency-audit`) and a local scan for credentials and guard-denied `package.json` scripts; it cannot write files and fixes nothing. A finding the change introduces at or above `--security-threshold` (default `high`) is a blocker, and its `VERDICT: RETURN` halts the run before `qa`; a finding already present at the base commit is written only to `.conductor/security-pre-existing.txt`, for you, and never to the run's output or record, so a vulnerability in a released version is not disclosed |
 
-The pre-existing-findings behavior changed 1.48.0: such a finding, a dependency advisory included, no longer blocks the run at any level. After updating an installed project, commit the updated `.claude/scripts/security-scan.mjs` before the next `start`.
+The pre-existing-findings behavior changed 1.48.0: such a finding, a dependency advisory included, no longer blocks the run at any level. After updating an installed project, commit the updated `.claude/scripts/` before the next `start`.
 | `qa` | Runs the recorded test command. It cannot write files: its tool mask holds no `Write` or `Edit`, and its envelope holds `tk: X`, so Guard 5 would deny a write as `BAND_READ_ONLY` |
 
 ### 5. Report

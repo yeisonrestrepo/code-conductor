@@ -8,6 +8,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { cleanGitEnv } from '../helpers/git-env.js';
 
 const SCRIPT = fileURLToPath(new URL('../../scripts/conductor-db.mjs', import.meta.url));
+const CHILD = fileURLToPath(new URL('../../scripts/child-process.mjs', import.meta.url));
 const CONTRACT = fileURLToPath(new URL('../../scripts/snap-contract.mjs', import.meta.url));
 
 // The runner's Node needs the experimental flag only on 22.5.x–22.x; adding it
@@ -289,6 +290,7 @@ describe.skipIf(!HAS_SQLITE)('conductor-db root resolution fallbacks', () => {
       mkdirSync(scriptsDir, { recursive: true });
       cpSync(SCRIPT, join(scriptsDir, 'conductor-db.mjs'));
       cpSync(CONTRACT, join(scriptsDir, 'snap-contract.mjs'));
+      cpSync(CHILD, join(scriptsDir, 'child-process.mjs'));
       const r = spawnSync(process.execPath,
         [...FLAG, join(scriptsDir, 'conductor-db.mjs'), 'record', 'plan.md', 'T-001', 'X'],
         { cwd: scriptsDir, encoding: 'utf8', env: NO_GIT_ENV });
@@ -310,6 +312,7 @@ describe.skipIf(!HAS_SQLITE)('conductor-db root resolution fallbacks', () => {
       mkdirSync(scriptsDir, { recursive: true });
       cpSync(SCRIPT, join(scriptsDir, 'conductor-db.mjs'));
       cpSync(CONTRACT, join(scriptsDir, 'snap-contract.mjs'));
+      cpSync(CHILD, join(scriptsDir, 'child-process.mjs'));
       const r = spawnSync(process.execPath,
         [...FLAG, join(scriptsDir, 'conductor-db.mjs'), 'record', 'plan.md', 'T-001', 'X'],
         { cwd: scriptsDir, encoding: 'utf8', env: NO_GIT_ENV });

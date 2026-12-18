@@ -46,6 +46,7 @@ describe('write surface [FEAT-011 AC4]', () => {
       'agents.md', 'agents.override.md',
       'scripts/orchestrate.mjs', 'scripts/snap-contract.mjs', 'scripts/ticket.mjs', 'scripts/doc-locations.mjs', 'scripts/security-scan.mjs', 'scripts/docs-sync.mjs', 'scripts/release.mjs', 'scripts/instructions-file.mjs',
       '.claude/scripts/**',
+      'scripts/child-process.mjs', 'scripts/session-env.mjs',
       '.git/**', '.husky/**', '.githooks/**', '.mcp.json', 'opencode.json', 'opencode.jsonc',
       '.claude/flow-status.mjs', 'project-template/.claude/flow-status.mjs', '.claude/release-profile.json',
       '.github/workflows/**', '.github/actions/**',

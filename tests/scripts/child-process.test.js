@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -150,9 +150,9 @@ describe('runChild (FEAT-089, AC16)', () => {
   });
 });
 
-describe('the dispatching scripts use it (FEAT-089, AC17)', () => {
+describe('every script that starts a child uses it (FEAT-089, AC17; FEAT-088)', () => {
   const root = join(import.meta.dirname, '..', '..');
-  it.each(['orchestrate', 'release', 'docs-sync', 'ticket'].map((n) => `scripts/${n}.mjs`))(
+  it.each(['orchestrate', 'release', 'docs-sync', 'ticket', 'conductor-db', 'resume-read', 'security-scan', 'session-id', 'session-metrics'].map((n) => `scripts/${n}.mjs`))(
     '%s imports nothing from node:child_process and starts every child through runChild',
     (rel) => {
       const src = readFileSync(join(root, rel), 'utf8');
@@ -162,9 +162,9 @@ describe('the dispatching scripts use it (FEAT-089, AC17)', () => {
     },
   );
 
-  it("the base commit's scanner keeps spawnSync (O2)", () => {
-    const src = readFileSync(join(root, 'scripts/security-scan.mjs'), 'utf8');
-    expect(src).toContain("from 'node:child_process'");
-    expect(statSync(join(root, 'scripts/security-scan.mjs')).isFile()).toBe(true);
+  it('no other file in scripts/ imports node:child_process (FEAT-088)', () => {
+    const importers = readdirSync(join(root, 'scripts')).filter((f) => f.endsWith('.mjs'))
+      .filter((f) => /from 'node:child_process'/.test(readFileSync(join(root, 'scripts', f), 'utf8')));
+    expect(importers).toEqual(['child-process.mjs']);
   });
 });

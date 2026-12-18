@@ -2,7 +2,7 @@
 // ARCH-008-B: phase-entry resume reader. Zero-dep. Node-14 syntax only.
 // Exit 0 = hit (RESUME_HIT block on stdout), 3 = clean miss (zero bytes), 4 = corrupt handoff halt.
 import { existsSync, readFileSync, writeFileSync, appendFileSync, unlinkSync, mkdirSync } from 'node:fs';
-import { execFileSync, spawnSync } from 'node:child_process';
+import { runChild } from './child-process.mjs';
 import { fileURLToPath } from 'node:url';
 import { dirname, basename, join } from 'node:path';
 
@@ -11,11 +11,9 @@ const SCRIPT_DIR = dirname(fileURLToPath(import.meta.url));
 
 let rootTier = 1; // 1 = git toplevel, 2 = .git upward walk, 3 = script-parent
 function resolveRoot() {
-  try {
-    const top = execFileSync('git', ['rev-parse', '--show-toplevel'],
-      { encoding: 'utf8', timeout: 2000, stdio: ['ignore', 'pipe', 'ignore'], env: process.env }).trim();
-    if (top) { rootTier = 1; return top; }
-  } catch {}
+  const git = runChild('git', ['rev-parse', '--show-toplevel'], { encoding: 'utf8', timeout: 2000, env: process.env });
+  const top = git.status === 0 ? git.stdout.trim() : '';
+  if (top) { rootTier = 1; return top; }
   let dir = process.cwd();
   for (let i = 0; i < 40; i++) {
     if (existsSync(join(dir, '.git'))) { rootTier = 2; return dir; }
@@ -49,32 +47,30 @@ function tryUnlink(p) { try { unlinkSync(p); } catch {} }
 function parseJson(s) { try { return JSON.parse(s); } catch { return undefined; } }
 
 function resolveHash() {
-  try {
-    const out = execFileSync('git', ['rev-parse', 'HEAD'],
-      { encoding: 'utf8', timeout: 2000, stdio: ['ignore', 'pipe', 'ignore'], env: process.env }).trim().toLowerCase();
-    if (/^[0-9a-f]{7,64}$/.test(out)) return out;
-  } catch {}
-  return SENTINEL;
+  const git = runChild('git', ['rev-parse', 'HEAD'], { encoding: 'utf8', timeout: 2000, env: process.env });
+  const out = git.status === 0 ? git.stdout.trim().toLowerCase() : '';
+  return /^[0-9a-f]{7,64}$/.test(out) ? out : SENTINEL;
 }
 
 // snap-validate writes one `SNAP_ERROR: ...` line per rejection; the first is the cause.
 function reasonOf(r) {
   const first = String(r.stderr || '').trim().split('\n')[0];
-  return first || ('validator exit ' + r.status);
+  // FEAT-088: an error means the validator did not start, for example with no writable temporary directory.
+  return first || (r.error ? 'validator did not run: ' + r.error.message : 'validator exit ' + r.status);
 }
 
 // Validate an existing file path via snap-validate. Returns the verdict AND the
 // validator's own reason, so a degrade can name what was wrong (BUG-038).
 function validateFile(p) {
-  const r = spawnSync(process.execPath, [VALIDATE, p], { encoding: 'utf8', env: process.env });
+  const r = runChild(process.execPath, [VALIDATE, p], { encoding: 'utf8', env: process.env });
   return { ok: r.status === 0, reason: reasonOf(r) };
 }
 
 // Probe how to launch node:sqlite. Returns [] (no flag), ['--experimental-sqlite','--no-warnings'], or null (unavailable).
 function probeSqliteFlags() {
   const opts = { encoding: 'utf8', timeout: 2000, env: process.env };
-  if (spawnSync(process.execPath, ['--no-warnings', '-e', "require('node:sqlite')"], opts).status === 0) return [];
-  if (spawnSync(process.execPath, ['--experimental-sqlite', '--no-warnings', '-e', "require('node:sqlite')"], opts).status === 0) {
+  if (runChild(process.execPath, ['--no-warnings', '-e', "require('node:sqlite')"], opts).status === 0) return [];
+  if (runChild(process.execPath, ['--experimental-sqlite', '--no-warnings', '-e', "require('node:sqlite')"], opts).status === 0) {
     return ['--experimental-sqlite', '--no-warnings'];
   }
   return null;
@@ -86,7 +82,7 @@ function validateBlob(blob) {
   try { mkdirSync(COND, { recursive: true }); writeFileSync(tmp, blob, 'utf8'); }
   catch { return { ok: false, reason: 'temp write failed' }; } // FS write error, blob unusable
   try {
-    const r = spawnSync(process.execPath, [VALIDATE, tmp], { encoding: 'utf8', env: process.env });
+    const r = runChild(process.execPath, [VALIDATE, tmp], { encoding: 'utf8', env: process.env });
     return { ok: r.status === 0, reason: reasonOf(r) };
   } finally { tryUnlink(tmp); }
 }
@@ -100,7 +96,7 @@ function queryDb(hash) {
   const flags = probeSqliteFlags();
   if (flags === null) { trace('db-unavailable degrade: node:sqlite absent'); return null; }
   const args = flags.concat([CONDUCTOR_DB, 'get-snapshot', hash]);
-  const r = spawnSync(process.execPath, args, { encoding: 'utf8', timeout: 5000, env: process.env });
+  const r = runChild(process.execPath, args, { encoding: 'utf8', timeout: 5000, env: process.env });
   if (r.status !== 0) { trace('db-query degrade: get-snapshot exit ' + r.status); return null; }
   if (!r.stdout) return null; // no row for this hash is an ordinary miss, not a rejection
   const blob = r.stdout.trim();
