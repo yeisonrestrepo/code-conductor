@@ -1,6 +1,6 @@
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, afterAll } from 'vitest'
 import { spawnSync } from 'child_process'
-import { mkdtempSync, rmdirSync } from 'fs'
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmdirSync, rmSync, symlinkSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { fileURLToPath } from 'url'
 import { dirname, join, resolve } from 'path'
@@ -128,5 +128,61 @@ describe('Guard 4 — Read blocker for node_modules/', () => {
     const r = runRead('node_modules/pkg/index.js')
     expectBlocked(r)
     expect(r.decision.permissionDecisionReason).not.toMatch(/graphify/i)
+  })
+})
+
+// BUG-126: a Windows 8.3 alias (NODE_M~1) opens node_modules under another name. The junction stands in for it
+// on every leg; AC4 meets a real alias only where the volume makes one.
+const made = []
+afterAll(() => { for (const d of made) rmSync(d, { recursive: true, force: true }) })
+const tempDir = () => { const d = realpathSync(mkdtempSync(join(tmpdir(), 'guard4-short-'))); made.push(d); return d }
+function aliasFixture() {
+  const dir = tempDir()
+  mkdirSync(join(dir, 'real', 'node_modules'), { recursive: true })
+  writeFileSync(join(dir, 'real', 'node_modules', 'a.js'), 'x\n')
+  mkdirSync(join(dir, 'link'))
+  symlinkSync(join(dir, 'real', 'node_modules'), join(dir, 'link', 'NODE_M~1'), 'junction')
+  return dir
+}
+const aliasRead = (dir) => join(dir, 'link', 'NODE_M~1', 'a.js')
+
+describe('Guard 4: Windows short names (BUG-126)', () => {
+  it('AC1: Read through a junction named NODE_M~1 is denied', () => {
+    expectBlocked(runRead(aliasRead(aliasFixture())), /Guard 4: direct reads of node_modules/)
+  })
+  it('AC3: Read of a real docs~1 folder is allowed', () => {
+    const dir = tempDir()
+    mkdirSync(join(dir, 'docs~1'))
+    writeFileSync(join(dir, 'docs~1', 'a.js'), 'x\n')
+    expectAllowed(runRead(join(dir, 'docs~1', 'a.js')))
+  })
+  it('AC4: a real 8.3 alias of node_modules is denied where the volume made one', () => {
+    const dir = tempDir()
+    mkdirSync(join(dir, 'node_modules'))
+    writeFileSync(join(dir, 'node_modules', 'a.js'), 'x\n')
+    const alias = join(dir, 'NODE_M~1')
+    const r = runRead(join(alias, 'a.js'))
+    if (existsSync(alias)) expectBlocked(r)
+    else expectAllowed(r)
+  })
+  it('AC5: a ~1 path that does not exist is allowed', () => {
+    expectAllowed(runRead(join(tempDir(), 'NODE_M~1', 'missing.js')))
+  })
+  it.each([
+    ['\\\\server\\share\\NODE_M~1\\a.js'],
+    ['\\\\?\\UNC\\server\\share\\NODE_M~1\\a.js'],
+  ])('AC5: network path %s is allowed', (p) => {
+    expectAllowed(runRead(p))
+  })
+  it('AC5: //<tmp>/link/NODE_M~1/a.js is allowed unresolved', () => {
+    expectAllowed(runRead(`//${aliasRead(aliasFixture()).replace(/\\/g, '/').replace(/^\/+/, '')}`))
+  })
+  it.each([
+    ['\\\\?\\', (p) => p],
+    ['//?/', (p) => p.replace(/\\/g, '/')],
+  ])('AC5b: the long-path prefix %s before the junction', (prefix, shape) => {
+    const r = runRead(prefix + shape(aliasRead(aliasFixture())))
+    if (WIN32) expectBlocked(r, /Guard 4: direct reads of node_modules/)
+    else expectAllowed(r)
   })
 })
