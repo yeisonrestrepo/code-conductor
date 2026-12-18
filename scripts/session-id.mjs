@@ -1,5 +1,6 @@
 import { readFileSync, writeFileSync, renameSync, unlinkSync, mkdirSync, existsSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
+import { sessionIdFrom } from './session-env.mjs';
 import { randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { dirname, basename, join } from 'node:path';
@@ -33,7 +34,8 @@ const looksValid = (v) => !!v && v.length <= 200 && !/\s/.test(v);
 
 function main() {
   // Empty or whitespace-only env var is treated as unset: trim → '' → falsy → fall through.
-  const env = (process.env.CLAUDE_CODE_SESSION_ID || '').trim();
+  // FEAT-088: CODEX_SESSION_ID, Codex's own id, wins over an inherited CLAUDE_CODE_SESSION_ID.
+  const env = (sessionIdFrom(process.env) || '').trim();
   if (env) return emit(env);                       // primary path: cacheless, unique per session
 
   const dir = join(resolveRoot(), '.conductor');

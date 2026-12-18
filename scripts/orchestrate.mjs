@@ -15,6 +15,7 @@ import { TicketHalt, intake, writeSnapshot } from './ticket.mjs';
 import { DocLocationError, readTestSurface, resolveDocLocations } from './doc-locations.mjs';
 import { DocsSyncError, docSurface } from './docs-sync.mjs';
 import { ReleaseError, loadProfile, releaseSurface } from './release.mjs';
+import { sessionIdFrom } from './session-env.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 
@@ -40,6 +41,8 @@ export const CONTROL_PLANE = [
   // The router, the modules it imports at load time, and the scan; the installer deploys them to .claude/scripts/.
   'scripts/orchestrate.mjs', 'scripts/snap-contract.mjs', 'scripts/ticket.mjs', 'scripts/doc-locations.mjs', 'scripts/security-scan.mjs', 'scripts/docs-sync.mjs', 'scripts/release.mjs',
   '.claude/scripts/**',
+  // FEAT-088: two more modules the router imports, the child-process helper and the session id resolver.
+  'scripts/child-process.mjs', 'scripts/session-env.mjs',
   // BUG-081: these run code after the run ends (git, MCP and OpenCode servers, the status line, the release profile's commands, CI, npm).
   '.git/**', '.husky/**', '.githooks/**', '.mcp.json', 'opencode.json', 'opencode.jsonc',
   '.claude/flow-status.mjs', 'project-template/.claude/flow-status.mjs', '.claude/release-profile.json',
@@ -2104,7 +2107,7 @@ function envelopeVerb(root, sessionId, args) {
 export async function cli(argv, env, cwd = process.cwd()) {
   const [verb, a, b, c] = argv;
   const root = findRunRoot(cwd);
-  const sid = env.CLAUDE_CODE_SESSION_ID;
+  const sid = sessionIdFrom(env);
   const verbs = {
     start: () => start(root, sid, argv.slice(1)),
     install: () => install(root, sid, a, b === '--check'),
