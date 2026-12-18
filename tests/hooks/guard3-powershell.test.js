@@ -142,7 +142,7 @@ describe('Guard 3 denial text by shell (FEAT-090)', () => {
 
   it('the reference header records the seventh exception', () => {
     const header = readFileSync(REFERENCE, 'utf8').split('\n').filter((l) => l.startsWith('#')).join('\n');
-    expect(header).toContain('Seven sanctioned exceptions exist.');
+    expect(header).toContain('Eight sanctioned exceptions exist.');
     expect(header).toContain('POWERSHELL');
     expect(header).toContain('[FEAT-090]');
   });

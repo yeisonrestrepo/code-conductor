@@ -132,9 +132,9 @@ fully green.
 - Test: `tests/hooks/guard3-powershell.test.js`
 - Test: `tests/hooks/guard3-port.test.js`
 
-- [ ] [T-001-0] Record the bash case runner's baseline before any edit: `bash tests/guard3-test.sh 2>&1 | tail -1`.
+- [X] [T-001-0] Record the bash case runner's baseline before any edit: `bash tests/guard3-test.sh 2>&1 | tail -1`.
   Keep the line for T-005-B. Depends on nothing.
-- [ ] [T-001-A] Modify `tests/fixtures/guard3-corpus.js`: append the `[BUG-115]` section to `CORPUS`, after the last
+- [X] [T-001-A] Modify `tests/fixtures/guard3-corpus.js`: append the `[BUG-115]` section to `CORPUS`, after the last
   `[BUG-047]` row (`heredoc: redirect after the introducer on the same line`) and before the closing `];`
   (AC4). Text, verbatim:
 
@@ -200,14 +200,14 @@ fully green.
   The A rows are A1 to A14 of the spec's table in order, the `reader scope:` rows D1 to D18, the `KNOWN-GAP` rows
   G1 to G4. In the file, `\\;` and `\\|` are a JS escape for one backslash, so the commands carry `\;` and `\|`;
   `\n` is a real newline. Depends on nothing.
-- [ ] [T-001-B] Modify `tests/hooks/guard3.test.js:91-97` (AC5): the comment ends
+- [X] [T-001-B] Modify `tests/hooks/guard3.test.js:91-97` (AC5): the comment ends
   `issue #454 added the 2 maxdepth-0 rows, for 169; [BUG-115] added the 36 reader-scope rows, for 205.`, the
   test title becomes `the corpus table carries exactly 205 rows`, and `toHaveLength(169)` becomes
   `toHaveLength(205)`. Depends on T-001-A.
-- [ ] [T-001-C] Modify `tests/hooks/guard3-powershell.test.js:145`: `'Seven sanctioned exceptions exist.'` becomes
+- [X] [T-001-C] Modify `tests/hooks/guard3-powershell.test.js:145`: `'Seven sanctioned exceptions exist.'` becomes
   `'Eight sanctioned exceptions exist.'` (Decision 3 of this plan). Nothing else in that test changes. Depends on
   nothing.
-- [ ] [T-001-D] Modify `tests/hooks/guard3-port.test.js`:
+- [X] [T-001-D] Modify `tests/hooks/guard3-port.test.js`:
   1. Replace the comment at lines 70-74 with:
 
      ```js
@@ -236,12 +236,12 @@ fully green.
      });
      ```
   Depends on nothing.
-- [ ] [T-001-E] Check the rows before running: `node -e` importing `tests/fixtures/guard3-corpus.js` prints
+- [X] [T-001-E] Check the rows before running: `node -e` importing `tests/fixtures/guard3-corpus.js` prints
   `CORPUS.length` (expect 205), the count of duplicate labels across `CORPUS` and `DIALECT` (expect 0), and the
   commands of the two backslash rows and the two newline rows as `JSON.stringify` output (expect `head -5 f \\; *.md`,
   `head -5 f \\| *.md`, and `\n` in the A7 and A10 commands). Write the check to a temporary file with the Write tool
   and delete it after. Depends on T-001-A.
-- [ ] [T-001-F] Predicted red run (AC3):
+- [X] [T-001-F] Predicted red run (AC3):
   `npx vitest run tests/hooks/guard3.test.js tests/hooks/guard3-port.test.js tests/hooks/guard3-powershell.test.js tests/hooks/opencode-guard.test.js tests/hooks/antigravity-guard.test.js tests/hooks/codex-guard.test.js`.
   Expected: exactly the 110 failures of the predicted red table, by name, and every other test in those files
   passing. Any other red, or a missing one, halts the build: report it, do not adjust the table. Depends on T-001-A
@@ -253,7 +253,7 @@ fully green.
 - Modify: `.claude/hooks/pre-tool-use.mjs`
 - Modify: `project-template/.claude/hooks/pre-tool-use.mjs`
 
-- [ ] [T-002-A] Modify `.claude/hooks/pre-tool-use.mjs` (AC1). Insert above `function g3GlobWalk(s, re) {`
+- [X] [T-002-A] Modify `.claude/hooks/pre-tool-use.mjs` (AC1). Insert above `function g3GlobWalk(s, re) {`
   (line 903):
 
   ```js
@@ -288,7 +288,7 @@ fully green.
   `    if (g3Scan('glob', g3CmdSegment(after)).glob) return true;`. The newline is not in the separator set because
   the dispatch has already turned every real newline of the mask into `;` (`pre-tool-use.mjs:1291`). Depends on
   T-001-F.
-- [ ] [T-002-B] Copy the edited file over its mirror:
+- [X] [T-002-B] Copy the edited file over its mirror:
   `cp .claude/hooks/pre-tool-use.mjs project-template/.claude/hooks/pre-tool-use.mjs`, then
   `cmp .claude/hooks/pre-tool-use.mjs project-template/.claude/hooks/pre-tool-use.mjs` (exit 0) and
   `node --check .claude/hooks/pre-tool-use.mjs`. The two files were byte-identical before the edit (checked while
@@ -299,7 +299,7 @@ fully green.
 **Files:**
 - Modify: `tests/fixtures/guard3-reference.sh`
 
-- [ ] [T-003-A] Modify the header of `tests/fixtures/guard3-reference.sh` (AC2): line 10 `# Seven sanctioned exceptions
+- [X] [T-003-A] Modify the header of `tests/fixtures/guard3-reference.sh` (AC2): line 10 `# Seven sanctioned exceptions
   exist. The first two are recorded in` becomes `# Eight sanctioned exceptions exist. The first two are recorded in`,
   and after exception 7 (its last line `#      No executable line moved.`) and before `# Nothing else in this file
   moves.` insert:
@@ -321,7 +321,7 @@ fully green.
   ```
 
   Depends on T-002-B.
-- [ ] [T-003-B] Modify the walks of `tests/fixtures/guard3-reference.sh` (AC2), in the same working tree as T-003-A
+- [X] [T-003-B] Modify the walks of `tests/fixtures/guard3-reference.sh` (AC2), in the same working tree as T-003-A
   so both ride one commit. Insert above `_g3_p4_cat_glob() {` (line 292):
 
   ```sh
@@ -374,14 +374,14 @@ fully green.
 **Files:**
 - Modify: `.github/wiki/pages/Guards-Reference.md`
 
-- [ ] [T-004-A] Modify the tally row at `.github/wiki/pages/Guards-Reference.md:115` (AC7). It becomes, verbatim:
+- [X] [T-004-A] Modify the tally row at `.github/wiki/pages/Guards-Reference.md:115` (AC7). It becomes, verbatim:
 
   ```md
   | ...the guard being **wrong** | **1** (a `P7` denial of a chained read, fixed under `[BUG-115]`) | cause measured in issue #466 |
   ```
 
   The count and the other cells stay. Depends on nothing.
-- [ ] [T-004-B] Replace the paragraph at `.github/wiki/pages/Guards-Reference.md:119` (the one starting
+- [X] [T-004-B] Replace the paragraph at `.github/wiki/pages/Guards-Reference.md:119` (the one starting
   `**One known false positive remains**`) with (AC7):
 
   ```md
@@ -392,48 +392,48 @@ fully green.
 
 ## Task 5: Verification
 
-- [ ] [T-005-A] Green run of the predicted suites plus the mirror test:
+- [X] [T-005-A] Green run of the predicted suites plus the mirror test:
   `npx vitest run tests/hooks/guard3.test.js tests/hooks/guard3-port.test.js tests/hooks/guard3-powershell.test.js tests/hooks/opencode-guard.test.js tests/hooks/antigravity-guard.test.js tests/hooks/codex-guard.test.js tests/installer/templates.test.js`.
   Expected: 0 failed; the 110 tests of the red table now pass (AC4, AC6). Depends on Tasks 2 and 3.
-- [ ] [T-005-B] `bash tests/guard3-test.sh 2>&1 | tail -1` prints the same line T-001-0 recorded. Depends on Task 3.
-- [ ] [T-005-C] `npm test`: exit 0 (AC8). A failure that comes from the sandbox (network, tmp permissions) is
+- [X] [T-005-B] `bash tests/guard3-test.sh 2>&1 | tail -1` prints the same line T-001-0 recorded. Depends on Task 3.
+- [X] [T-005-C] `npm test`: exit 0 (AC8). A failure that comes from the sandbox (network, tmp permissions) is
   reported as ENV with its name; any other red is fixed. Depends on T-005-A.
-- [ ] [T-005-D] AC8 and records: `git diff --quiet origin/main -- tools/skip-baseline.json VERSION CHANGELOG.md
+- [X] [T-005-D] AC8 and records: `git diff --quiet origin/main -- tools/skip-baseline.json VERSION CHANGELOG.md
   package.json package-lock.json "AGENT-READABLE BACKLOG.md" README.md .claude/memory .github/workflows
   .github/actions` exits 0. The skipped set does not move: no entry of `tools/skip-baseline.json` names a test of
   `guard3.test.js`, `guard3-port.test.js`, `guard3-powershell.test.js`, `opencode-guard.test.js` or
   `antigravity-guard.test.js`, and its codex entries are the shell-matrix and FEAT-089 tests, none of them
   generated from `CORPUS` (checked while planning); the new rows and the new pin run inside suites that run on every
   leg. Depends on T-005-C.
-- [ ] [T-005-E] The spec is unchanged: `sha256sum docs/superpowers/specs/2026-12-17-bug115-guard-3-attributes-a-glob-in-a-later-chained-design.md`
+- [X] [T-005-E] The spec is unchanged: `sha256sum docs/superpowers/specs/2026-12-17-bug115-guard-3-attributes-a-glob-in-a-later-chained-design.md`
   prints `e58818eec79c7c4a6580090585f34c7ef3533c6f407007622e09e9abfb5f0b3f`. Delete every temporary file the build
   created. Depends on T-005-D.
 
 ## Task 6: Stage and commit
 
-- [ ] [T-006-A] Stage the tracked files, each by path: `git add -u "tests/fixtures/guard3-corpus.js"
+- [X] [T-006-A] Stage the tracked files, each by path: `git add -u "tests/fixtures/guard3-corpus.js"
   "tests/hooks/guard3.test.js" "tests/hooks/guard3-powershell.test.js" "tests/hooks/guard3-port.test.js"
   ".claude/hooks/pre-tool-use.mjs" "project-template/.claude/hooks/pre-tool-use.mjs"
   "tests/fixtures/guard3-reference.sh" ".github/wiki/pages/Guards-Reference.md"`. Depends on Task 5.
-- [ ] [T-006-B] Stage the ticked plan: `git add -u "docs/superpowers/plans/2026-12-17-bug115-guard-3-attributes-a-glob-in-a-later-chained.md"`.
+- [X] [T-006-B] Stage the ticked plan: `git add -u "docs/superpowers/plans/2026-12-17-bug115-guard-3-attributes-a-glob-in-a-later-chained.md"`.
   Depends on T-006-A.
-- [ ] [T-006-C] Commit (runner): `fix: bound Guard 3's pager and cat glob scan to the reader's own simple command [BUG-115]`.
+- [X] [T-006-C] Commit (runner): `fix: bound Guard 3's pager and cat glob scan to the reader's own simple command [BUG-115]`.
   The authority's header (T-003-A) and its cut (T-003-B) are in this one commit, as exception 8's ritual requires.
   Depends on T-006-B. Its own tick rides no commit; the closeout records it.
 
 ## Test List
 
-- [ ] [T-101] `tests/fixtures/guard3-corpus.js` (Task 1): the 36 `[BUG-115]` rows, A1 to A14 allow, D1 to D18 deny,
+- [X] [T-101] `tests/fixtures/guard3-corpus.js` (Task 1): the 36 `[BUG-115]` rows, A1 to A14 allow, D1 to D18 deny,
   G1 to G4 `KNOWN-GAP` allow; consumed by the six `CORPUS` suites.
-- [ ] [T-102] `tests/hooks/guard3.test.js` (Task 1): the length pin moves to 205; every new row against the bash
+- [X] [T-102] `tests/hooks/guard3.test.js` (Task 1): the length pin moves to 205; every new row against the bash
   authority.
-- [ ] [T-103] `tests/hooks/guard3-port.test.js` (Task 1): every new row against the hook; the exception-8 source and
+- [X] [T-103] `tests/hooks/guard3-port.test.js` (Task 1): every new row against the hook; the exception-8 source and
   header pin; the corrected comment over the `[BUG-041]` pins.
-- [ ] [T-104] `tests/hooks/guard3-powershell.test.js` (Task 1): the header count pin moves to `Eight`; every new row
+- [X] [T-104] `tests/hooks/guard3-powershell.test.js` (Task 1): the header count pin moves to `Eight`; every new row
   in posix and PowerShell mode.
-- [ ] [T-105] `tests/hooks/opencode-guard.test.js`, `tests/hooks/antigravity-guard.test.js`,
+- [X] [T-105] `tests/hooks/opencode-guard.test.js`, `tests/hooks/antigravity-guard.test.js`,
   `tests/hooks/codex-guard.test.js` (no edit): pick up the rows through `CORPUS`.
-- [ ] [T-106] `tests/installer/templates.test.js` (no edit): the mirrored pair stays byte-identical.
+- [X] [T-106] `tests/installer/templates.test.js` (no edit): the mirrored pair stays byte-identical.
 
 ## Commit Order
 
