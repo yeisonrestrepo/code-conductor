@@ -1,5 +1,10 @@
 # Changelog
 
+## [1.66.3] - 2026-12-18
+
+### Fixed
+- **[BUG-122]** On Windows, Guard 7's PowerShell read allowance for roles on Codex no longer accepts an unquoted file operand that PowerShell reads as a number. PowerShell's argument mode turns a bare word such as `0x10`, `1e3` or `1kb` into that number, so `Get-Content 0x10` opens the file `16`, while the allowance ran its real-path, regular-file, Guard 1 and Guard 4 checks on the file named `0x10`. Both copies of the read grammar (`.claude/hooks/pre-tool-use.mjs`, with its byte-identical `project-template/` copy, and `project-template/.codex/hooks/conductor-guard.mjs`) now record per token whether it was written unquoted, and for PowerShell a positional file operand or a `-Path`/`-LiteralPath` value that is unquoted and whose whole text matches the new `AR_PS_NUMBER` (`PS_NUMBER` in the adapter) is not a read: hex, binary, decimal and exponent forms, the type suffixes and the `kb` to `pb` multipliers, the union of Windows PowerShell 5.1 and PowerShell 7. Such a command falls back to the existing `ROLE_SHELL_DENIED`, whose PowerShell text now says a file name PowerShell reads as a number goes in quotes; nothing is newly allowed. Quoted operands (`gc '0x10'`), names that are not number literals (`0x10.txt`, `1kb.md`, `0xg`, `1e`) and every POSIX read are judged as before. Because the adapter's recogniser is the same grammar, an unquoted numeric operand in a main-session PowerShell read on Codex is no longer judged as a `Read` and is left to Guard 3 alone. The README Known limits line is removed. Not verified in a live Windows PowerShell session. Pinned by the new `Codex roles: numeric PowerShell operands (BUG-122)` describe in `tests/hooks/codex-guard.test.js` (56 unquoted numeric commands a miss in both grammars, 3 quoted ones a read of the quoted name, 10 unchanged PowerShell and POSIX rows, a project holding a 3-line `0x10` and a 400-line `16` where `gc 0x10` is denied and `gc '0x10'` allowed, and the deny-text clause) and by the extended grammar-parity corpus. Landed from PR #527 (cc-lane-bot), intake of issue #521.
+
 ## [1.66.2] - 2026-12-18
 
 ### Fixed

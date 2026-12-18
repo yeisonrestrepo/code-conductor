@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import {
   IMPECCABLE_PACKAGE, SKILLS_CLI, FRONTEND_SKILLS, FRONTEND_TIMEOUT_MS, DISCLOSURE, CONSENT_PROMPT,
   installArgs, spawnArgs, commandLine, acceptsAnswer, readAnswerLine, classifyWithDetector, offerFrontendSkills,
+  CODEX_ALSO_DISCLOSURE, CODEX_DISCLOSURE, CODEX_RETRUST, FRONTEND_TARGETS,
 } from '../../lib/installer/frontend-skills.mjs';
 
 const RM = { recursive: true, force: true, maxRetries: 10, retryDelay: 200 };
@@ -425,5 +426,85 @@ describe('classifyWithDetector', () => {
   });
   it('F19 reports an error for a path that does not exist', () => {
     expect(classifyWithDetector(ROOT, join(tempDir(), 'missing'))).toHaveProperty('error');
+  });
+});
+
+// FEAT-087 (#507): the same offer for Codex, where Codex reads skills (.agents/skills/) and
+// Impeccable puts its hook (.codex/hooks.json, measured on impeccable@4.11.1).
+describe('Codex target [FEAT-087]', () => {
+  const CODEX = FRONTEND_TARGETS.codex;
+  const codexSkill = (cwd, name) => writeAt(cwd, `.agents/skills/${name}/SKILL.md`, `# ${name}\n`);
+  const codexHook = (cwd) => writeAt(cwd, '.codex/hooks.json', JSON.stringify({ hooks: { PostToolUse: [{ matcher: 'Edit|Write|apply_patch', hooks: [{ type: 'command', command: '[ ! -f ".agents/skills/impeccable/scripts/impeccable" ] || ".agents/skills/impeccable/scripts/impeccable" hook' }] }] } }));
+  const CODEX_CLEAN = {
+    impeccable: (cwd) => { codexSkill(cwd, 'impeccable'); codexHook(cwd); },
+    'emil-design-eng': (cwd) => { codexSkill(cwd, 'emil-design-eng'); writeLock(cwd, 'emil-design-eng'); },
+    'design-taste-frontend': (cwd) => { codexSkill(cwd, 'design-taste-frontend'); writeLock(cwd, 'design-taste-frontend'); },
+  };
+  const codexOffer = (cwd, rest = {}) => offer(cwd, { agent: 'codex', ...rest });
+
+  it('installs with the measured Codex agent and provider values', () => {
+    expect(installArgs(IMPECCABLE, CODEX)).toContain('--providers=codex');
+    expect(installArgs(EMIL, CODEX)).toEqual(['--yes', SKILLS_CLI, 'add', `${EMIL.source}@${EMIL.pin}`, '--skill', EMIL.name, '-a', 'codex', '--copy', '-y']);
+    expect(installArgs(EMIL)).toContain('claude-code');
+    expect(commandLine(TASTE, CODEX)).toContain('-a codex');
+  });
+  it('installs all three into .agents/skills, records the choice under .codex/ and warns about the re-trust', () => {
+    const cwd = tempDir();
+    const { spawn, calls } = fakeSpawn(CODEX_CLEAN);
+    const result = codexOffer(cwd, { withFrontendSkills: true, spawn });
+    expect(calls.map((c) => c.args)).toEqual(FRONTEND_SKILLS.map((s, i) => spawnArgs(s, calls[i].prefix.path, CODEX)));
+    expect(result.stdout).toEqual([
+      `frontend design skill impeccable for Codex: installed (${IMPECCABLE_PACKAGE}); ${CODEX_RETRUST}`,
+      `frontend design skill emil-design-eng for Codex: installed (${EMIL.pin})`,
+      `frontend design skill design-taste-frontend for Codex: installed (${TASTE.pin})`,
+    ]);
+    expect(result.stderr).toEqual([]);
+    expect(readJson(cwd, '.codex/frontend-skills.json')).toMatchObject({ choice: 'accepted', skills: [{ name: 'impeccable', status: 'installed' }, { status: 'installed' }, { status: 'installed' }] });
+    expect(existsSync(join(cwd, '.claude'))).toBe(false);
+  });
+  it('reports a missing Codex hook against .codex/hooks.json', () => {
+    const cwd = tempDir();
+    const { spawn } = fakeSpawn({ ...CODEX_CLEAN, impeccable: (dir) => codexSkill(dir, 'impeccable') });
+    const result = codexOffer(cwd, { withFrontendSkills: true, spawn });
+    expect(result.stderr).toContain('frontend design skill impeccable for Codex: installed without its design hook (no hook entry for .agents/skills/impeccable in .codex/hooks.json)');
+  });
+  it('treats Claude Code\'s copies as absent for Codex and the Codex copies as absent for Claude Code', () => {
+    const cwd = tempDir();
+    for (const name of Object.keys(CLEAN)) writeSkill(cwd, name);
+    const { spawn, calls } = fakeSpawn(CODEX_CLEAN);
+    codexOffer(cwd, { withFrontendSkills: true, spawn });
+    expect(calls).toHaveLength(3);
+    const claude = fakeSpawn();
+    offer(tempDir(), { withFrontendSkills: true, spawn: claude.spawn });
+    expect(claude.calls.every((c) => c.args.includes('--providers=claude') || c.args.includes('claude-code'))).toBe(true);
+  });
+  it('asks with the Codex disclosure, and the Claude Code prompt can carry it too', () => {
+    const asked = [];
+    codexOffer(tempDir(), { isInteractive: true, ask: (q) => { asked.push(q); return 'n'; } });
+    expect(asked).toEqual([CODEX_DISCLOSURE + CONSENT_PROMPT]);
+    expect(CODEX_DISCLOSURE).toContain('.agents/skills/');
+    expect(CODEX_DISCLOSURE).toContain(CODEX_RETRUST);
+    const both = [];
+    offer(tempDir(), { isInteractive: true, ask: (q) => { both.push(q); return 'n'; }, alsoDisclose: CODEX_ALSO_DISCLOSURE });
+    expect(both).toEqual([DISCLOSURE + CODEX_ALSO_DISCLOSURE + CONSENT_PROMPT]);
+    const lines = both[0].trim().split('\n');
+    expect(new Set(lines).size).toBe(lines.length);
+    expect(both[0].split('impeccable.style')).toHaveLength(2);
+    expect(CODEX_ALSO_DISCLOSURE).toContain('~/.impeccable/bin');
+    expect(CODEX_ALSO_DISCLOSURE).toContain(CODEX_RETRUST);
+  });
+  it('names Codex in the declined lines and the manual commands', () => {
+    const result = codexOffer(tempDir(), { isInteractive: false });
+    expect(result.stderr[0]).toBe('frontend design skills for Codex not installed (non-interactive run; pass --with-frontend-skills to install them)');
+    expect(result.stderr.slice(1)).toEqual(FRONTEND_SKILLS.map((s) => `to install ${s.name} for Codex yourself: ${commandLine(s, CODEX)}`));
+  });
+  it('says already installed for a pinned Codex copy without spawning', () => {
+    const cwd = tempDir();
+    CODEX_CLEAN['emil-design-eng'](cwd);
+    CODEX_CLEAN['design-taste-frontend'](cwd);
+    const { spawn, calls } = fakeSpawn(CODEX_CLEAN);
+    const result = codexOffer(cwd, { isInteractive: false, spawn });
+    expect(result.stdout).toEqual(['frontend design skill emil-design-eng for Codex: already installed', 'frontend design skill design-taste-frontend for Codex: already installed']);
+    expect(calls).toEqual([]);
   });
 });

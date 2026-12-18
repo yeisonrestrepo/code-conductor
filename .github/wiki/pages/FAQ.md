@@ -30,7 +30,7 @@ Install `@latest` (minimum `1.34.4`). Older versions could strip or damage exist
 
 Little: the scaffold itself is silent on a fresh install and on a re-run that changes nothing. It prints a line when it has something to say:
 
-- the superpowers plugin offer: `superpowers plugin already installed`, the install result, or, when declined or non-interactive without `--with-plugins`, one stderr line with the manual install command;
+- the superpowers plugin offer: `superpowers plugin already installed for Claude Code`, the install result, or, when declined or non-interactive without `--with-plugins`, one stderr line with the manual install command;
 - on a `frontend` or `fullstack` project, the frontend design skills offer and its outcome;
 - with `--opencode`, `--antigravity` or `--codex`, what it installed for that harness;
 - each backup it takes before merging a file, for example `code-conductor: backed up CLAUDE.md to CLAUDE.md.installer-backup.<UTC timestamp> before merging`;
