@@ -91,17 +91,37 @@ function stamp(ms) {
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
 }
 
-// Guard 4: reads of node_modules/ (BUG-017; FEAT-021 narrowed it to this one component). Runs before Guard 1 for
+// Guard 4: reads of node_modules/ (BUG-017; FEAT-021 narrowed it to this one component; BUG-126 adds the real path of
+// a possible 8.3 short name). Runs before Guard 1 for
 // Read: a forbidden path is forbidden whatever its size, and deciding here spares a stat
 // and a full file read on a path that is about to be denied anyway.
 function guard4BlockedRead(input, payload) {
   const path = targetPath(input);
   if (!path) return null; // Case A: nothing to verify
-  const normalized = posix.normalize(path.replace(/\\/g, '/'));
-  const parts = normalized.split('/').filter(p => p && p !== '.');
+  const parts = componentsOf(path);
   if (isFlowEventsPath(parts)) return deny(FLOW_EVENTS_DENIAL, 'FLOW_EVENTS_READ');
-  if (!parts.some(p => BLOCKED_COMPONENTS.has(p.toLowerCase()))) return null;
+  if (!hasBlockedComponent(parts) && !resolvesIntoBlocked(path, payload)) return null;
   return deny(g4Reason(path, conductorShell(payload), payload[ROLE_READ_TOKEN]), 'NODE_MODULES');
+}
+
+const componentsOf = (path) => posix.normalize(path.replace(/\\/g, '/')).split('/').filter(p => p && p !== '.');
+const hasBlockedComponent = (parts) => parts.some(p => BLOCKED_COMPONENTS.has(p.toLowerCase()));
+
+// Windows gives every long name an 8.3 alias (NODE_M~1) that opens the same folder, and only the OS maps it back,
+// so a path that could hold one is judged again on its real path (BUG-126). Any other path never touches the disk.
+const SHORT_NAME = /~[0-9]/;
+// \\?\C:\… and \\.\C:\… open the same file as C:\… on Windows; every other \\ or // path may reach the network.
+const LOCAL_LONG_PREFIX = /^(?:\\\\|\/\/)[?.][\\/](?=[A-Za-z]:[\\/])/;
+const NOT_LOCAL = /^(?:\\\\|\/\/)/;
+
+function resolvesIntoBlocked(path, payload) {
+  if (!path.split(/[\\/]/).some(c => SHORT_NAME.test(c))) return false;
+  const local = process.platform === 'win32' ? path.replace(LOCAL_LONG_PREFIX, '') : path;
+  if (NOT_LOCAL.test(local)) return false;
+  const base = typeof payload.cwd === 'string' && isAbsolute(payload.cwd) ? payload.cwd : process.cwd();
+  let real;
+  try { real = realpathSync.native(resolve(base, local)); } catch { return false; }
+  return hasBlockedComponent(componentsOf(real));
 }
 
 // Without the field the sentence names Glob, as before. With it, a form that works in that shell.

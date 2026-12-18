@@ -175,4 +175,3 @@ Limits of this project's support:
 - **MCP tools in the main session are not inspected.** They pass; for a band agent they are blocked.
 - **With `--claude`, the guard sits in `.claude/`**, a folder the agent can edit. On a Codex-only install it sits in `.codex/`, which Codex's sandbox protects by default ([openai/codex#19846](https://github.com/openai/codex/pull/19846)); this was not tested here.
 - **A Codex-only install does not apply `--verbosity` and does not record `--profile`.** The profile picks the text of `AGENTS.md`; the guards stay `strict`.
-- **Windows short names are open (`[BUG-126]`).** In the main session, a read through a short name such as `NODE_M~1` gets past Guard 4. See [#536](https://github.com/yeisonrestrepo/code-conductor/issues/536).
