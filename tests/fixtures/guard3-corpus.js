@@ -403,6 +403,63 @@ export const CORPUS = [
   // still command text and must not be blanked.
   { label: 'heredoc: redirect after the introducer on the same line', verdict: 'allow', // [BUG-047] flipped
     command: "cat <<'EOF' > out.txt\n[x]\nEOF\n" },
+
+  // ── [BUG-115] a reader's glob scan ends with its simple command ─────────────
+  // P4 and P7 used to scan from the pager or cat to the end of the command string, so
+  // a glob in a later chained command was attributed to the reader (issue #466). The
+  // scan now stops at the first separator that is outside quotes, not escaped, and not
+  // inside a parenthesis opened after the reader. The walk still continues past the
+  // cut, so a later reader is judged on its own arguments.
+  { label: 'chained read: sed range && grep glob', command: "sed -n 1,5p README.md && grep -n 'run:' .github/workflows/*.yml", verdict: 'allow' }, // [BUG-115] flipped
+  { label: 'chained read: cat file && grep glob', command: "cat VERSION && grep -n 'run:' .github/workflows/*.yml", verdict: 'allow' }, // [BUG-115] flipped
+  { label: 'chained read: sed range ; grep glob', command: "sed -n 1,5p README.md ; grep -n 'run:' .github/workflows/*.yml", verdict: 'allow' }, // [BUG-115] flipped
+  { label: 'chained read: sed range | head && grep glob', command: "sed -n 1,5p README.md | head -3 && grep -n 'run:' .github/workflows/*.yml", verdict: 'allow' }, // [BUG-115] flipped
+  { label: 'chained read: tail && ls glob', command: 'tail -2 CHANGELOG.md && ls docs/*.md', verdict: 'allow' }, // [BUG-115] flipped
+  { label: 'chained read: cat file && ls glob', command: 'cat package.json && ls docs/*.md', verdict: 'allow' }, // [BUG-115] flipped
+  { label: 'chained read: sed range, newline, grep glob', command: "sed -n 1,5p README.md\ngrep -n 'run:' .github/workflows/*.yml", verdict: 'allow' }, // [BUG-115] flipped
+  { label: 'chained read: head || ls glob', command: 'head -3 README.md || ls docs/*.md', verdict: 'allow' }, // [BUG-115] flipped
+  { label: 'chained read: head in the background & ls glob', command: 'head -1 f & ls *.md', verdict: 'allow' }, // [BUG-115] flipped
+  { label: 'chained read: heredoc cat, then ls glob on the next line', command: 'cat <<EOF\nhello\nEOF\nls *.md', verdict: 'allow' }, // [BUG-115] flipped
+  { label: 'chained read: brace group with head && ls glob', command: '{ head -1 f; } && ls *.md', verdict: 'allow' }, // [BUG-115] flipped
+  { label: 'chained read: tail piped into grep with a glob', command: 'tail -5 log | grep -l x *.md', verdict: 'allow' }, // [BUG-115] flipped
+  // The depth rule must not over-extend: the ; is back at depth 0, and a ) at depth 0
+  // closes a group opened before the reader.
+  { label: 'chained read: head of a process substitution with a pipe ; ls glob', command: 'head -5 <(a | b); ls *.md', verdict: 'allow' }, // [BUG-115] flipped
+  { label: 'chained read: head in a subshell && ls glob', command: '(head -1 f) && ls *.md', verdict: 'allow' }, // [BUG-115] flipped
+  // Controls: a glob in the reader's own simple command still denies.
+  { label: 'reader scope: head glob (control)', command: 'head -5 *.md', verdict: 'deny' },
+  { label: 'reader scope: sed range over a glob (control)', command: 'sed -n 1,200p src/*.ts', verdict: 'deny' },
+  { label: 'reader scope: quoted && before head glob (control)', command: 'echo "a && b" && head -5 *.md', verdict: 'deny' },
+  { label: 'reader scope: quoted ; inside head args', command: 'head -5 "a;b" *.md', verdict: 'deny' },
+  { label: 'reader scope: escaped ; inside head args', command: 'head -5 f \\; *.md', verdict: 'deny' },
+  { label: 'reader scope: escaped | inside head args', command: 'head -5 f \\| *.md', verdict: 'deny' },
+  { label: 'reader scope: 2>&1 inside head args', command: 'head -5 2>&1 *.md', verdict: 'deny' },
+  { label: 'reader scope: &> redirect inside tail args', command: 'tail -1 &>/dev/null *.md', verdict: 'deny' },
+  { label: 'reader scope: >| redirect inside head args', command: 'head -5 >|out *.md', verdict: 'deny' },
+  { label: 'reader scope: glob inside a process substitution', command: 'head -5 <(ls *.md)', verdict: 'deny' },
+  { label: 'reader scope: ; inside a command substitution', command: 'head -5 $(true; ls *.md)', verdict: 'deny' },
+  { label: 'reader scope: later tail with its own glob', command: 'head -1 f && tail -2 *.md', verdict: 'deny' },
+  { label: 'reader scope: later cat with its own glob', command: 'head -1 f; cat *.ts', verdict: 'deny' },
+  { label: 'reader scope: later sudo cat with its own glob', command: 'head -1 f && sudo cat *.ts', verdict: 'deny' },
+  { label: 'reader scope: head piped into xargs cat', command: 'head -5 f | xargs cat *.ts', verdict: 'deny' },
+  // A separator inside a parenthesis opened after the reader does not end its scan.
+  { label: 'reader scope: | inside a process substitution before a cat glob', command: 'cat <(sort a | uniq) *.ts', verdict: 'deny' },
+  { label: 'reader scope: ; inside a process substitution before a head glob', command: 'head -5 <(true; echo a) *.md', verdict: 'deny' },
+  { label: 'reader scope: case pattern ) inside a process substitution before a cat glob', command: 'cat <(case x in a) true;; esac) *.ts', verdict: 'deny' },
+  { label: 'reader scope: ; and a glob inside a process substitution', command: 'head -5 <(ls a; ls *.md)', verdict: 'deny' },
+  // KNOWN-GAP rows. Each asserts the verdict after [BUG-115]. The reader in the second
+  // command sits behind a prefix the position anchor (G3_POS, G3_MOD) does not know, the
+  // gap being any such prefix, so no check matches it. The old scan denied these only
+  // because a pager came first. Each standalone form is allowed today too. An anchor fix
+  // flips these rows to deny, visibly.
+  // Standalone form, allowed: if cat *.ts; then :; fi
+  { label: 'KNOWN-GAP anchor: if cat glob after a chained head', command: 'head -1 f; if cat *.ts; then :; fi', verdict: 'allow' }, // [BUG-115] flipped
+  // Standalone form, allowed: nice head *.log
+  { label: 'KNOWN-GAP anchor: nice head glob after a chained head', command: 'head -1 f && nice head *.log', verdict: 'allow' }, // [BUG-115] flipped
+  // Standalone form, allowed: timeout 5 cat *.ts
+  { label: 'KNOWN-GAP anchor: timeout cat glob after a chained head', command: 'head -1 f && timeout 5 cat *.ts', verdict: 'allow' }, // [BUG-115] flipped
+  // Standalone form, allowed: LC_ALL=C cat *.ts
+  { label: 'KNOWN-GAP anchor: name assignment before a cat glob after a chained head', command: 'head -1 f; LC_ALL=C cat *.ts', verdict: 'allow' }, // [BUG-115] flipped
 ];
 
 // Rows that exist because the translation could have gone wrong in a specific way.

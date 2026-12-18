@@ -900,13 +900,45 @@ function g3P3Xargs(s) {
   return false;
 }
 
+// [BUG-115] A glob belongs to a pager or cat only when it is in the simple command
+// the reader heads. The input is the mask, so a quoted separator is already x. A
+// separator inside a parenthesis opened after the reader, as in <(a | b), is part of
+// the reader's arguments; a ) at depth 0 closes a group opened before the reader.
+function g3CmdSegment(s) {
+  let depth = 0;
+  for (let i = 0; i < s.length; i++) {
+    const c = s[i];
+    if (c === '\\') { i++; continue; }
+    if (c === '(') depth++;
+    else if (c === ')') depth = Math.max(0, depth - 1);
+    else if (depth > 0 && g3IsCaseWord(s, i)) return s;
+    else if (depth === 0 && g3IsSeparator(s, i)) return s.slice(0, i);
+  }
+  return s;
+}
+
+// A case pattern's ) has no matching (, so it would drop the depth to 0 inside the
+// parenthesis; the scan then runs to the end of the command, as before the cut.
+function g3IsCaseWord(s, i) {
+  return s.startsWith('case', i) && !/[A-Za-z0-9_$]/.test(s[i - 1] ?? ' ') && /[ \t\n\r\f\v]/.test(s[i + 4] ?? '');
+}
+
+// The & and | of a redirection (2>&1, <&, &>, >|) belong to the command they redirect.
+function g3IsSeparator(s, i) {
+  const c = s[i];
+  if (c === ';') return true;
+  if (c === '|') return s[i - 1] !== '>';
+  if (c === '&') return s[i - 1] !== '>' && s[i - 1] !== '<' && s[i + 1] !== '>';
+  return false;
+}
+
 function g3GlobWalk(s, re) {
   let rest = s;
   for (;;) {
     const m = re.exec(rest);
     if (!m) return false;
     const after = rest.slice(m.index + m[0].length);
-    if (g3Scan('glob', after).glob) return true;
+    if (g3Scan('glob', g3CmdSegment(after)).glob) return true;
     rest = after;
     if (rest === '') return false;
   }
