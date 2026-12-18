@@ -434,10 +434,13 @@ process.stderr.write(JSON.stringify({ before, after: count(), exitCode: process.
     expect(seen.exitCode).toBe(null);
   });
 
-  it('imports only node: builtins and ./snap-contract.mjs', () => {
+  // BUG-118: ./instructions-file.mjs joins the list; it imports node: builtins only, pinned below.
+  it('imports only node: builtins, ./snap-contract.mjs and ./instructions-file.mjs', () => {
     const specifiers = [...source().matchAll(/^import\s[^;]*?from\s+'([^']+)'/gm)].map((m) => m[1]);
     expect(specifiers.length).toBeGreaterThan(0);
-    for (const s of specifiers) expect(s.startsWith('node:') || s === './snap-contract.mjs').toBe(true);
+    for (const s of specifiers) expect(s.startsWith('node:') || s === './snap-contract.mjs' || s === './instructions-file.mjs').toBe(true);
+    const resolver = readFileSync(join(REPO_ROOT, 'scripts/instructions-file.mjs'), 'utf8');
+    for (const [, s] of resolver.matchAll(/^import\s[^;]*?from\s+'([^']+)'/gm)) expect(s.startsWith('node:')).toBe(true);
   });
 
   it('contains no write call', () => {

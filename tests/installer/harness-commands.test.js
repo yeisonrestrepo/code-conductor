@@ -3,6 +3,7 @@ import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSyn
 import { tmpdir } from 'node:os';
 import { join, resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import * as harness from '../../lib/installer/harness-commands.mjs';
 import { AGENT_NAME_PREFIX, AGENT_PREAMBLE, AGENT_SOURCE_DIR, ANTIGRAVITY_AGENT_PREAMBLE, ANTIGRAVITY_PLUGIN_DIR, CODEX_BUNDLED_SKILLS, CODEX_EXCLUDED, CODEX_PREAMBLE, CODEX_SUBSTITUTIONS, OPENCODE_PREAMBLE, PREAMBLE, SOURCE_DIRS, renderAgent, renderAll, renderAntigravityAgent, renderBundledSkill, renderCodexSkill, renderCommand, staleRenders } from '../../lib/installer/harness-commands.mjs';
 
 // FEAT-048 slice 3 (#97): agy workflows and Codex skills are rendered from the cc-* sources.
@@ -170,18 +171,32 @@ describe('staleRenders: Codex skills (BUG-117)', () => {
   });
 });
 
+describe('staleRenders: Codex agents (FEAT-089, AC2)', () => {
+  let root;
+  afterEach(() => rmSync(root, { recursive: true, force: true }));
+  it('staleRenders reports a conductor-*.toml under .codex/agents/ that no source produces, never a host file', () => {
+    root = mkdtempSync(join(tmpdir(), 'cc-stale-'));
+    mkdirSync(join(root, 'project-template/.codex/agents'), { recursive: true });
+    for (const f of ['conductor-old.toml', 'conductor-audit.toml', 'mine.toml']) writeFileSync(join(root, 'project-template/.codex/agents', f), 'x');
+    const rendered = new Map([['.codex/agents/conductor-audit.toml', 'x']]);
+    expect(staleRenders(root, rendered)).toEqual(['.codex/agents/conductor-old.toml']);
+  });
+});
+
 describe('rendered files stay in sync with the sources (drift)', () => {
   const rendered = renderAll(ROOT);
-  it('renders one workflow, one skill and one OpenCode command per cc-* source, and one OpenCode agent and one Antigravity plugin agent per band agent', () => {
+  it('renders one workflow, one skill and one OpenCode command per cc-* source, and one OpenCode agent, one Antigravity plugin agent and one Codex agent per band agent', () => {
     const sources = SOURCE_DIRS.flatMap((d) => readdirSync(join(ROOT, d)).filter((f) => /^cc-.*\.md$/.test(f)));
     const agents = readdirSync(join(ROOT, AGENT_SOURCE_DIR)).filter((f) => f.endsWith('.md'));
     expect(agents.length).toBeGreaterThan(0);
-    expect(rendered.size).toBe(sources.length * 2 + (sources.length - CODEX_EXCLUDED.length) + CODEX_BUNDLED_SKILLS.length + agents.length * 2);
+    expect(rendered.size).toBe(sources.length * 2 + (sources.length - CODEX_EXCLUDED.length) + CODEX_BUNDLED_SKILLS.length + agents.length * 3);
     expect([...rendered.keys()].filter((k) => k.startsWith('.opencode/command/'))).toHaveLength(sources.length);
     expect([...rendered.keys()].filter((k) => k.startsWith('.opencode/agent/')).sort())
       .toEqual(agents.map((f) => `.opencode/agent/conductor-${f}`).sort());
     expect([...rendered.keys()].filter((k) => k.startsWith(`${ANTIGRAVITY_PLUGIN_DIR}/agents/`)).sort())
       .toEqual(agents.map((f) => `${ANTIGRAVITY_PLUGIN_DIR}/agents/conductor-${f}`).sort());
+    expect([...rendered.keys()].filter((k) => k.startsWith('.codex/agents/')).sort())
+      .toEqual(agents.map((f) => `.codex/agents/conductor-${f.replace(/\.md$/, '.toml')}`).sort());
   });
   const codexSkillDirs = () => [
     ...SOURCE_DIRS.flatMap((d) => readdirSync(join(ROOT, d))).filter((f) => /^cc-.*\.md$/.test(f)).map((f) => f.slice(0, -3)).filter((n) => !CODEX_EXCLUDED.includes(n)),
@@ -196,6 +211,10 @@ describe('rendered files stay in sync with the sources (drift)', () => {
     for (const [rel, text] of rendered) {
       if (rel.startsWith('.agents/workflows/')) expect(text).toContain('is the Antigravity subagent conductor-audit');
     }
+  });
+  it.each(readdirSync(join(ROOT, AGENT_SOURCE_DIR)).filter((f) => f.endsWith('.md')).sort())('.codex/agents/conductor-%s matches its committed copy', (file) => {
+    const rel = `.codex/agents/conductor-${file.replace(/\.md$/, '.toml')}`;
+    expect(readFileSync(join(ROOT, 'project-template', rel), 'utf8')).toBe(rendered.get(rel));
   });
   it('ships a plugin manifest beside the rendered plugin agents', () => {
     const manifest = JSON.parse(readFileSync(join(ROOT, 'project-template', ANTIGRAVITY_PLUGIN_DIR, 'plugin.json'), 'utf8'));
@@ -308,23 +327,94 @@ describe('committed Codex skills (BUG-117)', () => {
   it.each(files)('%s says nothing about Claude Code and names no excluded command', (rel) => {
     for (const token of ['Claude Code', 'written for', 'cc-orchestrate', 'cc-metrics']) expect(read(rel)).not.toContain(token);
   });
-  const forbidden = ['Skill(', 'Agent(', 'subagent_type', 'CLAUDE_CODE_', '`Explore`', '~/.claude/skills', 'brainstorming', 'writing-plans', 'subagent-driven-development', 'Superpowers skill', 'orchestrate.mjs" envelope', 'orchestrate.mjs" start'];
+  const forbidden = ['Skill(', 'Agent(', 'subagent_type', 'CLAUDE_CODE_', '`Explore`', '~/.claude/skills', 'brainstorming', 'writing-plans', 'subagent-driven-development', 'Superpowers skill', 'orchestrate.mjs" start'];
   it.each(files)('%s names no tool, skill, agent or variable the Codex install lacks', (rel) => {
     const text = read(rel);
     for (const token of forbidden) expect(text).not.toContain(token);
     for (const [, name] of text.matchAll(/the `([^`]+)` skill/g)) expect(dirs).toContain(name);
   });
-  const ROLES = [
-    ['analyst', 'cc-spec', 'and continue without it.'],
-    ['ux', 'cc-spec', 'and continue without it.'],
-    ['spec', 'cc-spec', 'and write the spec in this session, as above.'],
-    ['plan', 'cc-plan', 'and write the plan in this session, as above.'],
-    ['audit', 'cc-review', 'and run the classic review below, against that spec and plan.'],
-    ['qa', 'cc-test', 'and continue with the flow below, running the suite in this session.'],
-    ['docs', 'cc-docs', 'and stop: never write the documentation in this session.'],
-    ['release', 'cc-release', 'and stop: never edit the release files in this session.'],
+  const DISPATCHES = [
+    ['analyst', 'cc-spec'], ['ux', 'cc-spec'], ['spec', 'cc-spec'], ['plan', 'cc-plan'],
+    ['audit', 'cc-review'], ['qa', 'cc-test'], ['docs', 'cc-docs'], ['release', 'cc-release'],
   ];
-  it.each(ROLES)('%s: %s prints the not-dispatched line and its fallback', (role, skill, fallback) => {
-    expect(read(`${skill}/SKILL.md`)).toContain(`\`${role} not dispatched: band agents are not installed for Codex\` ${fallback}`);
+  it.each(DISPATCHES)('%s: %s dispatches conductor-%s with spawn_agent and fork_turns "none", and keeps the envelope steps', (role, skill) => {
+    const text = read(`${skill}/SKILL.md`);
+    expect(text).toContain(`\`agent_type\` set to \`"conductor-${role}"\``);
+    expect(text).toContain('`fork_turns` set to `"none"`');
+    expect(text).toContain('`spawn_agent`');
+    expect(text).toContain(`orchestrate.mjs" envelope ${role}`);
+    expect(text).toContain('orchestrate.mjs" envelope --clear');
+    const names = [...text.matchAll(/`task_name` set to `"([^"]*)"`/g)].map((m) => m[1]);
+    expect(names.length).toBeGreaterThan(0);
+    for (const name of names) expect(name).toMatch(/^[a-z0-9_]+$/);
+  });
+  it.each(['cc-spec', 'cc-plan', 'cc-review', 'cc-test', 'cc-docs', 'cc-release'])('%s has no not-dispatched line for Codex and no Agent({', (skill) => {
+    const text = read(`${skill}/SKILL.md`);
+    expect(text).not.toContain('not dispatched: band agents are not installed for Codex');
+    expect(text).not.toContain('Agent({');
+  });
+  it('the Codex preamble no longer says the agents are not installed', () => {
+    expect(CODEX_PREAMBLE).not.toContain('not installed');
+    expect(CODEX_PREAMBLE).not.toContain('Agent(');
+  });
+});
+
+describe('renderCodexAgent (FEAT-089, AC1)', () => {
+  const rendered = renderAll(ROOT);
+  const sources = readdirSync(join(ROOT, AGENT_SOURCE_DIR)).filter((f) => f.endsWith('.md')).sort();
+  const roleOf = (file) => file.replace(/\.md$/, '');
+  const tomlOf = (role) => rendered.get(`.codex/agents/conductor-${role}.toml`);
+  const body = (src) => src.replace(/^---\n[\s\S]*?\n---\n/, '').replace(/^\n+/, '');
+  const substituted = (role, text) => (harness.CODEX_AGENT_SUBSTITUTIONS[role] ?? []).reduce((t, [from, to]) => t.replace(from, () => to), text);
+
+  it('renderAll returns one conductor-<role>.toml per agent source under .codex/agents/', () => {
+    expect(sources).toHaveLength(13);
+    expect([...rendered.keys()].filter((k) => k.startsWith('.codex/agents/')).sort()).toEqual(sources.map((f) => `.codex/agents/conductor-${roleOf(f)}.toml`).sort());
+  });
+  it.each(sources)('%s has exactly name, description and developer_instructions, in that order, and no model, sandbox or approval key', (file) => {
+    const role = roleOf(file);
+    const text = tomlOf(role);
+    expect([...text.matchAll(/^(\w+) = /gm)].map((m) => m[1])).toEqual(['name', 'description', 'developer_instructions']);
+    expect(text).toContain(`name = "conductor-${role}"\n`);
+    expect(text).not.toMatch(/^\s*(model|sandbox|approval)\w*\s*=/m);
+  });
+  it.each(sources)('%s names no Claude model, fast model, CLAUDE.md or ~/.claude/', (file) => {
+    const text = tomlOf(roleOf(file));
+    for (const token of ['haiku', 'opus', 'sonnet', 'fast model', 'CLAUDE.md', '~/.claude/']) expect(text).not.toContain(token);
+  });
+  it('conductor-proxy.toml holds the two proxy substitutions', () => {
+    expect(tomlOf('proxy')).toContain('Reads one raw developer request in its own context,');
+    expect(tomlOf('proxy')).toContain("You run in your own context, on the session's model, so the core model reads only clean, structured work.");
+  });
+  it('conductor-define-review.toml names the Codex copy of critical-review', () => {
+    expect(tomlOf('define-review')).toContain('.agents/skills/conductor-critical-review/SKILL.md');
+  });
+  it.each(sources)('%s: reversing the string escaping gives the preamble and the substituted body', (file) => {
+    const role = roleOf(file);
+    const source = readFileSync(join(ROOT, AGENT_SOURCE_DIR, file), 'utf8').replace(/\r\n/g, '\n');
+    const raw = /developer_instructions = \"\"\"\n([\s\S]*)\"\"\"\n$/.exec(tomlOf(role))[1];
+    const reversed = raw.replace(/\\([\"\\])/g, '$1');
+    const want = `${harness.CODEX_AGENT_PREAMBLE}\n\n${body(substituted(role, source)).replace(/CLAUDE\.md/g, 'AGENTS.md')}`;
+    expect(reversed).toBe(want);
+  });
+  it('escapes backslash and double quote so no source text closes the string', () => {
+    const text = '---\nname: t\ndescription: say "hi" \\ there\ntools: Read\n---\n\nA \"\"\" and a \\ and a "quote".\n';
+    const out = harness.renderCodexAgent('t', text);
+    const raw = /developer_instructions = \"\"\"\n([\s\S]*)\"\"\"\n$/.exec(out)[1];
+    expect(raw).not.toMatch(/(?<!\\)"/);
+    expect(raw.replace(/\\([\"\\])/g, '$1')).toContain('A \"\"\" and a \\ and a "quote".');
+    expect(out).toContain('description = "say \\"hi\\" \\\\ there"');
+  });
+  it('throws naming the file for a control character other than newline and tab', () => {
+    const make = (c) => `---\nname: t\ndescription: d\ntools: Read\n---\n\nbody ${c} end\n`;
+    expect(() => harness.renderCodexAgent('t', make('\u0001'))).toThrow('t: control character U+0001');
+    expect(() => harness.renderCodexAgent('t', make('\r'))).toThrow('U+000D');
+    expect(() => harness.renderCodexAgent('t', make('\t'))).not.toThrow();
+  });
+  it('throws naming the agent when a Codex agent substitution matches nowhere or twice', () => {
+    const source = readFileSync(join(ROOT, AGENT_SOURCE_DIR, 'proxy.md'), 'utf8');
+    const anchor = harness.CODEX_AGENT_SUBSTITUTIONS.proxy[0][0];
+    expect(() => harness.renderCodexAgent('proxy', source.replace(anchor, 'gone'))).toThrow('proxy: Codex agent substitution 1 matched 0 times, expected 1');
+    expect(() => harness.renderCodexAgent('proxy', `${source}\n${anchor}\n`)).toThrow('matched 2 times');
   });
 });

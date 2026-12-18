@@ -4,7 +4,7 @@
 // records a run's position in a host-owned run file. It never edits a tracked file, and
 // it is the only writer of the run file. Zero dependencies, node: builtins only.
 import { closeSync, constants, existsSync, fstatSync, lstatSync, mkdirSync, mkdtempSync, openSync, readFileSync, readSync, readdirSync, readlinkSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
-import { spawnSync } from 'node:child_process';
+import { runChild } from './child-process.mjs';
 import { createHash } from 'node:crypto';
 import { homedir, tmpdir } from 'node:os';
 import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
@@ -13,6 +13,7 @@ import { GATES, ROLE_BAND, V3_CAPS, elementLength, expectedGate } from './snap-c
 // Imported, not spawned: ticket.mjs holds the four import-safety conditions (FEAT-031 B1.7, T2).
 import { TicketHalt, intake, writeSnapshot } from './ticket.mjs';
 import { DocLocationError, readTestSurface, resolveDocLocations } from './doc-locations.mjs';
+import { instructionsFileName } from './instructions-file.mjs';
 import { DocsSyncError, docSurface } from './docs-sync.mjs';
 import { ReleaseError, loadProfile, releaseSurface } from './release.mjs';
 import { sessionIdFrom } from './session-env.mjs';
@@ -38,8 +39,10 @@ export const CONTROL_PLANE = [
   '.claude/commands/**', 'project-template/.claude/commands/**',
   '.claude/skills/**', 'project-template/.claude/skills/**',
   'claude.md', 'claude.local.md', '.claude/claude.md', 'project-template/claude.md',
+  // BUG-118: AGENTS.md steers Codex as CLAUDE.md steers Claude Code; AGENTS.override.md is read before it.
+  'agents.md', 'agents.override.md',
   // The router, the modules it imports at load time, and the scan; the installer deploys them to .claude/scripts/.
-  'scripts/orchestrate.mjs', 'scripts/snap-contract.mjs', 'scripts/ticket.mjs', 'scripts/doc-locations.mjs', 'scripts/security-scan.mjs', 'scripts/docs-sync.mjs', 'scripts/release.mjs',
+  'scripts/orchestrate.mjs', 'scripts/snap-contract.mjs', 'scripts/ticket.mjs', 'scripts/doc-locations.mjs', 'scripts/security-scan.mjs', 'scripts/docs-sync.mjs', 'scripts/release.mjs', 'scripts/instructions-file.mjs',
   '.claude/scripts/**',
   // FEAT-088: two more modules the router imports, the child-process helper and the session id resolver.
   'scripts/child-process.mjs', 'scripts/session-env.mjs',
@@ -82,7 +85,7 @@ export const CONTROL_PLANE = [
 ];
 // Owner decision (BUG-085): the other package managers' and build systems' fixed files also reach it at any depth, like npm's.
 export const CONTROL_PLANE_NAMES = [
-  'claude.md', 'claude.local.md', 'package.json', 'package-lock.json', 'npm-shrinkwrap.json', '.npmrc',
+  'claude.md', 'claude.local.md', 'agents.md', 'agents.override.md', 'package.json', 'package-lock.json', 'npm-shrinkwrap.json', '.npmrc',
   '.yarnrc', '.yarnrc.yml', 'yarn.lock', '.pnp.cjs', '.pnp.loader.mjs',
   'pnpm-workspace.yaml', 'pnpm-lock.yaml', '.pnpmfile.cjs',
   'bunfig.toml', 'bun.lock', 'bun.lockb',
@@ -513,13 +516,14 @@ export function findAgent(role, root, home = homedir()) {
 
 const modelsInvalid = (reason) => new Halt('ORCH_ROLE_MODELS_INVALID', reason);
 
-// FEAT-053: the one CLAUDE.md opt-in line, or null; a prefix without a value halts rather than inheriting silently.
+// FEAT-053: the one opt-in line in the rules file (CLAUDE.md, or AGENTS.md since BUG-118), or null; a prefix without a value halts rather than inheriting silently.
 function roleModelsValue(root) {
+  const name = instructionsFileName(root);
   let text = '';
-  try { text = readFileSync(join(root, 'CLAUDE.md'), 'utf8').replace(/\r\n/g, '\n'); } catch { return null; }
+  try { text = readFileSync(join(root, name), 'utf8').replace(/\r\n/g, '\n'); } catch { return null; }
   const lines = text.split('\n').filter((l) => l.startsWith(ROLE_MODELS_PREFIX));
   if (lines.length === 0) return null;
-  if (lines.length > 1) throw modelsInvalid(`CLAUDE.md has ${lines.length} "${ROLE_MODELS_PREFIX}" lines; keep one`);
+  if (lines.length > 1) throw modelsInvalid(`${name} has ${lines.length} "${ROLE_MODELS_PREFIX}" lines; keep one`);
   const m = ROLE_MODELS_LINE.exec(lines[0]);
   if (!m) throw modelsInvalid(`"${lines[0]}" has no value; write default or <role>=<model> tokens`);
   return m[1];
@@ -570,7 +574,7 @@ const shareNote = (m) => (m.audit === m.code && m.code !== 'inherit' ? `; note: 
 const modelsNote = (m) => (m ? `; role models: ${MODEL_ROLES.map((r) => `${r}=${m[r]}`).join(', ')}${shareNote(m)}` : '');
 
 function runScript(name, args, input = '') {
-  const r = spawnSync(process.execPath, [join(HERE, name), ...args], { input, encoding: 'utf8' });
+  const r = runChild(process.execPath, [join(HERE, name), ...args], { input, encoding: 'utf8' });
   return { status: r.status, out: r.stdout, err: (r.stderr || '').trim() };
 }
 
@@ -651,7 +655,7 @@ function validate(text, role) {
 }
 
 function gitValue(root, args, fallback) {
-  const r = spawnSync('git', args, { cwd: root, encoding: 'utf8' });
+  const r = runChild('git', args, { cwd: root, encoding: 'utf8' });
   return (r.status === 0 && r.stdout.trim()) || fallback;
 }
 
@@ -776,7 +780,7 @@ const nulPaths = (result) => result.stdout.split('\0').filter(Boolean);
 function changeList(root, security) {
   if (!isPlainObject(security)) return { reason: 'the run has no security record (started before FEAT-034)' };
   if (security.base === null) return { reason: 'the run recorded no base commit' };
-  const git = (args) => spawnSync('git', args, { cwd: root, encoding: 'utf8', maxBuffer: 1 << 30 });
+  const git = (args) => runChild('git', args, { cwd: root, encoding: 'utf8', maxBuffer: 1 << 30 });
   const diff = git(['diff', '--name-status', '--no-renames', '--relative', '-z', security.base]);
   const others = git(['ls-files', '--others', '--exclude-standard', '-z']);
   const ignored = git(['ls-files', '--others', '--ignored', '--exclude-standard', '--directory', '--no-empty-directory', '-z']);
@@ -852,7 +856,7 @@ const isRealDirectory = (abs) => { try { return lstatSync(abs).isDirectory(); } 
 // files no ignore rule hides, each mapped to the sha256 of its bytes, or to absent for a deleted one.
 // BUG-098: HEAD is the commit install recorded (base), not the current one, so a commit made during the dispatch hides nothing.
 function treeFingerprint(root, base) {
-  const git = (args) => spawnSync('git', args, { cwd: root, encoding: 'utf8', maxBuffer: 1 << 30 });
+  const git = (args) => runChild('git', args, { cwd: root, encoding: 'utf8', maxBuffer: 1 << 30 });
   const inside = git(['rev-parse', '--is-inside-work-tree']);
   if (inside.error) return { reason: 'git is not available' };
   if (inside.status !== 0 || inside.stdout.trim() !== 'true') return { reason: 'the project is not a git work tree' };
@@ -879,7 +883,7 @@ function excludesFilePath(root, git) {
 // BUG-098: the commit HEAD names (null before the first commit) and the hash of each ignore file outside the tree;
 // the test command can move either during a dispatch without changing a path the fingerprint lists.
 function treeAnchor(root) {
-  const git = (args) => spawnSync('git', args, { cwd: root, encoding: 'utf8' });
+  const git = (args) => runChild('git', args, { cwd: root, encoding: 'utf8' });
   const head = git(['rev-parse', '--verify', '--quiet', 'HEAD']);
   const exclude = git(['rev-parse', '--git-path', 'info/exclude']);
   const excludeHash = exclude.status === 0 ? boundedHash(resolve(root, exclude.stdout.trim()), true) : 'absent';
@@ -1194,7 +1198,7 @@ const scanFailed = (reason) => new Halt('ORCH_SECURITY_SCAN_FAILED', `the local 
 async function baseScan(root, security) {
   if (security.base === null) throw scanFailed('the run recorded no base commit');
   const path = security.scan_command.replace(/^node /, '').replace(/ \S+ \S+$/, '');
-  const shown = spawnSync('git', ['show', `${security.base}:./${path}`], { cwd: root });
+  const shown = runChild('git', ['show', `${security.base}:./${path}`], { cwd: root });
   if (shown.status !== 0) throw scanFailed(`${path} is not committed at the base`);
   const dir = mkdtempSync(join(tmpdir(), 'cc-security-base-'));
   try {
@@ -1673,7 +1677,7 @@ function haltedRun(root, sessionId, args) {
 // 0: HEAD descends from commit; 1: it does not; anything else: git cannot answer. A non-hex name never reaches git as an option.
 function ancestry(root, commit) {
   if (typeof commit !== 'string' || !/^[0-9a-f]{7,64}$/.test(commit)) return null;
-  return spawnSync('git', ['merge-base', '--is-ancestor', commit, 'HEAD'], { cwd: root, encoding: 'utf8' }).status;
+  return runChild('git', ['merge-base', '--is-ancestor', commit, 'HEAD'], { cwd: root, encoding: 'utf8' }).status;
 }
 
 const unanchored = (kind, reason) => new Refusal(`ORCH_RESUME_UNANCHORED: the ${kind} approval ${reason}; ${RESTART}`);

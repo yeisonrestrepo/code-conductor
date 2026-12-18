@@ -175,6 +175,25 @@ describe('role models at start [FEAT-053]', () => {
     expect(runFile().models).toEqual({ ...DEFAULT_MAP, qa: 'sonnet' });
   });
 
+  it('[BUG-118] reads - Role models: from AGENTS.md when it carries the managed block, not from a stale CLAUDE.md', () => {
+    agents();
+    agents(['define-review']);
+    claudeMd('- Role models: qa=opus\n');
+    writeFileSync(join(root, 'AGENTS.md'), '# P\n\n- Role models: qa=sonnet\n\n<!-- cc:managed:start -->\n<!-- cc:managed:end -->\n');
+    const r = orch(['start', 'FEAT-011']);
+    expect(r.status).toBe(0);
+    expect(runFile().models.qa).toBe('sonnet');
+  });
+
+  it('[BUG-118] names AGENTS.md when its - Role models: line is recorded twice', () => {
+    agents();
+    agents(['define-review']);
+    writeFileSync(join(root, 'AGENTS.md'), '- Role models: default\n- Role models: qa=haiku\n<!-- cc:managed:start -->\n<!-- cc:managed:end -->\n');
+    const r = orch(['start', 'FEAT-011']);
+    expect(r.status).not.toBe(0);
+    expect(`${r.out}${r.err ?? ''}`).toContain('AGENTS.md has 2 "- Role models:" lines; keep one');
+  });
+
   it('S3 a partial configuration leaves every other role inherit', () => {
     const r = startConfigured('code=sonnet');
     expect(r.out.endsWith('; role models: spec=inherit, plan=inherit, code=sonnet, audit=inherit, security=inherit, qa=inherit, define-review=inherit')).toBe(true);

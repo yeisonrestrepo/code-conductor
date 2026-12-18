@@ -32,7 +32,7 @@ describe('write surface [FEAT-011 AC4]', () => {
     ]);
   });
 
-  it('[BUG-080][BUG-081][BUG-085] CONTROL_PLANE declares exactly the control-plane entries the specs list', () => {
+  it('[BUG-080][BUG-081][BUG-085][BUG-118] CONTROL_PLANE declares exactly the control-plane entries the specs list', () => {
     expect(orchestrateModule.CONTROL_PLANE).toEqual([
       '.claude/hooks/**', 'project-template/.claude/hooks/**',
       '.opencode/plugin/**', 'project-template/.opencode/plugin/**',
@@ -43,7 +43,8 @@ describe('write surface [FEAT-011 AC4]', () => {
       '.claude/commands/**', 'project-template/.claude/commands/**',
       '.claude/skills/**', 'project-template/.claude/skills/**',
       'claude.md', 'claude.local.md', '.claude/claude.md', 'project-template/claude.md',
-      'scripts/orchestrate.mjs', 'scripts/snap-contract.mjs', 'scripts/ticket.mjs', 'scripts/doc-locations.mjs', 'scripts/security-scan.mjs', 'scripts/docs-sync.mjs', 'scripts/release.mjs',
+      'agents.md', 'agents.override.md',
+      'scripts/orchestrate.mjs', 'scripts/snap-contract.mjs', 'scripts/ticket.mjs', 'scripts/doc-locations.mjs', 'scripts/security-scan.mjs', 'scripts/docs-sync.mjs', 'scripts/release.mjs', 'scripts/instructions-file.mjs',
       '.claude/scripts/**',
       'scripts/child-process.mjs', 'scripts/session-env.mjs',
       '.git/**', '.husky/**', '.githooks/**', '.mcp.json', 'opencode.json', 'opencode.jsonc',
@@ -80,9 +81,9 @@ describe('write surface [FEAT-011 AC4]', () => {
     ]);
   });
 
-  it('[BUG-082][BUG-085] CONTROL_PLANE_NAMES declares exactly the file names that reach the control plane at any depth', () => {
+  it('[BUG-082][BUG-085][BUG-118] CONTROL_PLANE_NAMES declares exactly the file names that reach the control plane at any depth', () => {
     expect(orchestrateModule.CONTROL_PLANE_NAMES).toEqual([
-        'claude.md', 'claude.local.md', 'package.json', 'package-lock.json', 'npm-shrinkwrap.json', '.npmrc',
+        'claude.md', 'claude.local.md', 'agents.md', 'agents.override.md', 'package.json', 'package-lock.json', 'npm-shrinkwrap.json', '.npmrc',
         '.yarnrc', '.yarnrc.yml', 'yarn.lock', '.pnp.cjs', '.pnp.loader.mjs',
         'pnpm-workspace.yaml', 'pnpm-lock.yaml', '.pnpmfile.cjs',
         'bunfig.toml', 'bun.lock', 'bun.lockb',

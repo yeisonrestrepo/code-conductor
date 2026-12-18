@@ -92,9 +92,9 @@ describe.skipIf(!BASH)('guard3 - pre-tool-use.sh', () => {
   // The specimens assert the CURRENT verdict, which both subjects agree on, so
   // they belong in the shared corpus rather than in a divergence list. Later items
   // grew the table to 155; [BUG-045] added the 12 quoted-path rows, for 167;
-  // issue #454 added the 2 maxdepth-0 rows, for 169.
-  it('the corpus table carries exactly 169 rows', () => {
-    expect(CORPUS).toHaveLength(169)
+  // issue #454 added the 2 maxdepth-0 rows, for 169; [BUG-115] added the 36 reader-scope rows, for 205; the review of its PR added the case-pattern row, for 206.
+  it('the corpus table carries exactly 206 rows', () => {
+    expect(CORPUS).toHaveLength(206)
   })
 
   it.each(CORPUS.map(r => [r.label, r]))('%s', (_label, row) => {
