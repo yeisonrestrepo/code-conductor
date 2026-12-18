@@ -43,16 +43,26 @@ Choices the entry leaves open, and the ones taken:
 2. **`realpathSync.native`, not `realpathSync`.** The JavaScript `realpathSync` walks components
    with `lstat` and only expands links; it returns the short name unchanged. The native one asks the
    OS for the final path. The entry marks the expansion "unconfirmed"; AC4's Windows test is the
-   confirmation, and it fails on the Windows CI leg if the expansion does not happen.
+   confirmation. It picks its branch from whether the alias exists, never from what the native call
+   returns, so on a volume with the alias it fails if the expansion does not happen. See the known
+   risk under System Impact for a CI volume with no 8.3 names.
 3. **Only when a component matches `/~[0-9]/`.** Every other path is decided exactly as today,
    with no filesystem access, so Guard 4 stays free for the common case and row 8 of its record
    (`node_modules/../src/main.js` allowed, a lexical rule) is untouched.
 4. **On every platform, not only `win32`.** 8.3 names exist only on Windows, but resolving on POSIX
    is harmless (it expands links) and lets the Linux CI legs exercise the new branch through a link
    named like an alias.
-5. **Never resolve a network path.** A path starting with `\\` or `//` (UNC, `\\?\`, `\\.\`) is
-   not resolved, so the hook opens no network connection that the tool call would not have opened
-   (the same rule `lexicalTarget` applies). Such a path is judged on its text, as today.
+5. **Never resolve a network path; resolve a local one behind a long-path prefix.** On Windows a
+   path that starts with `\\?\` or `\\.\` (or `//?/`, `//./`) followed by a drive letter and a
+   separator (`\\?\C:\p\NODE_M~1\a.js`) is a local path: Windows and Node open it like
+   `C:\p\NODE_M~1\a.js`. The guard drops that prefix and resolves the rest, so the prefix is no
+   way around the check. Every other path that starts with `\\` or `//` is not resolved: a UNC path
+   (`\\server\share\…`), its long form (`\\?\UNC\server\share\…`, `\\.\UNC\…`) and any other
+   device path (`\\?\Volume{…}\…`, `\\.\pipe\…`). So the hook opens no network connection that
+   the tool call would not have opened (the same caution `lexicalTarget` applies), and such a path is
+   judged on its text, as today. The prefix is dropped only when the hook runs on `win32`, the only
+   platform that gives it this meaning; elsewhere `\\?\C:\…` is not a local path and stays
+   unresolved.
 6. **A relative path** is resolved against the payload's `cwd` when it is an absolute string, else
    against the hook's working directory (the session's directory, where the host spawns the hook).
    Claude Code's `Read` sends absolute paths, and the Codex adapter resolves before it hands over,
@@ -68,7 +78,8 @@ Choices the entry leaves open, and the ones taken:
 1. A `Read` call (or a Codex main-session shell read mapped to `Read`) names
    `C:\p\NODE_M~1\a.js`.
 2. The lexical check finds no `node_modules` component. `NODE_M~1` matches `/~[0-9]/`, and the
-   path is not a network path.
+   path is not a network path. (Given as `\\?\C:\p\NODE_M~1\a.js`, the long-path prefix is dropped
+   first and the same steps follow.)
 3. The guard resolves it with `realpathSync.native` and gets `C:\p\node_modules\a.js`.
 4. The resolved path has a `node_modules` component: Guard 4 denies with its usual message and
    flow code `NODE_MODULES`.
@@ -96,24 +107,36 @@ Choices the entry leaves open, and the ones taken:
   file as today.
 - **Any other resolution error** (`EACCES`, `ELOOP`, a too-long path): the lexical verdict stands.
   The tool would meet the same error opening the file.
-- **A network path containing `~1`**: not resolved, allowed on its text as today.
+- **A network path containing `~1`** (`\\server\share\NODE_M~1\a.js`, `\\?\UNC\server\share\NODE_M~1\a.js`):
+  not resolved, allowed on its text as today.
 
 ## Acceptance Criteria
 
 - [ ] AC1. A `Read` whose path goes through a link named `NODE_M~1` that leads to a
   `node_modules` folder is denied with Guard 4's message, on every CI leg (the link is created as a
-  junction, which needs no privilege on Windows and is a plain symlink elsewhere).
-- [ ] AC2. A Codex main-session shell read through the same alias (`cat NODE_M~1/a.js` with the
-  POSIX shell, `gc NODE_M~1\a.js` with PowerShell where the leg runs it) is denied by Guard 4.
+  junction, which needs no privilege on Windows and is a plain symlink elsewhere). The link and its
+  target sit in different directories (`<tmp>/link/NODE_M~1` -> `<tmp>/real/node_modules`), so on
+  a volume with 8.3 names the link never collides with the target's own `NODE_M~1` alias.
+- [ ] AC2. A Codex main-session shell read through the same alias is denied by Guard 4 in both
+  shells on every CI leg: `cat NODE_M~1/a.js` with the POSIX shell and `gc NODE_M~1\a.js` with
+  PowerShell. The test forces the shell, as the adapter's existing shell rows do; the adapter
+  tokenizes by the forced shell and resolves the path on the host, so both cases run on every leg.
 - [ ] AC3. A file in a real folder named `docs~1`, outside `node_modules`, can still be read: Guard
   4 allows it, from `Read` and from a Codex main-session shell read.
-- [ ] AC4. On Windows, when the test volume gives a temp `node_modules` folder the short alias
-  `NODE_M~1` (checked with `realpathSync.native` on the alias), a `Read` through the real alias is
-  denied. When the volume makes no alias, the same test asserts that the path, which then does not
-  exist, is allowed as today. The test runs on every Windows run and never skips, so
-  `tools/skip-baseline.json` does not change.
+- [ ] AC4. The test creates a temp directory holding only a `node_modules` folder and picks its
+  branch from whether `<tmp>\NODE_M~1` exists (`existsSync`), never from what
+  `realpathSync.native` returns. When the alias exists, a `Read` of `<tmp>\NODE_M~1\a.js` must be
+  denied, whatever the native call gives back. When the alias does not exist (a volume with no 8.3
+  names), the same test asserts that the path, which then does not exist, is allowed as today. The
+  test runs on every leg and never skips (off Windows the alias never exists, so it takes the second
+  branch), so `tools/skip-baseline.json` does not change.
 - [ ] AC5. A path with `~1` that does not exist is allowed, as today, and a network path with `~1`
-  (`\\server\share\NODE_M~1\a.js`) is allowed without being resolved.
+  (`\\server\share\NODE_M~1\a.js` and `\\?\UNC\server\share\NODE_M~1\a.js`) is allowed without
+  being resolved.
+- [ ] AC5b. On Windows a `Read` of the AC1 link given with the long-path prefix
+  (`\\?\<tmp>\link\NODE_M~1\a.js` and `//?/<tmp>/link/NODE_M~1/a.js`) is denied with Guard 4's
+  message. The case runs on every leg; off Windows the same row asserts the prefixed path is allowed
+  unresolved, since the prefix there names no local path.
 - [ ] AC6. The 19 recorded rows of `tests/hooks/guard4.test.js` keep their verdicts, and the two
   hook copies stay byte-identical.
 
@@ -134,8 +157,14 @@ Choices the entry leaves open, and the ones taken:
 - `.claude/hooks/pre-tool-use.mjs` and `project-template/.claude/hooks/pre-tool-use.mjs`
   (protected surface, both copies identical): `guard4BlockedRead` gains the resolved-path check,
   in a small helper so the function stays short; `realpathSync` is already imported.
-- `tests/hooks/guard4.test.js`: new rows for AC1, AC3, AC4, AC5, built in temp directories.
+- `tests/hooks/guard4.test.js`: new rows for AC1, AC3, AC4, AC5, AC5b, built in temp directories.
 - `tests/hooks/codex-guard.test.js`: new cases for AC2 and AC3 through the Codex adapter.
+- Known risk: if the Windows CI runner's work volume creates no 8.3 names, AC4 always takes its
+  "no alias" branch, so CI never exercises a real short name and the native expansion stays
+  confirmed only by the reporter's machine and the documented behaviour of
+  `GetFinalPathNameByHandleW`. AC1 and AC2 still exercise the new branch on every leg, and AC5b on the
+  Windows leg, through a link named like an alias. Turning on 8.3 names on the runner would need a workflow change, which
+  this item does not make.
 - No new dependency, no network, no workflow change. Callers of `guard4BlockedRead`: `DISPATCH.Read`,
   `readGuards` and `GUARD_NUMBER`; none changes.
 
