@@ -56,11 +56,11 @@ function scan(base, env = {}) {
 const lines = (out) => out.trimEnd().split('\n');
 
 describe('scripts/security-scan.mjs [FEAT-034]', () => {
-  it('[E1] imports only node: builtins', () => {
+  it('[E1] imports only node: builtins and child-process.mjs, the one file baseScan loads beside it', () => {
     const src = readFileSync(SCANNER, 'utf8');
     const specs = [...src.matchAll(/^import\s[^;]*?from\s+'([^']+)'/gm)].map((m) => m[1]);
     expect(specs.length).toBeGreaterThan(0);
-    for (const s of specs) expect(s.startsWith('node:')).toBe(true);
+    for (const s of specs) expect(s.startsWith('node:') || s === './child-process.mjs').toBe(true);
   });
 
   it('is import-safe: importing it prints nothing and exports scanChanges and SECRET_PATTERNS', async () => {

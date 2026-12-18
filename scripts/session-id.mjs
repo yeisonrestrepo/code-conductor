@@ -1,16 +1,15 @@
 import { readFileSync, writeFileSync, renameSync, unlinkSync, mkdirSync, existsSync } from 'node:fs';
-import { execFileSync } from 'node:child_process';
+import { runChild } from './child-process.mjs';
+import { sessionIdFrom } from './session-env.mjs';
 import { randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { dirname, basename, join } from 'node:path';
 
 // Repo root: git toplevel, else bounded .git upward walk, else this script's parent.
 function resolveRoot() {
-  try {
-    const top = execFileSync('git', ['rev-parse', '--show-toplevel'],
-      { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
-    if (top) return top;
-  } catch { /* fall through */ }
+  const git = runChild('git', ['rev-parse', '--show-toplevel'], { encoding: 'utf8' });
+  const top = git.status === 0 ? git.stdout.trim() : '';
+  if (top) return top;
   let dir = process.cwd();
   for (let i = 0; i < 40; i++) {
     if (existsSync(join(dir, '.git'))) return dir;
@@ -33,7 +32,8 @@ const looksValid = (v) => !!v && v.length <= 200 && !/\s/.test(v);
 
 function main() {
   // Empty or whitespace-only env var is treated as unset: trim → '' → falsy → fall through.
-  const env = (process.env.CLAUDE_CODE_SESSION_ID || '').trim();
+  // FEAT-088: CODEX_SESSION_ID, Codex's own id, wins over an inherited CLAUDE_CODE_SESSION_ID.
+  const env = (sessionIdFrom(process.env) || '').trim();
   if (env) return emit(env);                       // primary path: cacheless, unique per session
 
   const dir = join(resolveRoot(), '.conductor');

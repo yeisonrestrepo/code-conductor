@@ -273,6 +273,7 @@ tests/.tmp/
 !/docs/superpowers/plans/2026-12-17-feat084-strict-vs-lean-profile-eval.md
 !/docs/superpowers/plans/2026-12-17-feat085-codex-runtime-dir.md
 !/docs/superpowers/plans/2026-12-17-feat087-codex-compaction-metrics-skills.md
+!/docs/superpowers/plans/2026-12-17-feat088-codex-orchestrate-sandbox.md
 !/docs/superpowers/plans/2026-12-17-feat089-band-agents-installed-on-codex-with-a-read-only.md
 !/docs/superpowers/plans/2026-12-17-feat090-guards-1-and-4-for-shell-reads-on-codex-and.md
 !/docs/superpowers/plans/2026-12-18-bug121-codex-guard-unbounded-patch-section-count-can.md
@@ -439,6 +440,7 @@ tests/.tmp/
 !/docs/superpowers/specs/2026-12-17-feat084-strict-vs-lean-profile-eval-design.md
 !/docs/superpowers/specs/2026-12-17-feat085-codex-runtime-dir-design.md
 !/docs/superpowers/specs/2026-12-17-feat087-codex-compaction-metrics-skills-design.md
+!/docs/superpowers/specs/2026-12-17-feat088-codex-orchestrate-sandbox-design.md
 !/docs/superpowers/specs/2026-12-17-feat089-band-agents-installed-on-codex-with-a-read-only-design.md
 !/docs/superpowers/specs/2026-12-17-feat090-guards-1-and-4-for-shell-reads-on-codex-and-design.md
 !/docs/superpowers/specs/2026-12-18-bug121-codex-guard-unbounded-patch-section-count-can-design.md

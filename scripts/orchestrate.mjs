@@ -7,7 +7,7 @@ import { closeSync, constants, existsSync, fstatSync, lstatSync, mkdirSync, mkdt
 import { runChild } from './child-process.mjs';
 import { createHash } from 'node:crypto';
 import { homedir, tmpdir } from 'node:os';
-import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
+import { dirname, isAbsolute, join, posix, relative, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { GATES, ROLE_BAND, V3_CAPS, elementLength, expectedGate } from './snap-contract.mjs';
 // Imported, not spawned: ticket.mjs holds the four import-safety conditions (FEAT-031 B1.7, T2).
@@ -16,6 +16,7 @@ import { DocLocationError, readTestSurface, resolveDocLocations } from './doc-lo
 import { instructionsFileName } from './instructions-file.mjs';
 import { DocsSyncError, docSurface } from './docs-sync.mjs';
 import { ReleaseError, loadProfile, releaseSurface } from './release.mjs';
+import { sessionIdFrom, sessionIdWarning } from './session-env.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 
@@ -43,6 +44,8 @@ export const CONTROL_PLANE = [
   // The router, the modules it imports at load time, and the scan; the installer deploys them to .claude/scripts/.
   'scripts/orchestrate.mjs', 'scripts/snap-contract.mjs', 'scripts/ticket.mjs', 'scripts/doc-locations.mjs', 'scripts/security-scan.mjs', 'scripts/docs-sync.mjs', 'scripts/release.mjs', 'scripts/instructions-file.mjs',
   '.claude/scripts/**',
+  // FEAT-088: two more modules the router imports, the child-process helper and the session id resolver.
+  'scripts/child-process.mjs', 'scripts/session-env.mjs',
   // BUG-081: these run code after the run ends (git, MCP and OpenCode servers, the status line, the release profile's commands, CI, npm).
   '.git/**', '.husky/**', '.githooks/**', '.mcp.json', 'opencode.json', 'opencode.jsonc',
   '.claude/flow-status.mjs', 'project-template/.claude/flow-status.mjs', '.claude/release-profile.json',
@@ -572,16 +575,18 @@ const modelsNote = (m) => (m ? `; role models: ${MODEL_ROLES.map((r) => `${r}=${
 
 function runScript(name, args, input = '') {
   const r = runChild(process.execPath, [join(HERE, name), ...args], { input, encoding: 'utf8' });
-  return { status: r.status, out: r.stdout, err: (r.stderr || '').trim() };
+  // FEAT-088: an error means the child did not start, for example with no writable temporary directory.
+  return { status: r.status, out: r.stdout, err: (r.stderr || r.error?.message || '').trim(), failed: r.error?.message };
 }
 
 // detect-stack installs process-wide error handlers when imported, so it is spawned. It prints
 // {} on any failure, which answers nothing either way.
 function detectStack(root) {
   let out = null;
-  try { out = JSON.parse(runScript('detect-stack.mjs', [root]).out); } catch { /* judged below */ }
+  const r = runScript('detect-stack.mjs', [root]);
+  try { out = JSON.parse(r.out); } catch { /* judged below */ }
   if (isPlainObject(out) && Object.keys(out).length > 0) return out;
-  throw new Halt('ORCH_TEST_COMMAND_UNRESOLVED', `detect-stack returned no result for ${root}`);
+  throw new Halt('ORCH_TEST_COMMAND_UNRESOLVED', `detect-stack returned no result for ${root}${r.failed ? `: ${r.failed}` : ''}`);
 }
 
 // Only a non-blank string is the owner's test script.
@@ -621,10 +626,15 @@ export const checkSecurityCommand = (command) => checkShellCommand(command, 'ORC
 
 const scanRef = (root) => relative(root, join(HERE, 'security-scan.mjs')).split('\\').join('/');
 
+// FEAT-088: Codex sets this variable to 1 in a command it runs with network access off, where no dependency audit
+// can reach its registry. The scan is then recorded, and reported, as not covered instead of failing the run.
+// Without Codex's session id the variable is a leftover, and the audit stays on.
+const networkOff = (env) => env.CODEX_SANDBOX_NETWORK_DISABLED === '1' && (env.CODEX_SESSION_ID ?? '').trim() !== '';
+
 // FEAT-034: what the security seat will run, fixed at start so Guard 7 and the router read one record.
-function resolveSecurity(root, stack, { threshold, dependencyAudit }) {
+function resolveSecurity(root, stack, { threshold, dependencyAudit }, env) {
   const base = headObject(root);
-  const auditCommand = dependencyAudit ? PM_AUDIT_COMMAND[stack.packageManager] ?? null : null;
+  const auditCommand = dependencyAudit && !networkOff(env) ? PM_AUDIT_COMMAND[stack.packageManager] ?? null : null;
   const dependency = !dependencyAudit ? 'disabled' : auditCommand ? 'audit' : 'not-covered';
   // C14: the scanner writes complete lines, severity included; 'none' keeps a fixed arity outside git (plan decisions).
   const scanCommand = `node ${scanRef(root)} ${base ?? 'none'} ${threshold}`;
@@ -633,9 +643,10 @@ function resolveSecurity(root, stack, { threshold, dependencyAudit }) {
   return { threshold, dependency, base, audit_command: auditCommand, scan_command: scanCommand };
 }
 
-function securityNote(s, root, stack) {
+function securityNote(s, root, stack, env) {
   const scan = s.audit_command
     ?? (s.dependency === 'disabled' ? 'disabled (--no-dependency-audit)'
+      : networkOff(env) && PM_AUDIT_COMMAND[stack.packageManager] ? 'not covered for no network access in the Codex sandbox'
       : `not covered for ${stack.packageManager ?? (existsSync(join(root, 'package.json')) ? 'no lockfile' : 'this stack')}`);
   return `; security: threshold ${s.threshold}, dependency scan ${scan}`;
 }
@@ -1191,6 +1202,13 @@ export function parseSecurityReport(text, security) {
 
 const scanFailed = (reason) => new Halt('ORCH_SECURITY_SCAN_FAILED', `the local scans cannot be re-run: ${reason}`);
 
+async function importBaseScanner(file, path) {
+  try { return await import(pathToFileURL(file).href); } catch (e) {
+    if (e.code !== 'ERR_MODULE_NOT_FOUND') throw e;
+    throw scanFailed(`the base commit's ${path} imports a file that is not committed beside it; end this run, commit the updated ${posix.dirname(path)}/, then start again`);
+  }
+}
+
 // The diff under scan can change the work-tree scanner, so the re-run loads the base commit's copy (C17).
 async function baseScan(root, security) {
   if (security.base === null) throw scanFailed('the run recorded no base commit');
@@ -1201,9 +1219,12 @@ async function baseScan(root, security) {
   try {
     const file = join(dir, 'security-scan.mjs');
     writeFileSync(file, shown.stdout);
-    const scanner = await import(pathToFileURL(file).href);
+    // FEAT-088: the scanner starts its children through this module; a base scanner from before that has none to load.
+    const helper = runChild('git', ['show', `${security.base}:./${posix.join(posix.dirname(path), 'child-process.mjs')}`], { cwd: root });
+    if (helper.status === 0) writeFileSync(join(dir, 'child-process.mjs'), helper.stdout);
+    const scanner = await importBaseScanner(file, path);
     // C15: the normal upgrade path of a 1.48.0 project until its update is committed.
-    if (scanner.SCAN_CONTRACT !== 2) throw scanFailed(`the base commit's ${path} predates FEAT-059 (an install or update that is not committed); end this run, commit the updated ${path}, then start again`);
+    if (scanner.SCAN_CONTRACT !== 2) throw scanFailed(`the base commit's ${path} predates FEAT-059 (an install or update that is not committed); end this run, commit the updated ${posix.dirname(path)}/, then start again`);
     return scanner.scanChanges(root, security.base, security.threshold);
   } finally { rmSync(dir, { recursive: true, force: true }); }
 }
@@ -1906,7 +1927,7 @@ function ticketIntake(root, item, ref) {
 
 const ticketNote = (t) => `ticket ${t.binding.repo}#${t.binding.number} "${t.title}"; snapshot ${t.path} sha256 ${t.binding.sha256}; `;
 
-function start(root, sessionId, args) {
+function start(root, sessionId, args, env) {
   const { item, auto, ticket, auditRounds, threshold, dependencyAudit, unattended, knownFailures } = parseStartArgs(args);
   if (!sessionId) throw new Halt('ORCH_NO_SESSION_ID', 'CLAUDE_CODE_SESSION_ID is absent or empty, so Guard 6 could never bind this run');
   const old = readRun(root);
@@ -1918,7 +1939,7 @@ function start(root, sessionId, args) {
   const docs = resolveDocs(root, item);
   const surface = resolveTestSurface(root, docs);
   const models = resolveRoleModels(root);
-  const security = resolveSecurity(root, stack(), { threshold, dependencyAudit });
+  const security = resolveSecurity(root, stack(), { threshold, dependencyAudit }, env);
   const bound = ticket === undefined ? null : ticketIntake(root, item, ticket);
   if (old) clearRunFiles(root);
   // C7: a previous run's owner file must not be read as this run's; end keeps it for the closing report.
@@ -1935,7 +1956,7 @@ function start(root, sessionId, args) {
     ...(bound ? { ticket: { ...bound.binding, snapshot: bound.path } } : {}),
   });
   const begun = old ? `replaced the stale run ${old.item} started ${old.started}` : `run ${item} started`;
-  return `${begun}; ${bound ? ticketNote(bound) : ''}${docsNote(docs)}test command: ${testCommand}${testSurfaceNote(surface)}; audit rounds: ${auditRounds}${securityNote(security, root, stack())}${modelsNote(models)}${knownFailuresNote(knownFailures)}${unattended ? UNATTENDED_NOTE : ''}`;
+  return `${begun}; ${bound ? ticketNote(bound) : ''}${docsNote(docs)}test command: ${testCommand}${testSurfaceNote(surface)}; audit rounds: ${auditRounds}${securityNote(security, root, stack(), env)}${modelsNote(models)}${knownFailuresNote(knownFailures)}${unattended ? UNATTENDED_NOTE : ''}`;
 }
 
 // BUG-074: the echo shows the values exactly as start received them, so a value the shell cut short is visible.
@@ -2108,9 +2129,9 @@ function envelopeVerb(root, sessionId, args) {
 export async function cli(argv, env, cwd = process.cwd()) {
   const [verb, a, b, c] = argv;
   const root = findRunRoot(cwd);
-  const sid = env.CLAUDE_CODE_SESSION_ID;
+  const sid = sessionIdFrom(env);
   const verbs = {
-    start: () => start(root, sid, argv.slice(1)),
+    start: () => start(root, sid, argv.slice(1), env),
     install: () => install(root, sid, a, b === '--check'),
     handback: () => handback(root, sid, a, readFileSync(0)),
     approve: () => approve(root, sid, a, b, c),
@@ -2124,6 +2145,9 @@ export async function cli(argv, env, cwd = process.cwd()) {
   try {
     if (!verbs[verb]) throw new Refusal('usage: orchestrate.mjs start|install|handback|approve|hash|review|delegate|resume|envelope|end');
     process.stdout.write((await verbs[verb]()) + '\n');
+    // The two verbs that bind a run to the session.
+    const warning = ['start', 'resume'].includes(verb) ? sessionIdWarning(env) : null;
+    if (warning) process.stderr.write(`orchestrate: warning: ${warning}\n`);
     return 0;
   } catch (e) {
     if (e instanceof Refusal) { process.stderr.write(`orchestrate: ${e.message}\n`); return 2; }

@@ -719,7 +719,7 @@ describe('security verdict contract [FEAT-059]', () => {
     } });
     const r = securityPass();
     expect(r.status).toBe(1);
-    expect(r.err).toBe("ORCH_SECURITY_SCAN_FAILED: the local scans cannot be re-run: the base commit's .claude/scripts/security-scan.mjs predates FEAT-059 (an install or update that is not committed); end this run, commit the updated .claude/scripts/security-scan.mjs, then start again");
+    expect(r.err).toBe("ORCH_SECURITY_SCAN_FAILED: the local scans cannot be re-run: the base commit's .claude/scripts/security-scan.mjs predates FEAT-059 (an install or update that is not committed); end this run, commit the updated .claude/scripts/, then start again");
   });
 
   it('[C16] a run file written by FEAT-034 halts ORCH_RUN_INVALID', () => {

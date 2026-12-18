@@ -35,7 +35,7 @@ const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v)
 
 function git(root, args) {
   const r = runChild('git', ['-c', 'core.quotepath=off', ...args], { cwd: root, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
-  return { status: r.status, out: r.stdout ?? '', err: r.stderr ?? '' };
+  return { status: r.status, out: r.stdout ?? '', err: r.stderr || (r.error?.message ?? '') };
 }
 
 function headText(root, path) {
