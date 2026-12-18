@@ -1,6 +1,6 @@
 # BUG-115: Guard 3 attributes a glob in a later chained command to a preceding pager or cat reader
 
-**Status:** Draft (pending independent review)
+**Status:** Approved 2026-12-17 by independent review (round 1)
 
 **Item:** `[BUG-115]` (intake of issue #466). Pillar 5: infrastructure, ecosystem and QA.
 
