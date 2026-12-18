@@ -1,6 +1,6 @@
 # BUG-123: Read allowance for the powershell shell accepts single-quoted tokens that cmd.exe does not treat as quotes
 
-**Status:** Draft (pending independent review)
+**Status:** Approved 2026-12-18 by independent review (round 1)
 
 **Item:** `[BUG-123]` (intake of issue #519, reported by the automated security review of #518).
 Pillar 5: infrastructure, ecosystem and QA.
