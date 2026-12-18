@@ -130,6 +130,37 @@ describe('every rendered file: pinned .claude leftovers (FEAT-085)', () => {
   });
 });
 
+// Guard 6's write surface. In the Claude Code layout `.conductor/**` holds no protected file; here memory,
+// the release profile, the flow log and the hook log live there, so the render names the run's own folders.
+describe('the rendered orchestrator write surface (FEAT-085)', () => {
+  const GUARD = 'project-template/.claude/hooks/pre-tool-use.mjs';
+  const ROUTER = 'scripts/orchestrate.mjs';
+  const RUN_FILES = ['orchestrator-run.json', 'band-envelope.json', 'session-snapshot.json'].map((n) => `.conductor/memory/${n}`);
+  const FOLDERS = ['handback', 'review', 'delegate', 'ticket', 'writeback', 'release', 'proxy'].map((n) => `.conductor/${n}/**`);
+  const guardList = () => JSON.parse(/ORCH_WRITE_SURFACE = (\[[^\]]*\])/.exec(render(GUARD))[1].replace(/'/g, '"'));
+  const routerList = () => JSON.parse(/WRITE_SURFACE = \[RUN_FILE, ENVELOPE_FILE, ([^\]]*)\]/.exec(render(ROUTER))[1].replace(/'/g, '"').replace(/^/, '[').replace(/$/, ']'));
+
+  it('holds the three run files and the run folders, the same in the guard and the router', () => {
+    expect(guardList()).toEqual([...RUN_FILES, ...FOLDERS, '.conductor/security-pre-existing.txt']);
+    expect([...RUN_FILES.slice(0, 2), ...routerList()]).toEqual(guardList());
+  });
+  it('still escalates a plan task that declares any path under .conductor/', () => {
+    expect(render(ROUTER)).toContain("reachesList(glob, [...WRITE_SURFACE, '.conductor/**'])");
+  });
+  it('covers every .conductor/ folder the shipped scripts and skills name, so a new one fails here', () => {
+    const named = new Set();
+    for (const rel of RENDERED.filter((r) => /^(scripts|project-template\/\.agents\/skills)\//.test(r) || r === 'project-template/CLAUDE.md')) {
+      for (const [, dir] of readFileSync(join(ROOT, rel), 'utf8').matchAll(/\.conductor\/([a-z]+)(?=[/'])/g)) named.add(`.conductor/${dir}/**`);
+    }
+    expect([...named].sort()).toEqual([...FOLDERS].sort());
+  });
+  it('tells the orchestrator the same surface in cc-orchestrate', () => {
+    const skill = render('project-template/.agents/skills/cc-orchestrate/SKILL.md');
+    expect(skill).not.toContain('`.conductor/**`');
+    for (const glob of guardList()) expect(skill).toContain(`\`${glob}\``);
+  });
+});
+
 describe('rendered Codex skills (FEAT-085)', () => {
   it('points memory at .conductor/memory/, outside .codex/ and .agents/', () => {
     const rendered = render('project-template/.agents/skills/cc-checkpoint/SKILL.md');
