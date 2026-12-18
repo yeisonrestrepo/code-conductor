@@ -182,7 +182,7 @@ with a warning, and a memory file that is itself a symlink is skipped.
     in `.claude/skills/`. Since FEAT-087 a Codex-only install offers those skills on a frontend or fullstack project and
     installs them there, which opens the `ux` seat; until one is installed the seat stays closed.
 
-### New with FEAT-087, pending the owner's OK
+### New with FEAT-087, approved by the owner on 2026-12-18
 
 16. Item 8 narrowed: a Codex-only install offers superpowers and the design skills for Codex. The installer still
     writes nothing to `~/.claude/`, but an accepted offer lets the third-party tools write to the home folder:
