@@ -481,34 +481,10 @@ describe('Codex-only Guard 6 during a run (FEAT-085)', () => {
     liveRun(project, join('.conductor', 'memory'));
   });
 
-  // [the Claude Code path, its Codex-only place]
-  const PROTECTED = [
-    ['.claude/release-profile.json', '.conductor/memory/release-profile.json'],
-    ['.claude/memory/project.md', '.conductor/memory/project.md'],
-    ['.claude/memory/verbosity.md', '.conductor/memory/verbosity.md'],
-    ['.claude/memory/context-threshold.txt', '.conductor/memory/context-threshold.txt'],
-    ['.claude/memory/turn-count.txt', '.conductor/memory/turn-count.txt'],
-    ['.claude/memory/bash-scan-allowlist.txt', '.codex/bash-scan-allowlist.txt'],
-    ['.claude/.flow-events.jsonl', '.conductor/.flow-events.jsonl'],
-    ['.claude/logs/hook.log', '.conductor/logs/hook.log'],
-    ['.claude/hooks/pre-tool-use.mjs', '.codex/hooks/pre-tool-use.mjs'],
-    ['.claude/scripts/orchestrate.mjs', '.codex/scripts/orchestrate.mjs'],
-    ['.claude/lib/installer/merge-md.mjs', '.codex/lib/installer/merge-md.mjs'],
-    ['.claude/flow-status.mjs', '.codex/flow-status.mjs'],
-    ['.claude/settings.json', '.codex/hooks.json'],
-    ['.claude/agents/audit.md', '.codex/agents/conductor-audit.toml'],
-    ['.claude/skills/x/SKILL.md', '.agents/skills/cc-spec/SKILL.md'],
-    ['CLAUDE.md', 'AGENTS.md'],
-  ];
-  it('denies the main session every file the Claude Code layout denies', () => {
-    const claude = tempDir('cc-claude-');
-    deployProject(ROOT, claude, capture().opts);
-    liveRun(claude, join('.claude', 'memory'));
-    for (const [theirs, ours] of PROTECTED) {
-      expect(ask(claude, join('.claude', 'hooks', 'pre-tool-use.mjs'), 'Edit', { file_path: theirs, old_string: 'a', new_string: 'b' }), theirs).toContain('ORCH_WRITE_DENIED');
-      expect(edit(ours), ours).toContain('ORCH_WRITE_DENIED');
-    }
+  // The whole list of protected files is compared between the layouts in codex-layout-parity.test.js.
+  it('denies a Write to the release profile and an Edit to the hook log', () => {
     expect(ask(project, CODEX_GUARD, 'Write', { file_path: '.conductor/memory/release-profile.json', content: '{}' })).toContain('ORCH_WRITE_DENIED');
+    expect(edit('.conductor/logs/hook.log')).toContain('ORCH_WRITE_DENIED');
   });
 
   it('allows the run files and the run folders', () => {

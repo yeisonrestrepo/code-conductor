@@ -69,6 +69,25 @@ The list names what is allowed instead of excluding `memory/`, because an exclus
 added to the table; a test reads the folder names from the shipped scripts and skills and fails until it is. The
 delegated plan check keeps escalating a task that declares any path under `.conductor/`.
 
+### Every place that treats `.conductor/` as run output
+
+The same move matters wherever the shipped code gives `.conductor/` a meaning. Each place was checked:
+
+| Place | What it does | Codex-only render |
+|---|---|---|
+| Guard 6 and `WRITE_SURFACE` | Main session may write there during a run | Narrowed to the run folders (above) |
+| `isRouterFile` in the hand-back split check | Changes there never halt a `code` or `test-writer` hand-back | Narrowed: `.conductor/memory/` counts, except the run file and the envelope |
+| `changeList` for `qa` | Ignored and new folders there are not listed | Narrowed by the same helper |
+| Delegated plan check, `isControlPlanePath` | Escalates, or warns on a rejected release diff | Holds: all of `.conductor/`, the release profile and `.codex/**` are covered |
+| `doc-locations.mjs` | Refuses documents there | Holds: refused whole, and so is every root dot-directory |
+| `security-scan.mjs` | Reads the hook and the allowlist from the base commit | Holds: both paths render to `.codex/` |
+| `release.mjs` | Reads the profile from `HEAD`; writes `.conductor/release/` | Holds: the block keeps the profile committable, and an ignored one is refused |
+| `ticket`, `session-id`, `conductor-db`, `resume-read`, `post-compact.sh` | Write or remove files of their own by name | Hold: none names a folder that holds memory, only the session snapshot |
+
+`session-snapshot.json` is writable by the main session but is not exempt from the split check, as in the Claude Code
+layout. `codex-layout-parity.test.js` compares two real installs over one list of protected files, and pins how many
+code lines name `.conductor`, so a new place fails the suite until someone has decided what it means for memory.
+
 ### The rules file in the skills (#484's deferred item)
 
 #484 (PR #499) moves the Codex rules to `AGENTS.md` and deferred one case to this issue: the shared Claude Code
@@ -156,6 +175,8 @@ with a warning, and a memory file that is itself a symlink is skipped.
 7. During a run, the main session is denied (`ORCH_WRITE_DENIED`) every file the Claude Code layout denies it, at its
    Codex-only place, through `Write`, `Edit` and `apply_patch`; the run files and run folders stay writable, and a run
    starts, installs a role, hands back and ends.
+8. A protected file changed while `test-writer` runs halts the hand-back (`ORCH_HANDBACK_SURFACE_CROSSED`) in the
+   Codex-only layout exactly when it does in the Claude Code layout.
 
 ## Out of scope
 
