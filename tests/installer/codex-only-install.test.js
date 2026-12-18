@@ -98,6 +98,17 @@ describe('Codex-only install layout (FEAT-085)', () => {
     expect(out.warned).toContain('code-conductor: AGENTS.md resolves outside the project; its fields were not copied from CLAUDE.md');
   });
 
+  it('records the installed version where the rendered cc-resume reads it, and refreshes it on a re-run', () => {
+    const { version } = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8'));
+    const file = join(project, '.conductor', 'memory', 'conductor-version.md');
+    deployProject(ROOT, project, { ...capture().opts, codex: true });
+    expect(readFileSync(file, 'utf8')).toBe(`${version}\n`);
+    expect(read('.agents', 'skills', 'cc-resume', 'SKILL.md')).toContain('Read the local installed version from `.conductor/memory/conductor-version.md`');
+    writeFileSync(file, '0.0.1\n');
+    deployProject(ROOT, project, { ...capture().opts, codex: true });
+    expect(readFileSync(file, 'utf8')).toBe(`${version}\n`);
+  });
+
   it('renders the .gitignore block so project memory is committable', () => {
     deployProject(ROOT, project, { ...capture().opts, codex: true });
     const lines = read('.gitignore').replace(/\r/g, '').split('\n');

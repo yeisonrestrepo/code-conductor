@@ -1,7 +1,7 @@
 # FEAT-085: Codex install without a .claude/ folder
 
-**Status:** Approved 2026-12-17: the owner accepted every item under "Needs owner OK"; revised after the independent
-review of `0d63745`.
+**Status:** Approved: the owner accepted items 1 to 14 under "Needs owner OK" on 2026-12-17, and item 15 and the
+reworded item 13 on 2026-12-18, so all 15 are approved. Revised after the independent reviews of `0d63745` and `2ad9bfc`.
 
 **Item:** `[FEAT-085]` (issue #485, part 2 of 3 of the Codex install report). Pillar 5: infrastructure, ecosystem and
 QA. Labelled `security`.
@@ -146,7 +146,8 @@ memory copy skips a source that is a symlink.
 6. The Guard 3 allowlist moves to `.codex/bash-scan-allowlist.txt`, read-only for the agent, instead of memory.
 7. `--codex` combined with `--opencode` or `--antigravity` keeps the full `.claude/` tree, since both wrap it.
 8. A Codex-only install writes nothing to the home folder: no version file, no verbosity file. `--verbosity` there is
-   reported as not applied.
+   reported as not applied. The installed version is recorded in `.conductor/memory/conductor-version.md` instead,
+   and the rendered `cc-resume` reads it there for its update check.
 9. The hook log moves from `~/.claude/logs/` to `.conductor/logs/` in the Codex render; the global verbosity
    fallback `~/.claude/memory/verbosity.md` is still read when present, never written.
 10. The release profile `.claude/release-profile.json` renders to `.conductor/memory/release-profile.json`.
@@ -162,7 +163,7 @@ memory copy skips a source that is a symlink.
     shipped to `.codex/`, so the guard and the verbosity hook resolve strict on a Codex-only install, and a
     `.claude/conductor.json` an agent plants in the writable workspace cannot turn a budget-guard deny into an ask.
 
-### New since the owner's OK on items 1 to 14
+### Added later, approved 2026-12-18
 
 15. The design skills the `ux` role reads are looked up in `.agents/skills/`, where Codex reads project skills, and not
     in `.claude/skills/`. A Codex-only install does not offer those skills, so the `ux` seat stays closed until the

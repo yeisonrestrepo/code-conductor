@@ -116,7 +116,6 @@ const PINNED_LEFTOVERS = {
   'scripts/session-id.mjs': ['/.claude/scripts/session-id.mjs'],
   'scripts/session-metrics.mjs': ['.claude'],
   'scripts/ticket.mjs': ['.claude/'],
-  'project-template/.agents/skills/cc-resume/SKILL.md': ['~/.claude/memory/conductor-version.md'],
 };
 
 describe('every rendered file: pinned .claude leftovers (FEAT-085)', () => {
