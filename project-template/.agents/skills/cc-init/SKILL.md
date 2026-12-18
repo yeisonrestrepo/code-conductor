@@ -3,14 +3,14 @@ name: cc-init
 description: "(Conductor) Initialize or re-sync the project environment. Use when the user asks for /cc-init or cc-init."
 ---
 
-> code-conductor: in this skill, Read, Grep and Glob mean reading and searching files with your shell; Edit and Write mean your file-editing tool; Bash means your shell. `$ARGUMENTS` and an `ARGUMENTS:` line mean the text the user gave with the skill. Band agents are not installed for Codex: a step that would need one says what to do instead.
+> code-conductor: in this skill, Read, Grep and Glob mean reading and searching files with your shell; Edit and Write mean your file-editing tool; Bash means your shell. `$ARGUMENTS` and an `ARGUMENTS:` line mean the text the user gave with the skill. A band agent is the Codex agent conductor-<role> in .codex/agents/: a step that dispatches one says how.
 
 
 ## Step 1 — Detect project state
 
 List files in the project (exclude `.git/`, `.claude/`, `node_modules/`, and dot-files, max depth 3). Count source files found.
 
-If the count is 0 or only `CLAUDE.md` / config files exist, treat this as a **new/empty project** (`IS_NEW=true`). Otherwise set `IS_NEW=false`.
+If the count is 0 or only `AGENTS.md` / config files exist, treat this as a **new/empty project** (`IS_NEW=true`). Otherwise set `IS_NEW=false`.
 
 ## Step 2 — Auto-detect and collect project identity
 
@@ -22,9 +22,9 @@ node .claude/scripts/detect-stack.mjs "$PWD"
 
 **Environment flags:** `CC_GLOB_DEPTH` and any other `CC_*` env vars the user may have set are automatically inherited by the child `node` process — no explicit export or forwarding is required. The `/cc-init` command must NOT reset or unset these variables before calling detect-stack.
 
-Capture the JSON output. For each field in the JSON (name, description, stack, build, test, lint, format, setup), check the corresponding line in CLAUDE.md:
-- If the CLAUDE.md line contains `<command>` or is blank after `Key:` → replace with the detected value using a single `Edit` call.
-- If the CLAUDE.md line already has a non-placeholder value → skip (never overwrite).
+Capture the JSON output. For each field in the JSON (name, description, stack, build, test, lint, format, setup), check the corresponding line in AGENTS.md:
+- If the AGENTS.md line contains `<command>` or is blank after `Key:` → replace with the detected value using a single `Edit` call.
+- If the AGENTS.md line already has a non-placeholder value → skip (never overwrite).
 
 Apply all replacements in a **single `Edit` call** after collecting all detected values.
 
@@ -48,7 +48,7 @@ stdout is JSON and nothing else:
 }
 ```
 
-`reason` is only ever `empty` or `placeholder`. stderr carries an advisory summary — never parse it. A non-zero exit means `CLAUDE.md` is missing or unreadable: stop and report it, do not continue.
+`reason` is only ever `empty` or `placeholder`. stderr carries an advisory summary — never parse it. A non-zero exit means `AGENTS.md` is missing or unreadable: stop and report it, do not continue.
 
 **Non-interactive callers** (CI, scripted installs — anywhere no one can answer): print one line naming the `unresolved` field names, then continue to Step 3. Make no `apply` call. The placeholders survive, which is the truth — nobody was asked.
 
@@ -78,7 +78,7 @@ The value travels on **stdin** inside a heredoc whose delimiter is quoted (`<<'C
 
 A skipped question applies the literal `N/A`. Never leave a `<command>` placeholder behind.
 
-Finally, for every entry in `absent`, tell the developer that the line is gone from `CLAUDE.md` and quote its `expected` text as the line to restore by hand. `apply` refuses an absent field; it never inserts one.
+Finally, for every entry in `absent`, tell the developer that the line is gone from `AGENTS.md` and quote its `expected` text as the line to restore by hand. `apply` refuses an absent field; it never inserts one.
 
 ## Step 3 — Stack detection *(skip if IS_NEW=true)*
 
@@ -107,7 +107,7 @@ If the hook file is absent, stop and report. Do not proceed silently.
 ## Step 6 — Confirm
 
 Report:
-- Project identity: [name / stack / language — written to CLAUDE.md]
+- Project identity: [name / stack / language — written to AGENTS.md]
 - Stack profile loaded: [name / skipped — new project]
 - Memory checkpoint: [saved / skipped — new project]
 - Hook: [OK / MISSING]

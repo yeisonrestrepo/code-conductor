@@ -21,6 +21,7 @@ The guards run per tool, in this order, and the first decision wins:
 | **Fires on** | `Read` |
 | **Enforces** | A file over 150 lines needs an explicit `limit`; otherwise denied |
 | **Redirect** | Memory → grep → bounded read |
+| **On Codex** | A recognised shell read of one file reaches Guard 1 as a `Read`. There a `limit` over 150 lines counts as none, and a `SKILL.md` below a `skills` directory is exempt. The denial names that shell's bounded forms |
 
 ## Guard 2: Duplicate Write
 
@@ -59,9 +60,22 @@ A denial names the ids that matched, for example `Pattern ids: P7`. The ids are 
 
 `P6` and `P12` read quoted text by design (the grep pattern, the alias value); every other check reads the command with quoted regions masked.
 
+### PowerShell checks
+
+The Codex adapter, and only it, adds the payload field `conductor_shell` (`posix` or `powershell`; `powershell` on Windows, where Codex runs PowerShell). With `powershell`, Guard 3 runs the Unix checks above unchanged and then these four, all case-insensitive. Any other value of the field is treated as absent.
+
+| Id | Pattern |
+|---|---|
+| `PS1` | `Get-Content`, `gc`, `cat` or `type` with a wildcard (`*` or `?`) in an argument, quoted or not; `-LiteralPath` takes its value as written |
+| `PS2` | `Get-ChildItem`, `gci`, `ls` or `dir` piped into a reader, directly or inside `ForEach-Object`, `foreach` or `%` |
+| `PS3` | A reader whose argument is a `( )` or `$( )` subexpression that lists with `Get-ChildItem`, `gci`, `ls`, `dir` or `Resolve-Path` |
+| `PS4` | `powershell` or `pwsh` with `-Command`, `-c` or a prefix of it, whose command text trips `PS1` to `PS3` |
+
+The Unix checks still run, so one denial can list both sets of ids. A listing with no reader after it stays allowed. The authority for these four checks is the `POWERSHELL` corpus in `tests/fixtures/guard3-corpus.js`, not the Unix reference.
+
 ### The denial message
 
-Every denial carries the constant alternatives (the `Grep`, `Glob` and `Read` tools) and, on a pattern denial, the operator-policy sentence about the allowlist. Patterns with a mechanical accepted form add their own sentence, so the message alone is enough to succeed on the next attempt even on a host that does not expose the `Grep` and `Glob` tools:
+Every denial carries the constant alternatives (the `Grep`, `Glob` and `Read` tools; with `conductor_shell`, that shell's bounded forms instead) and, on a pattern denial, the operator-policy sentence about the allowlist. Patterns with a mechanical accepted form add their own sentence, so the message alone is enough to succeed on the next attempt even on a host that does not expose the `Grep` and `Glob` tools:
 
 - `P1` states that `find` passes only with `-maxdepth 0` or `-maxdepth 1`, and names Bash fallbacks the guard accepts: `git ls-files '<glob>'`, `ls <dir>`, and a bounded `grep -rn <pattern> <dir>`.
 - `P8` states that `ls` passes without `-R` or `--recursive`, one directory per call.
@@ -98,11 +112,11 @@ Every figure here is cited, and none of them is rounded in the project's favor.
 | unplanned regressions from those fixes | **0** | same table |
 | that session's own denials, replayed verbatim against today's hook | **3: one now allowed, two still denied** | reproducible |
 | ...of the two still denied, the guard being **right** | **1** (a genuine shell loop) | corpus control row |
-| ...the guard being **wrong** | **1** (a `P7` denial of a chained read) | cause measured in issue #466 |
+| ...the guard being **wrong** | **1** (a `P7` denial of a chained read, fixed under `[BUG-115]`) | cause measured in issue #466 |
 
 The population in row 1 grew from 41 to 43 *mid-measurement, because two of the scripts written to perform the measurement were themselves denied by the bug they were measuring.* That sentence is in the record, not in the marketing.
 
-**One known false positive remains**, and it is named rather than buried: a chain such as `sed -n 1,5p README.md && grep -n 'run:' .github/workflows/*.yml` still denies under `P7`, and the `cat` form denies under `P4`. The scan for a glob runs from the pager to the end of the command string and does not stop at a command separator, so a glob that belongs to a later command is attributed to the pager. This page used to call it the `[BUG-041]` quote-parity residual; that was an attribution made without a probe. The parity residual is fixed and its specimen is an `allow` row in the corpus. Issue [#466](https://github.com/yeisonrestrepo/code-conductor/issues/466) carries the reproduction.
+**The chained-read false positive is fixed** under `[BUG-115]`. A chain such as `sed -n 1,5p README.md && grep -n 'run:' .github/workflows/*.yml` used to deny under `P7`, and the `cat` form under `P4`, because the scan for a glob ran from the pager or `cat` to the end of the command string, so a glob that belonged to a later command was attributed to the reader. The `P4` and `P7` scans now stop at the end of the reader's simple command: the first `;`, `&&`, `||`, `|`, `&` or newline that is outside quotes and not escaped. A separator inside a parenthesis opened after the reader does not end the scan, so `cat <(sort a | uniq) *.ts` still denies. A reader in a later command is still judged on its own arguments. One gap is left, and it is not new: a reader behind any prefix the position anchor does not know, such as `if`, `nice`, `timeout`, a name assignment (`LC_ALL=C cat *.ts`), `stdbuf`, `setsid`, a leading redirection, or a quoted or escaped reader name, is allowed after a chained read exactly as it is allowed standing alone. The corpus pins four such chains as `KNOWN-GAP` rows. This page once called the chained-read denial the `[BUG-041]` quote-parity residual; that was an attribution made without a probe, and the parity residual's specimen is an `allow` row in the corpus. Issue [#466](https://github.com/yeisonrestrepo/code-conductor/issues/466) carries the reproduction.
 
 ## Guard 4: node_modules
 
@@ -111,6 +125,7 @@ The population in row 1 grew from 41 to 43 *mid-measurement, because two of the 
 | **Fires on** | `Read` |
 | **Enforces** | Paths containing `node_modules` as exact path component denied |
 | **Note** | Backslashes and `..` resolved first. Use Glob for existence checks |
+| **On Codex** | A recognised shell read of one file reaches Guard 4 as a `Read`, whatever its extent. The denial names `ls <path>` or `Test-Path <path>` for the existence check |
 
 ## Guard 5: Band Scope
 

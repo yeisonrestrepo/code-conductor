@@ -477,7 +477,7 @@ describe('docs-sync.mjs as a module [FEAT-036]', () => {
     expect(r.stderr).toBe('')
     const imports = readFileSync(SCRIPT, 'utf8').match(/^import .*$/gm)
     expect(imports.length).toBeGreaterThan(0)
-    for (const line of imports) expect(line).toMatch(/from '(node:[a-z:_/]+|\.\/doc-locations\.mjs)'/)
+    for (const line of imports) expect(line).toMatch(/from '(node:[a-z:_/]+|\.\/doc-locations\.mjs|\.\/child-process\.mjs)'/)
   })
 
   it('carries the same globToRegExp as Guard 5, so check and the hook agree on a scope', () => {

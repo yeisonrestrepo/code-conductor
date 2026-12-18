@@ -3,7 +3,7 @@ name: cc-plan
 description: "(Conductor) Map implementation steps from an approved spec. Use when the user asks for /cc-plan or cc-plan."
 ---
 
-> code-conductor: in this skill, Read, Grep and Glob mean reading and searching files with your shell; Edit and Write mean your file-editing tool; Bash means your shell. `$ARGUMENTS` and an `ARGUMENTS:` line mean the text the user gave with the skill. Band agents are not installed for Codex: a step that would need one says what to do instead.
+> code-conductor: in this skill, Read, Grep and Glob mean reading and searching files with your shell; Edit and Write mean your file-editing tool; Bash means your shell. `$ARGUMENTS` and an `ARGUMENTS:` line mean the text the user gave with the skill. A band agent is the Codex agent conductor-<role> in .codex/agents/: a step that dispatches one says how.
 
 
 ## Phase entry - Resume Read
@@ -52,7 +52,7 @@ Before doing anything else, structure the plan's format and sequencing strategy 
 Require an approved spec before starting. If no spec is in `.claude/memory/project.md` (its `Active spec:` line, or with no `## Current State` section its last `## Spec:` entry) or in the recent conversation, stop and say:
 "No approved spec found. Run `/cc-spec [name]` first."
 
-Read this project's `CLAUDE.md` and project memory before doing anything else. Read `.claude/memory/project.md` with `limit: 60` and stop at its `<!-- end current state -->` line: that `## Current State` digest is the bounded summary. For detail, Grep `project.md` with `-n` for the heading its `Active spec:` or `Last checkpoint:` line names, then Read that entry with `offset` and `limit: 60`. If the file has no `## Current State` section, Read it with `limit: 40` instead, then Grep `^## (Spec|Checkpoint)` with `-n` and Read the last match of each with `offset` and `limit: 60`. Never read the whole file: its history is append-only and grows with the project.
+Read this project's `AGENTS.md` and project memory before doing anything else. Read `.claude/memory/project.md` with `limit: 60` and stop at its `<!-- end current state -->` line: that `## Current State` digest is the bounded summary. For detail, Grep `project.md` with `-n` for the heading its `Active spec:` or `Last checkpoint:` line names, then Read that entry with `offset` and `limit: 60`. If the file has no `## Current State` section, Read it with `limit: 40` instead, then Grep `^## (Spec|Checkpoint)` with `-n` and Read the last match of each with `offset` and `limit: 60`. Never read the whole file: its history is append-only and grows with the project.
 
 **Map the codebase structure** before reading any file content:
 - List directories
@@ -117,7 +117,7 @@ Each step must include:
 
 ## Test List
 
-The test list is the handoff to the tests' author. In an orchestrated run the `test-writer` role writes every declared file inside the project's test surface, before `code` implements the task, and `code` writes the rest. The test surface is the globs of the `- Test files:` line in the project `CLAUDE.md`, `tests/**` when the line is absent. Declare each test file on a `- Test:` line in the `**Files:**` block of the task that needs it, and only a file inside the test surface: `approve plan` refuses a `Test:` line outside it (`ORCH_TEST_OUTSIDE_SURFACE`). A `- Create:` or `- Modify:` line inside the test surface, such as a fixture or a helper, belongs to `test-writer` too. Each row names its file and its task; add an E2E row when the UI is affected:
+The test list is the handoff to the tests' author. In an orchestrated run the `test-writer` role writes every declared file inside the project's test surface, before `code` implements the task, and `code` writes the rest. The test surface is the globs of the `- Test files:` line in the project `AGENTS.md`, `tests/**` when the line is absent. Declare each test file on a `- Test:` line in the `**Files:**` block of the task that needs it, and only a file inside the test surface: `approve plan` refuses a `Test:` line outside it (`ORCH_TEST_OUTSIDE_SURFACE`). A `- Create:` or `- Modify:` line inside the test surface, such as a fixture or a helper, belongs to `test-writer` too. Each row names its file and its task; add an E2E row when the UI is affected:
 
 - [ ] [T-NNN] <test path> (Task N): <cases>
 
@@ -131,7 +131,21 @@ The test list is the handoff to the tests' author. In an orchestrated run the `t
 
 ## Delegated writing (`--delegate`, FEAT-061)
 
-Without `--delegate` in `$ARGUMENTS`, skip this section: this session writes the plan, as above. With it, print `plan not dispatched: band agents are not installed for Codex` and write the plan in this session, as above. `--delegate` is a flag, not part of the spec name. Then check the plan's task ids as Task ID Requirements says; the plan goes through the approval and the Phase exit branch gate, as a plan written in this session would.
+Without `--delegate` in `$ARGUMENTS`, skip this section: this session writes the plan, as above. With it, the `plan` role agent writes the file under its tool mask and Guard 5's scope check. `--delegate` is a flag, not part of the spec name. The approved-spec check and the codebase mapping above still run here first.
+
+1. Install the envelope, from the project root:
+
+   ```sh
+   S=.claude/scripts; [ -f "$S/orchestrate.mjs" ] || S=scripts
+   node "$S/orchestrate.mjs" envelope plan --item <ID-or-adhoc>
+   ```
+
+   `<ID-or-adhoc>` is the item's backlog id (for example `FEAT-061`), else `adhoc`.
+2. Only a first stdout line that starts with `installed:` allows the dispatch; the envelope's `ops.scope` is the folder the plan goes in. On any other non-zero exit or first line, print `plan not dispatched: <the verb's stderr line>` and write the plan in this session, as above.
+3. Call `spawn_agent` with `agent_type` set to `"conductor-plan"`, `fork_turns` set to `"none"`, `task_name` set to `"write_plan"` and the brief as `message`. Running this skill is the user's request to spawn that agent: spawn it, and never without that `agent_type`, which is what confines it. Wait for its report. If `spawn_agent` fails, for example with `unknown agent_type`, show its answer as it is and never retry it another way. The brief names the item, the approved spec's path and the folder from the envelope's scope. As the content to write, it gives the Task ID Requirements and the Ordered Steps, Test List, Commit Order and Identified Risks sections above, with a `**Files:**` block under each task whose `- Test:` lines name only files inside the project's test surface, as the Test List section says. It says that a phase command, not a run, dispatched the agent, and that the envelope is installed at `.claude/memory/band-envelope.json`.
+4. Show the agent's report and its `SNAP_HANDBACK` line; do not record the hand-back. A guard denial or a report without a hand-back is shown as it is, never retried another way.
+5. Run `node "$S/orchestrate.mjs" envelope --clear`, also when the agent was denied or ended without a hand-back. If it refuses, report the refusal and leave the file alone: a run now owns it.
+6. Check the written plan's task ids as Task ID Requirements says. The plan then goes through the approval and the Phase exit branch gate, as a plan written in this session would.
 
 Execute one step at a time. Confirm between steps unless the developer explicitly says to proceed without confirmation.
 
