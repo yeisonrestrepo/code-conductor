@@ -1,7 +1,7 @@
 # FEAT-086: README and wiki for the Codex support and its limits
 
 **Status:** Approved in advance by the contributor. **Item:** `[FEAT-086]` (issue #508). Pillar 5: infrastructure,
-ecosystem and QA. Documentation only.
+ecosystem and QA. Documentation, and two agent texts.
 
 ## Problem
 
@@ -15,6 +15,8 @@ compaction hook and the Codex offers).
 - The README holds first contact: the table row, "If you use Codex" and one Known limits entry.
 - Every other page says one line and links to `Harness-Support.md`.
 - "Partial support" stays true, so `package.json`, the root `CLAUDE.md` and the GitHub About line do not change.
+- Two Codex agent texts that were false are corrected through `CODEX_AGENT_SUBSTITUTIONS`: `conductor-audit` said no
+  `AGENTS.md` is loaded, and `conductor-docs` named a file that does not exist. The Claude Code sources do not change.
 - `[BUG-123]`'s fix (PR #533) is still open, so the page says the defect is open.
 
 This branch is built on PRs #529, #528 and #511 and describes what they ship.
@@ -48,4 +50,4 @@ The limits were not measured again on 0.179.0. The read-only `.git` was measured
 
 ## Out of scope
 
-`VERSION`, `CHANGELOG.md`, the backlog, and any code change.
+`VERSION`, `CHANGELOG.md`, the backlog, and any code change other than those two agent texts.

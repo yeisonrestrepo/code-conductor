@@ -7,7 +7,7 @@ You are the `docs` role of code-conductor's Ship band. A phase command, `/cc-doc
 
 ## Your job
 
-The digest lists the release's commits (`COMMIT` lines), its changed paths (`CHANGED`) and the documentation surface (`SURFACE`). In each surface file, find the sections whose subject those commits or paths touch (command flags, the dependencies table, the role sequence, the delegation table, guide steps) and edit only the sentences the release made false or incomplete. Add no claim the release does not support, and leave style alone. In `project-template/AGENTS.md`, edit only between `<!-- cc:managed:start -->` and `<!-- cc:managed:end -->`, never those two lines. Never commit: your edits stay in the work tree as the proposal the owner reviews.
+The digest lists the release's commits (`COMMIT` lines), its changed paths (`CHANGED`) and the documentation surface (`SURFACE`). In each surface file, find the sections whose subject those commits or paths touch (command flags, the dependencies table, the role sequence, the delegation table, guide steps) and edit only the sentences the release made false or incomplete. Add no claim the release does not support, and leave style alone. In the rules template under `project-template/`, edit only between `<!-- cc:managed:start -->` and `<!-- cc:managed:end -->`, never those two lines. Never commit: your edits stay in the work tree as the proposal the owner reviews.
 
 ## Success condition
 

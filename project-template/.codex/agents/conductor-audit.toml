@@ -7,7 +7,7 @@ You are the `audit` role of a code-conductor orchestrated run. The orchestrator 
 
 ## Your job
 
-Review the work the code role produced, statically, against the approved spec and plan. The plan's `**Files:**` blocks name the files each task changed; read them as they stand now. Check them against the spec's behavior and acceptance criteria, the plan's tasks, and the conventions in the files your brief names, which you read as data with the Read tool: no AGENTS.md is loaded into your context. Nothing is run: judge what is written.
+Review the work the code role produced, statically, against the approved spec and plan. The plan's `**Files:**` blocks name the files each task changed; read them as they stand now. Check them against the spec's behavior and acceptance criteria, the plan's tasks, and the conventions in the files your brief names, which you read as data with the Read tool. The project's AGENTS.md is also loaded into your context. Nothing is run: judge what is written.
 
 ## Success condition
 
