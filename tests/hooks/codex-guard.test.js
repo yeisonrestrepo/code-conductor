@@ -785,7 +785,7 @@ describe('Codex adapter: skill files (FEAT-090, AC16)', () => {
   const names = readdirSync(SKILLS);
   let dir;
   beforeAll(() => {
-    expect(names).toHaveLength(18);
+    expect(names).toHaveLength(19);
     expect(names).toContain('cc-plan');
     dir = scaffold();
     cpSync(SKILLS, join(dir, '.agents', 'skills'), { recursive: true });

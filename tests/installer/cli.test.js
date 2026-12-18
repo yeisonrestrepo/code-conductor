@@ -274,12 +274,12 @@ describe('run', () => {
     expect(readdirSync(home)).toEqual([]);
     expect(existsSync(join(cwd, '.codex', 'hooks', 'pre-tool-use.mjs'))).toBe(true);
     expect(existsSync(join(cwd, '.conductor', 'memory', 'project.md'))).toBe(true);
-    expect(logs.some(l => /superpowers/i.test(l))).toBe(false);
+    expect(logs.some(l => l.includes('claude plugin install') || l.includes('/plugin install'))).toBe(false);
   });
-  it('says which home-folder flags a Codex-only install does not apply (FEAT-085)', () => {
-    expect(run(['--project', '--codex', '--verbosity', 'INFO', '--with-plugins', '--with-frontend-skills'], { HOME: home }, { cwd, log })).toBe(0);
+  it('says that a Codex-only install does not apply --verbosity (FEAT-085)', () => {
+    expect(run(['--project', '--codex', '--verbosity', 'INFO'], { HOME: home }, { cwd, log })).toBe(0);
     expect(readdirSync(home)).toEqual([]);
-    expect(logs).toContain('stderr:code-conductor: a Codex-only install writes nothing to the home folder, so --verbosity, --with-plugins, --with-frontend-skills were not applied; add --claude to install Claude Code too');
+    expect(logs).toContain('stderr:code-conductor: a Codex-only install writes nothing to ~/.claude, so --verbosity was not applied; add --claude to install Claude Code too');
   });
   it('uses --profile for the project text but writes no .claude/conductor.json on a Codex-only install (FEAT-085)', () => {
     expect(run(['--project', '--codex', '--profile', 'lean'], { HOME: home }, { cwd, log })).toBe(0);

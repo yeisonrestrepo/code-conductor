@@ -1,7 +1,8 @@
 # FEAT-085: Codex install without a .claude/ folder
 
 **Status:** Approved: the owner accepted items 1 to 14 under "Needs owner OK" on 2026-12-17, and item 15 and the
-reworded item 13 on 2026-12-18, so all 15 are approved. Revised after the independent reviews of `0d63745` and `2ad9bfc`.
+reworded item 13 on 2026-12-18, so all 15 are approved; item 16,
+added with FEAT-087, is pending. Revised after the independent reviews of `0d63745` and `2ad9bfc`.
 
 **Item:** `[FEAT-085]` (issue #485, part 2 of 3 of the Codex install report). Pillar 5: infrastructure, ecosystem and
 QA. Labelled `security`.
@@ -23,7 +24,7 @@ written there.
 
 | What | Where | Why |
 |---|---|---|
-| Guard (`pre-tool-use.mjs`), the two context hooks, scripts, `lib/installer/merge-md.mjs` | `.codex/hooks/`, `.codex/scripts/`, `.codex/lib/` | Read-only under Codex: the agent cannot edit its own guard |
+| Guard (`pre-tool-use.mjs`), the three context hooks (`post-compact.sh` included), scripts, `lib/installer/merge-md.mjs` | `.codex/hooks/`, `.codex/scripts/`, `.codex/lib/` | Read-only under Codex: the agent cannot edit its own guard |
 | The Guard 3 allowlist | `.codex/bash-scan-allowlist.txt` | It is operator policy, not session state; read-only is the point |
 | Memory, counters, run files, release profile | `.conductor/memory/` | The agent has to write them |
 | Flow log, hook log | `.conductor/.flow-events.jsonl`, `.conductor/logs/` | Written every session, never committed |
@@ -80,9 +81,17 @@ real one went missing. A missing guard keeps failing closed, as today.
 | `--codex` with `--opencode` or `--antigravity` | Claude Code plus those harnesses, as today: both wrap `.claude/hooks/pre-tool-use.mjs` |
 
 A Codex-only install skips every step that writes to the home folder: the global deploy, the verbosity file and hook,
-the graphify heal, the version file, the stale ui-ux-pro-max sweep, the frontend skills offer and the superpowers
-offer. `--verbosity`, `--with-plugins` and `--with-frontend-skills` given with a Codex-only install print one line
-saying they were not applied.
+the graphify heal, the version file, the stale ui-ux-pro-max sweep and Claude Code's half of the two third-party
+offers. `--verbosity` given with a Codex-only install prints one line saying it was not applied.
+
+### Compaction, metrics and the Codex offers (FEAT-087)
+
+FEAT-087 (#507) landed after this spec was approved. Its code works in this layout through the same table:
+`post-compact.sh` ships rendered to `.codex/hooks/` and resets the counter in `.conductor/memory/`, and `cc-metrics`
+runs the reader from `.codex/scripts/`. The superpowers and design-skill offers run their Codex half only, with
+Codex's own full disclosure and question; `--with-plugins` and `--with-frontend-skills` apply to Codex. The answer is
+recorded in `.codex/frontend-skills.json`, and nothing is written under `.claude/` or `~/.claude/`. When
+`.agents/skills`, `.codex`, or one of the two files written there is a link, the design skills are not offered.
 
 ### Re-run over an existing install
 
@@ -120,10 +129,10 @@ with a warning, and a memory file that is itself a symlink is skipped.
 1. `--project --codex` in an empty project creates no `.claude/` in the project and none in the user's home.
 2. Through the shipped `.codex/hooks.json` bootstrap, Guard 3 denies `cat *.log` and allows `echo ok`, from the
    project root and from a subdirectory.
-3. A Codex-only install leaves no `.claude/memory|scripts|hooks` path in the 18 Codex skills; memory paths read
+3. A Codex-only install leaves no `.claude/memory|scripts|hooks` path in any Codex skill; memory paths read
    `.conductor/memory/`, which is outside `.codex/` and `.agents/`. (The live-session check of `cc-checkpoint` is
    out of reach of the suite; see open risks.)
-4. The superpowers line is not printed on a Codex-only install.
+4. Claude Code's superpowers line is not printed on a Codex-only install; since FEAT-087 Codex's own line is.
 5. Without `--codex`, the project and home trees are byte-identical to what the same sources gave before this
    change; `--codex --claude` gives today's `--codex` tree.
 6. OpenCode and Antigravity renders are not changed.
@@ -167,8 +176,15 @@ with a warning, and a memory file that is itself a symlink is skipped.
 ### Added later, approved 2026-12-18
 
 15. The design skills the `ux` role reads are looked up in `.agents/skills/`, where Codex reads project skills, and not
-    in `.claude/skills/`. A Codex-only install does not offer those skills, so the `ux` seat stays closed until the
-    project adds one there.
+    in `.claude/skills/`. Since FEAT-087 a Codex-only install offers those skills on a frontend or fullstack project and
+    installs them there, which opens the `ux` seat; until one is installed the seat stays closed.
+
+### New with FEAT-087, pending the owner's OK
+
+16. Item 8 narrowed: a Codex-only install offers superpowers and the design skills for Codex. The installer still
+    writes nothing to `~/.claude/`, but an accepted offer lets the third-party tools write to the home folder:
+    `codex plugin add` installs into Codex's own home, and Impeccable puts its engine in `~/.impeccable/bin` (the
+    question says so).
 
 ## Open risks
 

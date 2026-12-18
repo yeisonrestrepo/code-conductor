@@ -9,6 +9,7 @@ import { healGraphifyHook } from '../lib/installer/heal.mjs';
 import { writeVerbosity, writeVersionFile, writeProfile } from '../lib/installer/config.mjs';
 import { offerSuperpowers, NOTICES } from '../lib/installer/plugins.mjs';
 import { offerFrontendSkills, classifyWithDetector, isOfferedType } from '../lib/installer/frontend-skills.mjs';
+import { codexExtras, sharedOffers } from '../lib/installer/codex-offers.mjs';
 import { sweepStaleUipro } from '../lib/installer/stale-uipro.mjs';
 import { PROFILES, resolveProfile } from '../project-template/.claude/hooks/profile.mjs';
 import { isCodexOnly } from '../lib/installer/codex-runtime.mjs';
@@ -133,12 +134,10 @@ function projectExtras(emit, { cwd, home, classify, offer }) {
   }
 }
 
-// FEAT-085: the home-folder steps a Codex-only install skips, said once when a flag asked for one.
+// FEAT-085: the verbosity level lives in ~/.claude, which a Codex-only install does not write.
 function reportCodexOnlySkips(emit, opts) {
-  const asked = [[opts.verbosityGiven, '--verbosity'], [opts.withPlugins, '--with-plugins'], [opts.withFrontendSkills, '--with-frontend-skills']]
-    .filter(([given]) => given).map(([, flag]) => flag);
-  if (!asked.length) return;
-  emit('stderr', `code-conductor: a Codex-only install writes nothing to the home folder, so ${asked.join(', ')} were not applied; add --claude to install Claude Code too`);
+  if (!opts.verbosityGiven) return;
+  emit('stderr', 'code-conductor: a Codex-only install writes nothing to ~/.claude, so --verbosity was not applied; add --claude to install Claude Code too');
 }
 
 // The Claude Code half in the home folder: ~/.claude, the verbosity hook and the version file.
@@ -228,8 +227,10 @@ export function run(argv, env = process.env, { cwd = process.cwd(), log, nodeVer
     // FEAT-084: resolved before any deploy, so a first run with --profile lean installs lean text.
     const explicit = explicitProfile(opts, env);
     const projectProfile = explicit ?? resolveProfile(cwd, {});
+    // FEAT-087: one answer per offer covers both agents on a --codex install.
+    const shared = sharedOffers({ codex: opts.project && opts.codex, ask, classify: classify ?? ((dir) => classifyWithDetector(assetRoot, dir)) });
     writing = true;                                                    // copy phase begins
-    // FEAT-085: --project --codex alone touches neither ~/.claude nor Claude Code's offers.
+    // FEAT-085: --project --codex alone touches neither ~/.claude nor Claude Code's half of the offers.
     const codexOnly = opts.project && isCodexOnly(opts);
     if (codexOnly) reportCodexOnlySkips(emit, opts);
     else deployHome(assetRoot, home, opts, recordGlobalProfile(home, opts, explicit, emit), emit);
@@ -244,10 +245,13 @@ export function run(argv, env = process.env, { cwd = process.cwd(), log, nodeVer
         const p = writeProfile(cwd, explicit, true);
         if (p.warn) emit('stderr', p.warn);
       }
-      const offer = { withFrontendSkills: opts.withFrontendSkills, isInteractive, ask, spawn: frontendSpawn, timeoutMs: frontendTimeoutMs, env: frontendEnv, platform, nodeVersion };
-      if (!codexOnly) projectExtras(emit, { cwd, home, classify: classify ?? ((dir) => classifyWithDetector(assetRoot, dir)), offer });
+      const offer = { withFrontendSkills: opts.withFrontendSkills, isInteractive, ask, spawn: frontendSpawn, timeoutMs: frontendTimeoutMs, env: frontendEnv, platform, nodeVersion, ...shared.frontend };
+      if (!codexOnly) projectExtras(emit, { cwd, home, classify: shared.classify, offer });
     }
-    if (!codexOnly) offerPlugins(emit, { home, withPlugins: opts.withPlugins, isInteractive, ask, spawn, timeoutMs: pluginTimeoutMs, env: pluginEnv });
+    if (!codexOnly) offerPlugins(emit, { home, withPlugins: opts.withPlugins, isInteractive, ask, spawn, timeoutMs: pluginTimeoutMs, env: pluginEnv, ...shared.plugins });
+    // FEAT-087: the Codex half of the offers, after Claude Code's, with the same answers. On a
+    // Codex-only install it is the only half, so Codex's own questions are asked.
+    if (shared.codex) codexExtras(emit, { cwd, codexOnly, classify: shared.classify, frontend: { withFrontendSkills: opts.withFrontendSkills, isInteractive, spawn: frontendSpawn, timeoutMs: frontendTimeoutMs, env: frontendEnv, platform, nodeVersion, ...shared.codexFrontend }, plugins: { withPlugins: opts.withPlugins, isInteractive, spawn, timeoutMs: pluginTimeoutMs, env: pluginEnv, ...shared.codexPlugins } });
     return 0;
   } catch (err) {
     // Pre-flight failures (nothing written yet) → exit 1.

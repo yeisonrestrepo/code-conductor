@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { spawnSync } from 'node:child_process';
-import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -93,5 +93,53 @@ describe.skipIf(!BASH)('Codex context adapter', () => {
     const res = run('not json');
     expect(res.status).toBe(0);
     expect(res.stdout).toBe('');
+  });
+});
+
+// FEAT-087 (#507): Codex fires PostCompact after a compaction; the adapter runs the unchanged
+// post-compact.sh so the turn counter starts again, and answers nothing.
+const COMPACT = JSON.stringify({ session_id: 's', cwd: 'x', hook_event_name: 'PostCompact', trigger: 'auto' });
+const turnCount = () => join(dir, '.claude', 'memory', 'turn-count.txt');
+
+describe('Codex context adapter: PostCompact entry (FEAT-087)', () => {
+  const hooks = JSON.parse(readFileSync(join(TEMPLATE, '.codex', 'hooks.json'), 'utf8')).hooks;
+  it('ships one PostCompact entry with the context adapter bootstrap', () => {
+    expect(hooks.PostCompact).toHaveLength(1);
+    expect(hooks.PostCompact[0]).toEqual(hooks.UserPromptSubmit[0]);
+    expect(hooks.PostCompact[0].hooks[0].command).toContain('conductor-context.mjs');
+  });
+});
+
+describe.skipIf(!BASH)('Codex context adapter: PostCompact (FEAT-087)', () => {
+  it('resets the turn counter with the shipped post-compact.sh and prints nothing', () => {
+    shipHook('post-compact.sh');
+    mkdirSync(join(dir, '.claude', 'memory'), { recursive: true });
+    writeFileSync(turnCount(), '42\n');
+    const res = run(COMPACT);
+    expect(res.status).toBe(0);
+    expect(res.stdout).toBe('');
+    expect(readFileSync(turnCount(), 'utf8')).toBe('0\n');
+  });
+  it('runs neither context hook on PostCompact', () => {
+    fakeHook('verbosity-remind.sh', 'echo v > "$CC_PROJECT_ROOT/ran-v"');
+    fakeHook('context-guard.sh', 'echo g > "$CC_PROJECT_ROOT/ran-g"');
+    fakeHook('post-compact.sh', 'echo c > "$CC_PROJECT_ROOT/ran-c"');
+    expect(run(COMPACT).stdout).toBe('');
+    expect(existsSync(join(dir, 'ran-v'))).toBe(false);
+    expect(existsSync(join(dir, 'ran-g'))).toBe(false);
+    expect(existsSync(join(dir, 'ran-c'))).toBe(true);
+  });
+  it('prints nothing and exits 0 when post-compact.sh is missing or fails', () => {
+    expect(run(COMPACT).status).toBe(0);
+    fakeHook('post-compact.sh', 'echo loud; exit 4');
+    const res = run(COMPACT);
+    expect(res.status).toBe(0);
+    expect(res.stdout).toBe('');
+  });
+  it('still runs the context hooks on UserPromptSubmit', () => {
+    fakeHook('post-compact.sh', 'echo c > "$CC_PROJECT_ROOT/ran-c"');
+    fakeHook('context-guard.sh', 'echo good');
+    expect(contextOf(run()).additionalContext).toBe('good');
+    expect(existsSync(join(dir, 'ran-c'))).toBe(false);
   });
 });

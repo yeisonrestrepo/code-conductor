@@ -45,7 +45,7 @@ describe('Codex-only install layout (FEAT-085)', () => {
     const out = capture();
     expect(deployProject(ROOT, project, { ...out.opts, codex: true })).toBe(join(project, '.codex'));
     expect(existsSync(join(project, '.claude'))).toBe(false);
-    for (const rel of ['hooks/pre-tool-use.mjs', 'hooks/context-guard.sh', 'hooks/verbosity-remind.sh', 'hooks/conductor-guard.mjs',
+    for (const rel of ['hooks/pre-tool-use.mjs', 'hooks/context-guard.sh', 'hooks/verbosity-remind.sh', 'hooks/post-compact.sh', 'hooks/conductor-guard.mjs',
       'hooks/conductor-context.mjs', 'hooks.json', 'flow-status.mjs', 'scripts/orchestrate.mjs', 'lib/installer/merge-md.mjs', 'bash-scan-allowlist.txt']) {
       expect(existsSync(join(project, '.codex', ...rel.split('/'))), rel).toBe(true);
     }
@@ -270,6 +270,36 @@ describe('Codex-only scripts (FEAT-085)', () => {
   });
 });
 
+// FEAT-087 in the Codex-only layout: the PostCompact entry and cc-metrics' reader.
+describe('Codex-only compaction and metrics (FEAT-085)', () => {
+  it('PostCompact resets the turn counter in .conductor/memory/, creating no .claude/', () => {
+    deployProject(ROOT, project, { ...capture().opts, codex: true });
+    const counter = join(project, '.conductor', 'memory', 'turn-count.txt');
+    writeFileSync(counter, '42\n');
+    const line = JSON.parse(read('.codex', 'hooks.json')).hooks.PostCompact[0].hooks[0].command;
+    const opts = { cwd: project, input: JSON.stringify({ hook_event_name: 'PostCompact', cwd: project }), encoding: 'utf8', timeout: 60000 };
+    const res = IS_WINDOWS
+      ? spawnSync('cmd.exe', ['/d', '/s', '/c', `"${line}"`], { ...opts, windowsVerbatimArguments: true })
+      : spawnSync('sh', ['-c', line], opts);
+    expect([res.status, res.stdout]).toEqual([0, '']);
+    expect(readFileSync(counter, 'utf8')).toBe('0\n');
+    expect(existsSync(join(project, '.claude'))).toBe(false);
+  });
+
+  it("cc-metrics names the reader in .codex/scripts/, and it reports this project's Codex sessions", () => {
+    deployProject(ROOT, project, { ...capture().opts, codex: true });
+    expect(read('.agents', 'skills', 'cc-metrics', 'SKILL.md')).toContain('M=.codex/scripts/session-metrics.mjs;');
+    const codexHome = tempDir('cc-codex-home-');
+    const day = join(codexHome, 'sessions', '2026', '12', '18');
+    mkdirSync(day, { recursive: true });
+    writeFileSync(join(day, 'rollout-1.jsonl'), `${JSON.stringify({ type: 'session_meta', payload: { id: 's1', cwd: project } })}\n`);
+    const env = { ...process.env, CODEX_HOME: codexHome, GIT_CEILING_DIRECTORIES: dirname(project) };
+    const res = spawnSync(process.execPath, [join('.codex', 'scripts', 'session-metrics.mjs'), '--codex', ''], { cwd: project, env, encoding: 'utf8', timeout: 60000 });
+    expect(res.stdout, res.stderr).toContain('cc-metrics (Codex): 1 sessions');
+    expect(existsSync(join(project, '.claude'))).toBe(false);
+  });
+});
+
 // FEAT-089 ships the band agents to .codex/agents/; a Codex-only install has no .claude/agents/ to look them up in.
 describe('Codex-only band agents (FEAT-085)', () => {
   const ORCH = join('.codex', 'scripts', 'orchestrate.mjs');
@@ -311,6 +341,11 @@ describe('Codex-only band agents (FEAT-085)', () => {
     mkdirSync(join(project, '.agents', 'skills', 'impeccable'), { recursive: true });
     writeFileSync(join(project, '.agents', 'skills', 'impeccable', 'SKILL.md'), '# x\n');
     expect(envelope('ux', '--item', 'FEAT-001').stdout).toMatch(/^installed: ux envelope/);
+    // The agent's own instructions name the same folder, and the guard lets the role read it there.
+    expect(read('.codex', 'agents', 'conductor-ux.toml')).toContain('`.agents/skills/impeccable/SKILL.md`');
+    const input = JSON.stringify({ cwd: project, hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command: 'cat .agents/skills/impeccable/SKILL.md' }, agent_type: 'conductor-ux', agent_id: 'a1' });
+    const res = spawnSync(process.execPath, [join('.codex', 'hooks', 'conductor-guard.mjs')], { cwd: project, input, encoding: 'utf8', timeout: 60000, env: { ...process.env, CC_FLOW_OFF: '1' } });
+    expect([res.status, res.stdout.trim()]).toEqual([0, '']);
   });
 });
 
