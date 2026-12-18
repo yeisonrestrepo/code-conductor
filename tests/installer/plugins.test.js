@@ -6,6 +6,8 @@ import { fileURLToPath } from 'node:url';
 import {
   SUPERPOWERS_PLUGIN, MANUAL_COMMAND, CONSENT_PROMPT, NOTICES,
   fallbackLine, formatTimeout, isRegistered, readLine, offerSuperpowers,
+  BOTH_CONSENT_PROMPT, CODEX_CONSENT_PROMPT, CODEX_MANUAL_COMMAND, CODEX_NOTICES, CODEX_SUPERPOWERS_PLUGIN,
+  codexDeclinedLine, codexFallbackLine, codexSkippedLine, offerCodexSuperpowers,
 } from '../../lib/installer/plugins.mjs';
 import { run } from '../../bin/code-conductor.mjs';
 
@@ -315,6 +317,77 @@ describe('offerSuperpowers: best-effort cleanup', () => {
     const home = tempDir('cc-plugins-home-');
     const { spawn } = fakeSpawn();
     expect(offerSuperpowers({ home, withPlugins: true, spawn, platform: 'linux', rm })).toEqual({ status: 'installed', lines: [] });
+  });
+});
+
+// FEAT-087 (#507): the Codex offer keeps the consent rule and names its agent on every line.
+describe('offerCodexSuperpowers [FEAT-087]', () => {
+  const counter = (answer) => { const asked = []; return { asked, ask: (q) => { asked.push(q); return answer; } }; };
+
+  it('pins the measured Codex selector and builds every string from it', () => {
+    expect(CODEX_SUPERPOWERS_PLUGIN).toBe('superpowers@openai-curated-remote');
+    expect(CODEX_MANUAL_COMMAND).toBe(`codex plugin add ${CODEX_SUPERPOWERS_PLUGIN}`);
+    expect(CODEX_CONSENT_PROMPT).toContain(CODEX_MANUAL_COMMAND);
+    expect(BOTH_CONSENT_PROMPT).toContain(CODEX_MANUAL_COMMAND);
+    expect(BOTH_CONSENT_PROMPT).toContain(`claude plugin install ${SUPERPOWERS_PLUGIN}`);
+  });
+  it('names its agent in every line, and the Claude Code already line names Claude Code', () => {
+    expect(NOTICES.already).toBe('superpowers plugin already installed for Claude Code');
+    for (const line of [...Object.values(CODEX_NOTICES), codexDeclinedLine, codexSkippedLine('x'), codexFallbackLine('x')]) expect(line).toContain('Codex');
+  });
+  it('skips a non-interactive run without --with-plugins, names the flag and spawns nothing', () => {
+    const { spawn, calls } = fakeSpawn();
+    const result = offerCodexSuperpowers({ isInteractive: false, spawn });
+    expect(result).toEqual({ status: 'skipped', lines: [codexSkippedLine('non-interactive run; pass --with-plugins to install it')] });
+    expect(calls).toEqual([]);
+  });
+  it('asks an interactive run with the Codex prompt and declines on no', () => {
+    const { spawn, calls } = fakeSpawn();
+    const { asked, ask } = counter('n');
+    expect(offerCodexSuperpowers({ isInteractive: true, ask, spawn }).lines).toEqual([codexDeclinedLine]);
+    expect(asked).toEqual([CODEX_CONSENT_PROMPT]);
+    expect(calls).toEqual([]);
+  });
+  it('never says the plugin is not installed when it only skipped the offer', () => {
+    for (const line of [codexDeclinedLine, codexSkippedLine('x')]) {
+      expect(line).not.toContain('not installed');
+      expect(line).toContain(CODEX_MANUAL_COMMAND);
+    }
+  });
+  it('spawns codex plugin add with the shared spawn options', () => {
+    const { spawn, calls } = fakeSpawn();
+    expect(offerCodexSuperpowers({ withPlugins: true, spawn, platform: 'linux', timeoutMs: 999 })).toEqual({ status: 'installed', lines: [] });
+    const [file, args, options] = calls[0];
+    expect(file).toBe('codex');
+    expect(args).toEqual(['plugin', 'add', CODEX_SUPERPOWERS_PLUGIN]);
+    expect(options.timeout).toBe(999);
+    expect(options.stdio[0]).toBe('ignore');
+  });
+  it('passes one command string on win32', () => {
+    const { spawn, calls } = fakeSpawn();
+    offerCodexSuperpowers({ withPlugins: true, spawn, platform: 'win32' });
+    expect(calls[0][0]).toBe(CODEX_MANUAL_COMMAND);
+    expect(calls[0][1].shell).toBe(true);
+  });
+  it.each([
+    [{ status: 1, out: 'plugin is already installed\n' }, { status: 'already', lines: [] }],
+    [{ status: null, error: enoent() }, { status: 'failed', lines: [codexFallbackLine('codex CLI not found on PATH')] }],
+    [{ status: 2, err: 'Error: chatgpt authentication required for remote plugin catalog\n' }, {
+      status: 'failed',
+      lines: [codexFallbackLine('codex plugin add failed (exit 2)'), 'codex plugin add said: Error: chatgpt authentication required for remote plugin catalog'],
+    }],
+  ])('classifies %j', (spawnOptions, expected) => {
+    expect(offerCodexSuperpowers({ withPlugins: true, spawn: fakeSpawn(spawnOptions).spawn, platform: 'linux' })).toEqual(expected);
+  });
+  it('turns a throw into one unexpected-error line', () => {
+    const result = offerCodexSuperpowers({ withPlugins: true, spawn: () => { throw new Error('boom'); } });
+    expect(result).toEqual({ status: 'failed', lines: [codexFallbackLine('unexpected error: boom')] });
+  });
+  it('lets the Claude Code offer ask with a prompt naming both agents', () => {
+    const home = tempDir('cc-plugins-home-');
+    const { asked, ask } = counter('n');
+    offerSuperpowers({ home, isInteractive: true, ask, spawn: fakeSpawn().spawn, prompt: BOTH_CONSENT_PROMPT });
+    expect(asked).toEqual([BOTH_CONSENT_PROMPT]);
   });
 });
 

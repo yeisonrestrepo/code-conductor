@@ -375,10 +375,16 @@ export function parseArgs(argv) {
   return { dir: m[1].trim().replace(/^(["'])(.*)\1$/, '$2') };
 }
 
+// FEAT-087: the Codex skill passes --codex first; the rest of argv parses as before.
+async function report(argv) {
+  if (argv[0] !== '--codex') return run({ dir: parseArgs(argv).dir, root: projectRoot() });
+  const { runCodex } = await import('./codex-metrics.mjs');
+  return runCodex({ dir: parseArgs(argv.slice(1)).dir, root: projectRoot() });
+}
+
 async function main() {
   try {
-    const { dir } = parseArgs(process.argv.slice(2));
-    process.stdout.write(`${await run({ dir, root: projectRoot() })}\n`);
+    process.stdout.write(`${await report(process.argv.slice(2))}\n`);
   } catch (e) {
     process.stdout.write(`cc-metrics: failed: ${(e && e.message) || e}\n`);
   }
