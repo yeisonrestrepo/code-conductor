@@ -371,6 +371,8 @@ describe('committed Codex skills (BUG-117)', () => {
     expect(text).toContain("`--known-failure 'tests/x.test.js > suite'`");
     expect(text).toContain('`cmd /c "node .claude/scripts/orchestrate.mjs handback <role> < <that file>"`');
     expect(text).toContain('the run is bound to this Codex session, as it should be: report the line and continue.');
+    expect(text).toContain('holds the two-id warning step 1 describes, report the line and continue.');
+    expect(text).toContain('or holds a space and ends in `\\`, which gains a stray `"`');
   });
   it.each(['cc-spec', 'cc-plan'])('%s stops on a run live in this session, which Codex can now have (FEAT-088)', (skill) => {
     expect(read(`${skill}/SKILL.md`)).toContain('continue with `/cc-orchestrate`, or end the run.');
