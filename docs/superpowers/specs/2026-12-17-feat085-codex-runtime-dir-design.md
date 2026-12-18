@@ -167,6 +167,12 @@ closed, and a symlinked `.codex/hooks/` wires no hook at all. Memory is written 
 memory copy reads nothing through a link: a symlink or junction at `.claude` or `.claude/memory` skips the whole copy
 with a warning, and a memory file that is itself a symlink is skipped.
 
+The hooks follow the same rule when they run. Codex runs them outside its sandbox, and the sandboxed agent can write
+`.conductor/`, so a link planted there would carry a write out of the workspace. The rendered hooks check for a link
+at `.conductor/`, at the folder and at the file before they write the hook log, the fence marker, the turn counter or
+the flow log, and skip the write if they find one. The counter's temporary file comes from `mktemp`. The Claude Code
+hooks are unchanged. The check and the write are two steps: a process that swaps a link in between them is not covered.
+
 ## Acceptance criteria
 
 1. `--project --codex` in an empty project creates no `.claude/` in the project and none in the user's home.
