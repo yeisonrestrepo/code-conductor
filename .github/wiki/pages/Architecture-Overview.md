@@ -160,6 +160,7 @@ code-conductor/
 |   +-- .codex/hooks/conductor-guard.mjs     Codex guard adapter, only with --codex (BUG-094)
 |   +-- .codex/hooks/conductor-context.mjs   Codex context-hook adapter, only with --codex
 |   +-- .codex/hooks.json                    Codex hook entry, merged, only with --codex (FEAT-048)
+|   +-- .codex/agents/conductor-*.toml   Band agents and proxy as Codex agents, only with --codex (FEAT-089)
 |   +-- .agents/workflows/cc-*.md            cc-* commands as Antigravity workflows, only with --antigravity
 |   +-- .agents/plugins/code-conductor/      band agents as an Antigravity plugin (conductor-<role>), only with --antigravity
 |   +-- .agents/skills/cc-*/SKILL.md         cc-* commands as Codex skills, only with --codex
@@ -199,6 +200,7 @@ code-conductor/
 |   +-- init-wizard.mjs            /cc-init helper
 |   +-- doc-locations.mjs          Spec, plan and test-surface location resolver (FEAT-047)
 |   +-- docs-sync.mjs              /cc-docs --release digest and diff check (FEAT-036)
+|   +-- child-process.mjs          Runs a child with files for its input and output (Codex sandbox, FEAT-089)
 |   +-- release.mjs                /cc-release profile, digest, diff check and handoff (FEAT-035)
 |   +-- session-metrics.mjs        /cc-metrics report (FEAT-046)
 |   +-- proxy-intent.mjs           Proxy agent intent-block parser (FEAT-009)

@@ -216,14 +216,58 @@ describe('Codex-only scripts (FEAT-085)', () => {
   });
 });
 
+// FEAT-089 ships the band agents to .codex/agents/; a Codex-only install has no .claude/agents/ to look them up in.
+describe('Codex-only band agents (FEAT-085)', () => {
+  const ORCH = join('.codex', 'scripts', 'orchestrate.mjs');
+  const ROLES = readdirSync(join(ROOT, 'project-template', '.codex', 'agents'));
+  const envelope = (...args) => spawnSync(process.execPath, [join(project, ORCH), 'envelope', ...args], { cwd: project, encoding: 'utf8', timeout: 60000 });
+  function installInGit() {
+    deployProject(ROOT, project, { ...capture().opts, codex: true });
+    const git = (...args) => spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.invalid', '-c', 'commit.gpgsign=false', ...args], { cwd: project, encoding: 'utf8' });
+    git('init', '-q');
+    git('add', 'AGENTS.md');
+    expect(git('commit', '-q', '-m', 'init').status).toBe(0);
+  }
+
+  it('writes every agent rendered, pointing at no .claude/ path', () => {
+    deployProject(ROOT, project, { ...capture().opts, codex: true });
+    expect(readdirSync(join(project, '.codex', 'agents')).sort()).toEqual(ROLES.sort());
+    for (const name of ROLES) expect(read('.codex', 'agents', name), name).not.toContain('.claude');
+    expect(read('.codex', 'agents', 'conductor-audit.toml')).toContain('.conductor/memory/band-envelope.json');
+  });
+
+  it('installs and clears a role envelope from the .codex/ agent definition, creating no .claude/', () => {
+    installInGit();
+    const res = envelope('audit', '--item', 'FEAT-001');
+    expect(res.stdout, res.stderr).toMatch(/^installed: audit envelope at \.conductor\/memory\/band-envelope\.json/);
+    expect(existsSync(join(project, '.conductor', 'memory', 'band-envelope.json'))).toBe(true);
+    expect(envelope('--clear').stdout).toMatch(/^cleared/);
+    expect(existsSync(join(project, '.claude'))).toBe(false);
+  });
+
+  it('refuses a role whose Codex agent is missing', () => {
+    installInGit();
+    rmSync(join(project, '.codex', 'agents', 'conductor-audit.toml'));
+    expect(envelope('audit', '--item', 'FEAT-001').stderr).toContain('no agent definition named audit in .codex/agents/');
+  });
+
+  it('opens the ux seat on a design skill in .agents/skills/, where Codex reads skills', () => {
+    installInGit();
+    expect(envelope('ux', '--item', 'FEAT-001').stderr).toContain('ORCH_UX_NO_SKILLS');
+    mkdirSync(join(project, '.agents', 'skills', 'impeccable'), { recursive: true });
+    writeFileSync(join(project, '.agents', 'skills', 'impeccable', 'SKILL.md'), '# x\n');
+    expect(envelope('ux', '--item', 'FEAT-001').stdout).toMatch(/^installed: ux envelope/);
+  });
+});
+
 // Through the shipped .codex/hooks.json bootstrap, the way Codex runs it (BUG-094 harness).
 describe('Codex-only guard (FEAT-085)', () => {
   let lastDecision;
   const commandOf = () => JSON.parse(read('.codex', 'hooks.json')).hooks.PreToolUse[0].hooks[0].command;
-  function hook(cwd, command) {
+  function hook(cwd, command, extra = {}) {
     const env = { ...process.env, CC_FLOW_OFF: '1' };
     for (const k of ['CLAUDE_PROJECT_DIR', 'CC_HOOK_ALLOW', 'CC_GUARD3_WARN', 'CC_HOOK_DEBUG']) delete env[k];
-    const input = JSON.stringify({ cwd, hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command } });
+    const input = JSON.stringify({ cwd, hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command }, ...extra });
     const line = commandOf();
     const res = IS_WINDOWS
       ? spawnSync('cmd.exe', ['/d', '/s', '/c', `"${line}"`], { cwd, input, encoding: 'utf8', env, timeout: 60000, windowsVerbatimArguments: true })
@@ -249,6 +293,20 @@ describe('Codex-only guard (FEAT-085)', () => {
     writeFileSync(join(project, '.claude', 'conductor.json'), '{"profile":"lean"}\n');
     expect(hook(project, 'cat *.log')).toMatch(/BASH SCAN BLOCKED/);
     expect(lastDecision).toBe('deny');
+  });
+
+  it('holds a conductor role to its tools and checks apply_patch with no .claude/ folder', () => {
+    deployProject(ROOT, project, { ...capture().opts, codex: true });
+    writeFileSync(join(project, 'a.txt'), 'x\n');
+    const audit = { agent_type: 'conductor-audit', agent_id: 'a1' };
+    expect(hook(project, 'cat a.txt', audit)).toBe('');
+    hook(project, 'npm test', audit);
+    expect(lastDecision).toBe('deny');
+    const patch = '*** Begin Patch\n*** Update File: a.txt\n-x\n+y\n*** End Patch';
+    expect(hook(project, patch, { tool_name: 'apply_patch' })).toBe('');
+    hook(project, patch, { tool_name: 'apply_patch', ...audit });
+    expect(lastDecision).toBe('deny');
+    expect(existsSync(join(project, '.claude'))).toBe(false);
   });
 
   it('denies every call when the rendered guard is missing, never falling back to .claude/', () => {

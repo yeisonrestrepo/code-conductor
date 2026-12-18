@@ -4,10 +4,10 @@
 # The bash Guard 3 implementation as it stood at 1.27.2. It ships to no one: the
 # installer deploys project-template/.claude/hooks/pre-tool-use.mjs, whose Guard 3
 # slot is declared and empty. These twelve patterns are the behavioral authority
-# the [BUG-037] port is verified against, exercised unchanged by the 108 cases in
+# for the Unix shell dialect the [BUG-037] port is verified against, exercised unchanged by the 108 cases in
 # tests/hooks/guard3.test.js. Do not edit to make a port pass.
 #
-# Six sanctioned exceptions exist. The first two are recorded in
+# Eight sanctioned exceptions exist. The first two are recorded in
 # docs/superpowers/specs/2026-09-25-bug037-guard3-port-and-first-ship-design.md:
 #   1. The allowlist is populated from .claude/memory/bash-scan-allowlist.txt
 #      instead of an array literal, so both subjects read one source.
@@ -61,6 +61,29 @@
 #      The bare boundaries are unchanged. An owner redesign under [BUG-045], which
 #      replaced a boundary-append form that measurably opened four traversal shapes and
 #      two concatenation shapes on both subjects. The quoted-path corpus rows record it.
+#   7. This file's authority covers the Unix dialect only. The PowerShell checks PS1 to
+#      PS4, which the port runs when a call carries conductor_shell "powershell", have
+#      no counterpart here. Their authority is the POWERSHELL corpus in
+#      tests/fixtures/guard3-corpus.js with its expected verdicts, run by
+#      tests/hooks/guard3-powershell.test.js. An owner ruling under [FEAT-090],
+#      recorded in
+#      docs/superpowers/specs/2026-12-17-feat090-guards-1-and-4-for-shell-reads-on-codex-and-design.md.
+#      No executable line moved.
+#   8. The P4 and P7 walks scan only to the end of the simple command the reader
+#      heads. _g3_cmd_segment cuts the masked remainder at the first separator (;,
+#      &&, ||, |, |&, a lone &, and the newline the dispatch has already made a ;)
+#      that is not escaped and not inside a parenthesis opened after the reader.
+#      The & and | of a redirection (2>&1, <&, &>, >|) are not separators, and a )
+#      at depth 0 closes a group opened before the reader and is ignored. An
+#      unquoted case word inside such a parenthesis returns the remainder uncut,
+#      because a case pattern's ) has no matching ( and would end the depth early. The walk
+#      still advances over the whole remainder, so a later reader is judged on its
+#      own arguments. Before, a glob in a later chained command was attributed to
+#      the reader, and `sed -n 1,5p f && ls *.md` denied P7. The cut is a character
+#      loop, not an ERE, so the escape, redirection and depth rules read the same as
+#      the port's g3CmdSegment. Corrected in both subjects under [BUG-115], recorded
+#      in
+#      docs/superpowers/specs/2026-12-17-bug115-guard-3-attributes-a-glob-in-a-later-chained-design.md.
 # Nothing else in this file moves.
 
 set -euo pipefail
@@ -281,6 +304,52 @@ _g3_scan() {
 
 # ── Guard 3 pattern functions (P4–P7) ─────────────────────────────────────────
 
+# [BUG-115] Sanctioned exception 8. Sets _G3_SEG to $1 cut at the first unescaped
+# command separator at parenthesis depth 0, so the P4 and P7 walks scan only the
+# simple command the reader heads. The input is the mask: quoted separators are x.
+_g3_cmd_segment() {
+  local s="$1" depth=0 i=0 c
+  _G3_SEG="$s"
+  while (( i < ${#s} )); do
+    c="${s:i:1}"
+    if [[ "$c" == "\\" ]]; then
+      i=$((i + 2)); continue
+    elif [[ "$c" == "(" ]]; then
+      depth=$((depth + 1))
+    elif [[ "$c" == ")" ]]; then
+      if (( depth > 0 )); then depth=$((depth - 1)); fi
+    elif (( depth > 0 )) && _g3_is_case_word "$s" "$i"; then
+      return 0
+    elif (( depth == 0 )) && _g3_is_separator "$s" "$i"; then
+      _G3_SEG="${s:0:i}"; return 0
+    fi
+    i=$((i + 1))
+  done
+  return 0
+}
+
+# A case pattern's ) has no matching (, so it would drop the depth to 0 inside the
+# parenthesis; the scan then runs to the end of the command, as before the cut.
+_g3_is_case_word() {
+  local s="$1" i="$2" prev=" "
+  if (( i > 0 )); then prev="${s:i-1:1}"; fi
+  [[ "${s:i:4}" == "case" && ! "$prev" =~ [[:alnum:]_\$] && "${s:i+4:1}" =~ [[:space:]] ]]
+}
+
+# The & and | of a redirection (2>&1, <&, &>, >|) belong to the command they redirect.
+# prev is read only past position 0: ${s:i-1:1} at i=0 is a negative offset.
+_g3_is_separator() {
+  local s="$1" i="$2" c prev="" next
+  c="${s:i:1}"; next="${s:i+1:1}"
+  if (( i > 0 )); then prev="${s:i-1:1}"; fi
+  case "$c" in
+    ';') return 0 ;;
+    '|') [[ "$prev" != ">" ]] ;;
+    '&') [[ "$prev" != ">" && "$prev" != "<" && "$next" != ">" ]] ;;
+    *) return 1 ;;
+  esac
+}
+
 _g3_p4_cat_glob() {
   local s="$1"
   local cat_re="${_G3_POS}${_G3_MOD}${_G3_PATH}cat([[:space:]]|$)"
@@ -288,7 +357,8 @@ _g3_p4_cat_glob() {
   while [[ "$rest" =~ $cat_re ]]; do
     local pre="${rest%%"${BASH_REMATCH[0]}"*}"
     local after="${rest:${#pre}+${#BASH_REMATCH[0]}}"
-    _g3_scan "glob" "$after" || return 1   # rc=1 means glob found → block
+    _g3_cmd_segment "$after"
+    _g3_scan "glob" "$_G3_SEG" || return 1   # rc=1 means glob found → block
     rest="$after"
     [[ -z "$rest" ]] && break
   done
@@ -361,7 +431,8 @@ _g3_p7_pager_glob() {
   while [[ "$rest" =~ $pager_re ]]; do
     local pre="${rest%%"${BASH_REMATCH[0]}"*}"
     local after="${rest:${#pre}+${#BASH_REMATCH[0]}}"
-    _g3_scan "glob" "$after" || return 1   # rc=1 means glob found → block
+    _g3_cmd_segment "$after"
+    _g3_scan "glob" "$_G3_SEG" || return 1   # rc=1 means glob found → block
     rest="$after"
     [[ -z "$rest" ]] && break
   done

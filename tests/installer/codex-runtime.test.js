@@ -100,17 +100,17 @@ const leftovers = (rel) => [...new Set(render(rel).match(LEFTOVER) ?? [])].sort(
 const PINNED_LEFTOVERS = {
   // The profile record (FEAT-084): profile.mjs is not shipped to .codex/, so both hooks resolve
   // strict whatever a planted .claude/conductor.json says (pinned in codex-only-install.test.js).
-  'project-template/.claude/hooks/pre-tool-use.mjs': ['.claude', '.claude/', '.claude/conductor.json.', '//code.claude.com/docs/en/hooks'],
+  'project-template/.claude/hooks/pre-tool-use.mjs': ['.claude', '.claude/', '.claude/conductor.json.', '//code.claude.com/docs/en/hooks', 'project-template/.claude/agents/.'],
   'project-template/.claude/hooks/verbosity-remind.sh': ['$HOME/.claude/memory/verbosity.md', '.claude', '.claude/conductor.json'],
   'scripts/conductor-db.mjs': ['/.claude/scripts/conductor-db.mjs'],
   'scripts/doc-locations.mjs': ['.claude', '.claude/agents', '.claude/commands', '.claude/plans', '.claude/specs'],
   'scripts/orchestrate.mjs': [
-    '.claude', '.claude/.', '.claude/agents/', '.claude/agents/**', '.claude/claude.md', '.claude/commands/**',
-    '.claude/review-loop.settings.json', '.claude/settings.local.json', '.claude/skills/', '.claude/skills/**',
+    '.claude/.', '.claude/agents/**', '.claude/claude.md', '.claude/commands/**',
+    '.claude/review-loop.settings.json', '.claude/settings.local.json',
     'project-template/.claude/agents/**', 'project-template/.claude/commands/**', 'project-template/.claude/flow-status.mjs',
     'project-template/.claude/hooks/**', 'project-template/.claude/memory/bash-scan-allowlist.txt',
     'project-template/.claude/review-loop.settings.json', 'project-template/.claude/settings.json',
-    'project-template/.claude/settings.local.json', 'project-template/.claude/skills/**', '~/.claude/agents/',
+    'project-template/.claude/settings.local.json', 'project-template/.claude/skills/**',
   ],
   'scripts/resume-read.mjs': ['/.claude/scripts/resume-read.mjs'],
   'scripts/session-id.mjs': ['/.claude/scripts/session-id.mjs'],

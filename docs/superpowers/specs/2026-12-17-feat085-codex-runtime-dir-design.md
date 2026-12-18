@@ -48,6 +48,12 @@ suite until the table covers it or the pin names it. `flow-status.mjs` is render
 `cc-flow` runs it; `.claude/settings.json` becomes `.codex/hooks.json` in skill text; the `.claude/specs` discovery
 candidate of `doc-locations.mjs` is dropped, since a Codex project keeps no documents under `.claude/`.
 
+### The band agents (FEAT-089)
+
+The `conductor-<role>.toml` agents are rendered into `.codex/agents/` too, so the envelope and run-file paths they
+name match the rendered guard. `orchestrate.mjs` looked a role up as `.claude/agents/<role>.md`, which would refuse
+every `envelope <role>` with `ORCH_AGENT_MISSING`; the render looks in `.codex/agents/` for `name = "conductor-<role>"`.
+
 ### The rules file in the skills (#484's deferred item)
 
 #484 (PR #499) moves the Codex rules to `AGENTS.md` and deferred one case to this issue: the shared Claude Code
@@ -148,13 +154,19 @@ memory copy skips a source that is a symlink.
     line is rewritten in place.
 12. The `.claude/` paths inside the merged instructions file are rendered too; since #484 landed that file is
     `AGENTS.md`.
-13. `.claude/agents`, `.claude/skills`, `.claude/settings.json` and `.claude/flow-status.mjs` mentions in the skills
-    and scripts are left for #486: Codex has no band agents or Claude Code settings to point them at.
+13. What is left of `.claude/agents`, `.claude/commands` and the settings names in the rendered scripts is the list of
+    protected paths in `CONTROL_PLANE` and comments; it opens no file.
 
 14. `--profile` on a Codex-only install selects the project text but is not recorded, since the record lives in
     `.claude/conductor.json` (FEAT-084 landed after this spec was approved). The profile resolver `profile.mjs` is not
     shipped to `.codex/`, so the guard and the verbosity hook resolve strict on a Codex-only install, and a
     `.claude/conductor.json` an agent plants in the writable workspace cannot turn a budget-guard deny into an ask.
+
+### New since the owner's OK on items 1 to 14
+
+15. The design skills the `ux` role reads are looked up in `.agents/skills/`, where Codex reads project skills, and not
+    in `.claude/skills/`. A Codex-only install does not offer those skills, so the `ux` seat stays closed until the
+    project adds one there.
 
 ## Open risks
 

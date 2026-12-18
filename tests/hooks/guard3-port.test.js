@@ -67,11 +67,13 @@ describe('Guard 3 port', () => {
     assertVerdict(row, row.verdict);
   });
 
-  // The walk's correctness has no behavioral shadow: g3Scan scans the WHOLE
-  // after-text, so a second iteration can never find a glob the first pass missed,
-  // and the hook exports nothing to call directly. The contract is therefore
-  // asserted where it lives, in the source, the same way tests/installer/
-  // templates.test.js pins the character-class trap. [BUG-041].
+  // Since [BUG-115] the walk's continuation has a behavioral shadow: the scan stops
+  // at the reader's simple command, so a glob owned by a later reader is found only
+  // by a later iteration (the reader-scope rows "later tail", "later cat" and "later
+  // sudo cat"). Where the slice starts still has none, and the hook exports nothing
+  // to call directly, so that contract is asserted where it lives, in the source,
+  // the same way tests/installer/templates.test.js pins the character-class trap.
+  // [BUG-041].
   it('slices the glob walk from the end of the match, not by its length', () => {
     const src = readFileSync(HOOK, 'utf8');
     expect(src).toContain('rest.slice(m.index + m[0].length)');
@@ -85,6 +87,18 @@ describe('Guard 3 port', () => {
     const src = readFileSync(join(REPO_ROOT, 'tests/fixtures/guard3-reference.sh'), 'utf8');
     expect(src).not.toContain('${rest:mlen}');
     expect(src.match(/\$\{rest:\$\{#pre\}\+\$\{#BASH_REMATCH\[0\]\}\}/g) ?? []).toHaveLength(2);
+  });
+
+  // Sanctioned exception 8: both walks of both subjects scan only the reader's simple
+  // command. The count of 2 is load-bearing for the same reason as above: a cut applied
+  // to one walk only would leave P4 or P7 attributing a later command's glob. [BUG-115].
+  it("cuts the P4 and P7 glob scan at the reader's simple command, in both subjects [BUG-115]", () => {
+    expect(readFileSync(HOOK, 'utf8')).toContain("g3Scan('glob', g3CmdSegment(after))");
+    const ref = readFileSync(join(REPO_ROOT, 'tests/fixtures/guard3-reference.sh'), 'utf8');
+    expect(ref.split('_g3_scan "glob" "$_G3_SEG"').length - 1).toBe(2);
+    const header = ref.split('\n').filter((l) => l.startsWith('#')).join('\n');
+    expect(header).toContain('Eight sanctioned exceptions exist.');
+    expect(header).toContain('[BUG-115]');
   });
 
   // A walk that fails to advance hangs the hook, and a verdict assertion would never

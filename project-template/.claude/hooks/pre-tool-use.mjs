@@ -4,7 +4,7 @@
 // hookSpecificOutput.permissionDecision and EVERY path exits 0. Nothing here exits 2:
 // a deliberate denial must never be indistinguishable from a crashed script.
 // Zero dependencies by design; node: builtins only.
-import { closeSync, existsSync, openSync, readFileSync, renameSync, statSync, unlinkSync, writeFileSync, writeSync } from 'node:fs';
+import { closeSync, existsSync, openSync, readFileSync, realpathSync, renameSync, statSync, unlinkSync, writeFileSync, writeSync } from 'node:fs';
 import { posix, join, resolve, dirname, relative, isAbsolute, sep } from 'node:path';
 
 // FEAT-084: the profile decides whether Guards 1 and 3 deny or ask. The import is dynamic
@@ -15,6 +15,11 @@ const { resolveProfile } = await import('./profile.mjs').catch(() => ({ resolveP
 const LINE_LIMIT = 150;
 const BINARY_SNIFF_BYTES = 8000;
 const BLOCKED_COMPONENTS = new Set(['node_modules']);
+
+// The Codex adapter, and only it, adds conductor_shell to the payload so the guards can run that
+// shell's checks and name its bounded forms (FEAT-090). Any other value is treated as absent.
+const CONDUCTOR_SHELLS = ['posix', 'powershell'];
+const conductorShell = (payload) => (CONDUCTOR_SHELLS.includes(payload.conductor_shell) ? payload.conductor_shell : null);
 
 let emitted = false;
 
@@ -89,18 +94,28 @@ function stamp(ms) {
 // Guard 4: reads of node_modules/ (BUG-017; FEAT-021 narrowed it to this one component). Runs before Guard 1 for
 // Read: a forbidden path is forbidden whatever its size, and deciding here spares a stat
 // and a full file read on a path that is about to be denied anyway.
-function guard4BlockedRead(input) {
+function guard4BlockedRead(input, payload) {
   const path = targetPath(input);
   if (!path) return null; // Case A: nothing to verify
   const normalized = posix.normalize(path.replace(/\\/g, '/'));
   const parts = normalized.split('/').filter(p => p && p !== '.');
   if (isFlowEventsPath(parts)) return deny(FLOW_EVENTS_DENIAL, 'FLOW_EVENTS_READ');
   if (!parts.some(p => BLOCKED_COMPONENTS.has(p.toLowerCase()))) return null;
-  return deny(
-    'Guard 4: direct reads of node_modules/ are forbidden. Use Glob for existence checks.',
-    'NODE_MODULES'
-  );
+  return deny(g4Reason(path, conductorShell(payload)), 'NODE_MODULES');
 }
+
+// Without the field the sentence names Glob, as before. With it, a form that works in that shell.
+const G4_EXISTENCE = { posix: (q) => `ls ${q}`, powershell: (q) => `Test-Path ${q}` };
+
+function g4Reason(path, shell) {
+  const base = 'Guard 4: direct reads of node_modules/ are forbidden.';
+  if (!shell) return `${base} Use Glob for existence checks.`;
+  return `${base} Check existence with ${G4_EXISTENCE[shell](shellQuote(shell, path))}, without reading the file.`;
+}
+
+// The path inside a denial is quoted for the shell, so a path with a space is still one
+// argument when the model copies the form.
+const shellQuote = (shell, p) => `'${p.replace(/'/g, shell === 'powershell' ? "''" : "'\\''")}'`;
 
 // FEAT-044 D8: the agent must not pull its own audit log into context. The status line and
 // /cc-flow read it from Node, never through the Read tool, so they are unaffected.
@@ -130,22 +145,47 @@ function hasUtf16Bom(buffer) {
 // Guard 1: a large-file Read with no limit. A path that cannot be stat'd has no size to
 // exceed the threshold, so it allows.
 function guard1LargeRead(input, payload) {
-  if (input.limit !== undefined) return null;
+  const shell = conductorShell(payload);
+  if (isBoundedRead(input, shell)) return null;
   const path = targetPath(input);
-  if (!path || !isRegularFile(path)) return null;
+  if (!path || (shell && isSkillFile(path)) || !isRegularFile(path)) return null;
   let buffer;
   try { buffer = readFileSync(path); }
   catch (e) { debug(`guard 1 could not read ${path}: ${e.message}`); return null; }
   if (isBinary(buffer)) return null;
   const lines = countLines(buffer.toString('utf8'));
   if (lines <= LINE_LIMIT) return null;
-  return budgetDecision(payload)(
-    `Guard 1: LARGE FILE READ BLOCKED. File: ${path}. Lines: ${lines} ` +
-    `(>${LINE_LIMIT}, no limit specified). Follow the orchestrator lookup chain: ` +
-    '1. Check .claude/memory/project.md  2. Use Grep/Glob for pattern searches  ' +
-    '3. Read with explicit offset + limit.',
-    'LARGE_FILE_READ'
-  );
+  return budgetDecision(payload)(g1Reason(path, lines, shell), 'LARGE_FILE_READ');
+}
+
+// Claude Code's Read passes on any limit. A shell read carries its whole range as the limit,
+// so with the field only a limit of LINE_LIMIT or fewer counts: sed -n '1,400p' is a whole read.
+const isBoundedRead = (input, shell) => (shell
+  ? typeof input.limit === 'number' && input.limit <= LINE_LIMIT
+  : input.limit !== undefined);
+
+// On Codex the model loads a skill by reading its SKILL.md whole, and shipped skills run past
+// the limit. Exact names, case included, so a lower-case skill.md is not exempt (FEAT-090).
+function isSkillFile(path) {
+  const parts = path.split(/[\\/]/);
+  return parts[parts.length - 1] === 'SKILL.md' && parts.slice(0, -1).includes('skills');
+}
+
+const G1_BOUNDED = {
+  posix: (q) => `sed -n '1,${LINE_LIMIT}p' ${q} or head -n ${LINE_LIMIT} ${q}. grep -n <pattern> ${q} for targeted content.`,
+  powershell: (q) => `Get-Content ${q} -TotalCount ${LINE_LIMIT}, or Get-Content ${q} | Select-Object -Skip <start> -First ${LINE_LIMIT}. ` +
+    `Select-String -Pattern <pattern> -Path ${q} for targeted content.`,
+};
+
+function g1Reason(path, lines, shell) {
+  const head = `Guard 1: LARGE FILE READ BLOCKED. File: ${path}. Lines: ${lines} `;
+  if (!shell) {
+    return `${head}(>${LINE_LIMIT}, no limit specified). Follow the orchestrator lookup chain: ` +
+      '1. Check .claude/memory/project.md  2. Use Grep/Glob for pattern searches  ' +
+      '3. Read with explicit offset + limit.';
+  }
+  return `${head}(>${LINE_LIMIT}, no limit of ${LINE_LIMIT} lines or fewer). Read at most ${LINE_LIMIT} lines at a time: ` +
+    G1_BOUNDED[shell](shellQuote(shell, path));
 }
 
 // Guard 2: writing over a file that already exists. "ask" rather than "deny" because the
@@ -391,14 +431,267 @@ function roleShellDecision(role, input, payload) {
   return deny(`Guard 7: ROLE_SHELL_NOT_ALLOWED: ${which}`, 'ROLE_SHELL_NOT_ALLOWED');
 }
 
+// FEAT-089: each conductor role's Claude Code tools: line. On Codex an agent file cannot limit its own tools,
+// so the guard enforces this list there. tests/hooks/guard7.test.js pins it to project-template/.claude/agents/.
+const CONDUCTOR_ROLE_TOOLS = {
+  'analyst': ['Read', 'Grep', 'Glob', 'Write', 'Edit'],
+  'audit': ['Read', 'Grep', 'Glob'],
+  'code': ['Read', 'Grep', 'Glob', 'Write', 'Edit', 'Bash'],
+  'define-review': ['Read', 'Grep', 'Glob'],
+  'docs': ['Read', 'Grep', 'Glob', 'Edit'],
+  'plan': ['Read', 'Grep', 'Glob', 'Write', 'Edit'],
+  'proxy': ['Read', 'Grep', 'Glob'],
+  'qa': ['Read', 'Grep', 'Glob', 'Bash'],
+  'release': ['Read', 'Grep', 'Glob', 'Edit'],
+  'security': ['Read', 'Grep', 'Glob', 'Bash'],
+  'spec': ['Read', 'Grep', 'Glob', 'Write', 'Edit'],
+  'test-writer': ['Read', 'Grep', 'Glob', 'Write', 'Edit', 'Bash'],
+  'ux': ['Read', 'Grep', 'Glob'],
+};
+
+// The one test for "a conductor role on Codex". Object.hasOwn keeps __proto__ or constructor from passing as a role.
+const codexRole = (payload) => (conductorShell(payload) && typeof payload.agent_type === 'string'
+  && Object.hasOwn(CONDUCTOR_ROLE_TOOLS, payload.agent_type) ? payload.agent_type : null);
+
+// ── Read allowance grammar (FEAT-089): a copy of shellRead in .codex/hooks/conductor-guard.mjs, narrowed: no less or more, cat takes no option but -n. Self-contained, so a test can load it alone. ──
+const AR_NOT_PLAIN = { posix: /[;&|<>\n\r`$(){}*?[\\]/, powershell: /[;&|<>\n\r`$(){}*?[]/ };
+const AR_TOKEN = /\s*(?:'([^']*)'|"([^"]*)"|([^\s'"]+))(?=\s|$)/y;
+const AR_COUNT = /^[1-9][0-9]*$/;
+
+function arTokens(command, shell) {
+  const text = command.trim();
+  if (text === '' || AR_NOT_PLAIN[shell].test(text)) return null;
+  const re = new RegExp(AR_TOKEN.source, 'y');
+  const tokens = [];
+  while (re.lastIndex < text.length) {
+    const m = re.exec(text);
+    if (!m) return null;
+    const token = m[1] ?? m[2] ?? m[3];
+    if (token === '' || token.startsWith('~')) return null;
+    tokens.push(token);
+  }
+  return tokens;
+}
+
+const arIsOperand = (t) => t !== undefined && !t.startsWith('-');
+
+function arCountOption(opts) {
+  if (opts.length === 2) return opts[0] === '-n' && AR_COUNT.test(opts[1]) ? Number(opts[1]) : null;
+  const m = opts.length === 1 ? /^(?:-n|-|--lines=)([1-9][0-9]*)$/.exec(opts[0]) : null;
+  return m ? Number(m[1]) : null;
+}
+
+function arHeadTail(rest) {
+  const file = rest[rest.length - 1];
+  if (!arIsOperand(file)) return null;
+  const opts = rest.slice(0, -1);
+  const limit = opts.length === 0 ? 10 : arCountOption(opts);
+  return limit === null ? null : { token: file, limit };
+}
+
+// Only a closed range: an open end would be counted as the whole file by Guard 1.
+function arSed(tokens) {
+  const [, flag, script, file] = tokens;
+  const m = /^([1-9][0-9]*)(?:,([1-9][0-9]*))?p$/.exec(script ?? '');
+  if (tokens.length !== 4 || flag !== '-n' || !m || !arIsOperand(file)) return null;
+  const from = Number(m[1]);
+  const to = m[2] === undefined ? from : Number(m[2]);
+  return to < from ? null : { token: file, offset: from, limit: to - from + 1 };
+}
+
+// A permission, so cat takes no option but -n, and the pagers (input preprocessors, LESSOPEN) are out.
+function arPosix(tokens) {
+  const [name, ...rest] = tokens;
+  if (name === 'sed') return arSed(tokens);
+  if (name === 'head' || name === 'tail') return arHeadTail(rest);
+  const file = rest[rest.length - 1];
+  if (name !== 'cat' || !arIsOperand(file)) return null;
+  const opts = rest.slice(0, -1);
+  return opts.length === 0 || (opts.length === 1 && opts[0] === '-n') ? { token: file } : null;
+}
+
+const AR_PS_READERS = ['get-content', 'gc', 'cat', 'type'];
+const AR_PS_LIMITS = ['-totalcount', '-head', '-first', '-tail', '-last'];
+
+function arSetOnce(read, key, value) {
+  if (read[key] !== undefined) return false;
+  read[key] = value;
+  return true;
+}
+
+// Tokens consumed by one parameter or positional, or null when it is not a form we recognise.
+function arPsStep(read, token, next) {
+  if (!token.startsWith('-')) return arSetOnce(read, 'token', token) ? 1 : null;
+  const name = token.toLowerCase();
+  if (name === '-raw') return 1;
+  if (name === '-encoding') return next === undefined ? null : 2;
+  if (name === '-path' || name === '-literalpath') return arIsOperand(next) && arSetOnce(read, 'token', next) ? 2 : null;
+  if (AR_PS_LIMITS.includes(name)) return AR_COUNT.test(next ?? '') && arSetOnce(read, 'limit', Number(next)) ? 2 : null;
+  return null;
+}
+
+// Parameter abbreviations are not recognised: a miss is a denial here.
+function arPs(tokens) {
+  if (!AR_PS_READERS.includes(tokens[0].toLowerCase())) return null;
+  const read = {};
+  for (let i = 1; i < tokens.length;) {
+    const used = arPsStep(read, tokens[i], tokens[i + 1]);
+    if (used === null) return null;
+    i += used;
+  }
+  return read.token === undefined ? null : read;
+}
+
+function allowanceGrammar(command, shell) {
+  const tokens = arTokens(command, shell);
+  if (!tokens) return null;
+  return shell === 'powershell' ? arPs(tokens) : arPosix(tokens);
+}
+// ── end of the read allowance grammar ──
+
+// FEAT-089: on Codex a shell call is the only way to read a file, so a role may make one plain read of one
+// project file. Everything the grammar does not recognise as a read keeps the answer it had before.
+const NOT_A_READ = Symbol('not a read');
+const READ_TAIL = 'a file over 150 lines 150 lines at a time';
+const READ_FORMS = {
+  posix: `cat <file>, cat -n <file>, head [-n N] <file>, tail [-n N] <file> or sed -n 'A,Bp' <file>, alone, with no pipe, redirection or other command; ${READ_TAIL}`,
+  powershell: `Get-Content <file> (or gc, cat, type), with -TotalCount, -Head, -First, -Tail or -Last N, -Raw or -Encoding <name>, alone, with no pipe or other command; ${READ_TAIL}`,
+};
+
+const noShellDenial = (role, shell) => deny(`Guard 7: ROLE_SHELL_DENIED: ${role} has no shell. On Codex, ${role} may read one file inside the project with: ${READ_FORMS[shell]}.`, 'ROLE_SHELL_DENIED');
+const readDenied = (why) => deny(`Guard 7: ROLE_SHELL_READ_DENIED: ${why}`, 'ROLE_SHELL_READ_DENIED');
+
+// Why each character is refused. `=` only at the start of a word: --lines=20 stays a plain option.
+const READ_CHAR_RULES = {
+  posix: [
+    [/#/, 'starts a comment'],
+    [/~/, 'a Unix shell may expand to a home directory'],
+    [/\^/, 'a Unix shell may read as a pattern'],
+    [/(?:^|[ \t])(=)/, "a Unix shell may expand to a command's path"],
+  ],
+  powershell: [
+    [/#/, 'starts a comment'],
+    [/,/, 'makes a list of paths in PowerShell'],
+    [/@/, 'splats a variable in PowerShell'],
+    [/:/, 'names a drive or provider in PowerShell'],
+    // PowerShell's tokenizer reads these as quotes and dashes, which the grammar sees as plain letters (review F4).
+    [/[\u2018-\u201e]/, 'is a quote in PowerShell'],
+    [/[\u2013-\u2015]/, 'is a dash in PowerShell'],
+    // Windows may run the command through cmd.exe, which expands %VAR% and !VAR! and strips ^.
+    [/[%^!]/, 'cmd.exe may expand or strip it'],
+  ],
+};
+
+function readCharDenial(command, shell) {
+  for (const [re, why] of READ_CHAR_RULES[shell]) {
+    const m = re.exec(command);
+    if (m) return readDenied(`the command holds "${m[1] ?? m[0]}", which ${why}.`);
+  }
+  return null;
+}
+
+function readKeysDenial(input) {
+  const extra = Object.keys(input).filter((k) => k !== 'command');
+  return extra.length ? readDenied(`the call carries ${extra.join(', ')} beside command; a read takes no other setting.`) : null;
+}
+
+const insideOf = (base, p) => {
+  const rel = relative(base, p);
+  return rel !== '' && rel !== '..' && !rel.startsWith(`..${sep}`) && !isAbsolute(rel);
+};
+
+// Lexical step: no filesystem access outside the project root itself, so a network path never reaches the OS.
+function lexicalTarget(token, payload, shell) {
+  const root = process.env.CLAUDE_PROJECT_DIR;
+  if (typeof payload.cwd !== 'string' || !isAbsolute(payload.cwd)) return { denied: readDenied("the call's cwd is missing or not an absolute path.") };
+  if (!root || !isAbsolute(root)) return { denied: readDenied('the project root is unknown.') };
+  if (/^(?:\\\\|\/\/)/.test(token)) return { denied: readDenied(`${token} is a network path.`) };
+  const abs = resolve(payload.cwd, shell === 'powershell' ? token.replace(/\\/g, '/') : token);
+  let realRoot;
+  try { realRoot = realpathSync(root); } catch { return { denied: readDenied('the project root cannot be resolved.') }; }
+  if (!insideOf(root, abs) && !insideOf(realRoot, abs)) return { denied: readDenied(`${token} resolves outside the project.`) };
+  return { abs, realRoot };
+}
+
+// Real step: the inside check runs before the stat, so nothing outside the project is stat'd.
+function realTarget(token, abs, realRoot) {
+  let real;
+  try { real = realpathSync(abs); } catch { return { denied: readDenied(`${token} does not exist.`) }; }
+  if (!insideOf(realRoot, real)) return { denied: readDenied(`${token} leads outside the project.`) };
+  let regular = false;
+  try { regular = statSync(real).isFile(); } catch { regular = false; }
+  return regular ? { real } : { denied: readDenied(`${token} is not a regular file.`) };
+}
+
+// Guard 4 sees the given and the real path, so a link into node_modules is denied too; Guard 1 reads the real file.
+function readGuards(payload, abs, real, range) {
+  const built = { ...payload, tool_name: 'Read', tool_input: { file_path: real, ...range } };
+  return guard4BlockedRead({ ...built.tool_input, file_path: abs }, built)
+    ?? guard4BlockedRead(built.tool_input, built)
+    ?? guard1LargeRead(built.tool_input, built);
+}
+
+const codePointOf = (ch) => `U+${ch.codePointAt(0).toString(16).toUpperCase().padStart(4, '0')}`;
+
+function allowanceRead(input, payload, shell) {
+  const { command } = input;
+  if (typeof command !== 'string') return NOT_A_READ;
+  // The copied grammar splits on \s, the shell on its own blanks: only the space and the tab are allowed.
+  const odd = /(?![ \t])[\s\p{Cc}\p{Cf}\p{Z}]/u.exec(command);
+  if (odd) return readDenied(`the command holds ${codePointOf(odd[0])}; a read separates its words with spaces and tabs only.`);
+  const read = allowanceGrammar(command, shell);
+  if (read === null) return NOT_A_READ;
+  const refused = readCharDenial(command, shell) ?? readKeysDenial(input);
+  if (refused) return refused;
+  const { token, ...range } = read;
+  const lexical = lexicalTarget(token, payload, shell);
+  if (lexical.denied) return lexical.denied;
+  const real = realTarget(token, lexical.abs, lexical.realRoot);
+  return real.denied ?? readGuards(payload, lexical.abs, real.real, range);
+}
+
+// A recorded command (a shell role's) is judged exactly as before; a chain keeps its chaining reason; only a call
+// that is neither gets the allowance.
+function codexShellDecision(role, input, payload) {
+  const shell = conductorShell(payload);
+  const today = ROLE_SHELL_ROLES.includes(role) ? roleShellDecision(role, input, payload) : noShellDenial(role, shell);
+  if (today === null) return null;
+  const read = allowanceRead(input, payload, shell);
+  return read === NOT_A_READ ? today : read;
+}
+
 // Guard 7: a band role's Bash (FEAT-012). The tool mask is the authority and this is the layer
 // beneath it: in FEAT-011's T-003 a declined Write was completed through Bash, so a prompt is
 // not enough. Fail-closed: a throw denies here, where CC_HOOK_ALLOW cannot reach it.
+// On Codex (FEAT-089) every conductor role is covered, with the read allowance above.
 function guard7RoleShell(input, payload) {
   const role = payload.agent_type;
-  if (!BAND_ROLES.includes(role)) return null;
-  try { return roleShellDecision(role, input, payload); }
+  const codex = codexRole(payload) !== null;
+  if (!codex && !BAND_ROLES.includes(role)) return null;
+  try { return codex ? codexShellDecision(role, input, payload) : roleShellDecision(role, input, payload); }
   catch (e) { return deny(`Guard 7: ROLE_SHELL_UNRESOLVED: the guard could not decide (${e && e.message}), so the call is denied.`, 'ROLE_SHELL_UNRESOLVED'); }
+}
+
+// FEAT-089: the tool mask on Codex. Deny by default: only the six names the adapter produces map to a tool.
+const MASK_NEEDS = { Read: ['Read'], Write: ['Write'], Edit: ['Edit', 'Write'], Agent: ['Agent'], SendMessage: ['Agent'] };
+const MASK_ACTS = { Read: 'read a file', Write: 'create a file', Edit: 'edit a file', Agent: 'dispatch an agent', SendMessage: 'message an agent' };
+const maskDenied = (why) => deny(`Guard 7: ROLE_TOOL_DENIED: ${why}`, 'ROLE_TOOL_DENIED');
+
+function maskDecision(role, name, input) {
+  const tools = CONDUCTOR_ROLE_TOOLS[role];
+  if (!Object.hasOwn(MASK_NEEDS, name)) return maskDenied(`${role} may not call ${JSON.stringify(name)} on Codex: it maps to no tool in its list (${tools.join(', ')}).`);
+  // The adapter maps Delete File to an Edit with both strings empty; deleting undoes a creation, so it needs Write.
+  const deleting = name === 'Edit' && input.old_string === '' && input.new_string === '';
+  const needs = deleting ? ['Write'] : MASK_NEEDS[name];
+  if (needs.some((t) => tools.includes(t))) return null;
+  return maskDenied(`${role} may not ${deleting ? 'delete a file' : MASK_ACTS[name]} on Codex: its tool list (${tools.join(', ')}) has no ${needs.join(' or ')}.`);
+}
+
+function guard7ToolMask(input, payload) {
+  const role = codexRole(payload);
+  if (role === null || payload.tool_name === 'Bash') return null;
+  try { return maskDecision(role, payload.tool_name, input); }
+  catch (e) { return maskDenied(`the guard could not decide (${e && e.message}), so the call is denied.`); }
 }
 
 // ── Guard 3 constants ─────────────────────────────────────────────────────────
@@ -607,13 +900,45 @@ function g3P3Xargs(s) {
   return false;
 }
 
+// [BUG-115] A glob belongs to a pager or cat only when it is in the simple command
+// the reader heads. The input is the mask, so a quoted separator is already x. A
+// separator inside a parenthesis opened after the reader, as in <(a | b), is part of
+// the reader's arguments; a ) at depth 0 closes a group opened before the reader.
+function g3CmdSegment(s) {
+  let depth = 0;
+  for (let i = 0; i < s.length; i++) {
+    const c = s[i];
+    if (c === '\\') { i++; continue; }
+    if (c === '(') depth++;
+    else if (c === ')') depth = Math.max(0, depth - 1);
+    else if (depth > 0 && g3IsCaseWord(s, i)) return s;
+    else if (depth === 0 && g3IsSeparator(s, i)) return s.slice(0, i);
+  }
+  return s;
+}
+
+// A case pattern's ) has no matching (, so it would drop the depth to 0 inside the
+// parenthesis; the scan then runs to the end of the command, as before the cut.
+function g3IsCaseWord(s, i) {
+  return s.startsWith('case', i) && !/[A-Za-z0-9_$]/.test(s[i - 1] ?? ' ') && /[ \t\n\r\f\v]/.test(s[i + 4] ?? '');
+}
+
+// The & and | of a redirection (2>&1, <&, &>, >|) belong to the command they redirect.
+function g3IsSeparator(s, i) {
+  const c = s[i];
+  if (c === ';') return true;
+  if (c === '|') return s[i - 1] !== '>';
+  if (c === '&') return s[i - 1] !== '>' && s[i - 1] !== '<' && s[i + 1] !== '>';
+  return false;
+}
+
 function g3GlobWalk(s, re) {
   let rest = s;
   for (;;) {
     const m = re.exec(rest);
     if (!m) return false;
     const after = rest.slice(m.index + m[0].length);
-    if (g3Scan('glob', after).glob) return true;
+    if (g3Scan('glob', g3CmdSegment(after)).glob) return true;
     rest = after;
     if (rest === '') return false;
   }
@@ -719,6 +1044,121 @@ function g3Obfuscation(s) {
   return false;
 }
 
+// ── Guard 3, PowerShell checks (FEAT-090) ────────────────────────────────────
+// Codex on Windows runs PowerShell, whose readers and listers the Unix patterns do not know.
+// They run only when the call says conductor_shell "powershell". The reference cannot judge
+// them, so their authority is the POWERSHELL corpus in tests/fixtures/guard3-corpus.js. Each
+// check reads the mask for structure (quoted text is x) and the stripped string, same length,
+// for argument text, so a quoted wildcard stays visible. All matching is case-insensitive.
+const PS_POS = '(^|[;|({]|&&|\\$\\(|&' + SP + ')' + SP + '*';
+const PS_READERS = '(get-content|gc|cat|type)';
+const PS_LISTERS = '(get-childitem|gci|ls|dir)';
+// A name must end at a boundary, so gcc, gcloud, typeperf, lsof and dirname are neither.
+const PS_END = '(?=' + SP + '|$|[;|)}(])';
+const PS_PIPE = '(?<!\\|)\\|(?!\\|)' + SP + '*';
+const PS_TO_READER = new RegExp(PS_PIPE + PS_READERS + PS_END, 'i');
+const PS_FOREACH = new RegExp(PS_PIPE + '(foreach-object|foreach|%)(' + SP + '+-process)?' + SP + '*\\{', 'gi');
+const PS_SUBEXPR = new RegExp('\\$?\\(' + SP + '*(get-childitem|gci|ls|dir|resolve-path)' + PS_END, 'i');
+// An option before -Command may carry one value, a word that does not start with a dash.
+const PS_NESTED = new RegExp(
+  PS_POS + '(powershell|pwsh)(\\.exe)?(' + SP + '+-' + NSP + '*(' + SP + '+[^- \\t\\n\\r\\f\\v]' + NSP + '*)?)*?' +
+  SP + '+-c(o(m(m(a(n(d)?)?)?)?)?)?(' + SP + '+|$)', 'i');
+
+// End offsets of every name in command position.
+function psNameAt(masked, names) {
+  const re = new RegExp(PS_POS + names + PS_END, 'gi');
+  return [...masked.matchAll(re)].map((m) => m.index + m[0].length);
+}
+
+// A reader's arguments end at the first unquoted | ; ) } or &&, where another command starts.
+function psArgsEnd(masked, from) {
+  const stop = masked.slice(from).search(/[|;)}]|&&/);
+  return stop === -1 ? masked.length : from + stop;
+}
+
+function psArgs(pre, masked, from) {
+  const tokens = [];
+  for (const m of masked.slice(from, psArgsEnd(masked, from)).matchAll(new RegExp(NSP + '+', 'g'))) {
+    tokens.push(pre.slice(from + m.index, from + m.index + m[0].length));
+  }
+  return tokens;
+}
+
+// PS1: a reader with a wildcard, quoted or not, since PowerShell expands -Path wildcards inside
+// quotes. -LiteralPath takes its value as written.
+function g3PsReaderWildcard(pre, masked) {
+  return psNameAt(masked, PS_READERS).some((from) => {
+    const tokens = psArgs(pre, masked, from);
+    return tokens.some((t, i) => /[*?]/.test(t) && (tokens[i - 1] ?? '').toLowerCase() !== '-literalpath');
+  });
+}
+
+// The pipeline a lister starts: it ends at ; && || at depth 0, or where the group it sits in closes.
+function psPipeline(masked, from) {
+  let depth = 0;
+  for (let i = from; i < masked.length; i++) {
+    const ch = masked[i];
+    if (ch === '{' || ch === '(') depth++;
+    else if (ch === '}' || ch === ')') depth--;
+    if (depth < 0) return masked.slice(from, i);
+    const pair = masked.slice(i, i + 2);
+    if (depth === 0 && (ch === ';' || pair === '&&' || pair === '||')) return masked.slice(from, i);
+  }
+  return masked.slice(from);
+}
+
+function psBlockBody(text, open) {
+  let depth = 0;
+  for (let i = open; i < text.length; i++) {
+    if (text[i] === '{' || text[i] === '(') depth++;
+    else if (text[i] === '}' || text[i] === ')') depth--;
+    if (depth === 0) return text.slice(open, i);
+  }
+  return text.slice(open);
+}
+
+// A reader anywhere in a ForEach-Object block counts, not only as its first command.
+function psForEachReads(pipeline) {
+  return [...pipeline.matchAll(PS_FOREACH)].some((m) => {
+    const body = psBlockBody(pipeline, m.index + m[0].length - 1);
+    return psNameAt(body, PS_READERS).length > 0;
+  });
+}
+
+// PS2: a listing piped into a reader, directly or through ForEach-Object. A listing alone stays allowed.
+function g3PsListingPiped(pre, masked) {
+  return psNameAt(masked, PS_LISTERS).some((from) => {
+    const pipeline = psPipeline(masked, from);
+    return PS_TO_READER.test(pipeline) || psForEachReads(pipeline);
+  });
+}
+
+// PS3: a reader over a ( ) or $( ) that lists. A subexpression that lists nothing is not matched.
+function g3PsComputedListing(pre, masked) {
+  return psNameAt(masked, PS_READERS).some((from) => PS_SUBEXPR.test(masked.slice(from, psArgsEnd(masked, from))));
+}
+
+// PS4: PowerShell inside PowerShell. The rest of the line, one quote pair removed, goes through
+// PS1 to PS3 again. An inner string that does not close is scanned unmasked, never skipped.
+function g3PsNested(pre, masked) {
+  const m = PS_NESTED.exec(masked);
+  if (!m) return false;
+  let inner = pre.slice(m.index + m[0].length).trim();
+  if (inner.length > 1 && /^['"]/.test(inner) && inner.endsWith(inner[0])) inner = inner.slice(1, -1);
+  const scan = g3Scan('mask', inner);
+  const innerMasked = scan.malformed ? inner : scan.result.split('\n').join(';');
+  return G3_PS_CHECKS.slice(0, 3).some(({ check }) => check(inner, innerMasked));
+}
+
+const G3_PS_CHECKS = [
+  { id: 'PS1', check: g3PsReaderWildcard },
+  { id: 'PS2', check: g3PsListingPiped },
+  { id: 'PS3', check: g3PsComputedListing },
+  { id: 'PS4', check: g3PsNested },
+];
+
+const g3PsIds = (pre, masked) => G3_PS_CHECKS.filter(({ check }) => check(pre, masked)).map(({ id }) => id);
+
 // All thirteen in one place, in the authority's order. A reviewer reads this table,
 // not the call sites.
 const G3_CHECKS = [
@@ -816,6 +1256,18 @@ const G3_ALTERNATIVES =
   'Authorized alternatives: 1. Grep for targeted content search with file and pattern scope. ' +
   '2. Glob for path listing without file content. 3. Read with an explicit offset and limit.';
 
+// With conductor_shell the alternatives are that shell's bounded forms, each one allowed by this
+// guard in that shell, so a host without Grep, Glob and Read can follow the denial.
+const G3_SHELL_ALTERNATIVES = {
+  posix: 'Bounded alternatives in this shell: 1. grep -n <pattern> <file> for targeted content. ' +
+    "2. git ls-files '<glob>' or ls <dir> for a path listing. " +
+    "3. sed -n '<start>,<end>p' <file> or head -n <count> <file>, at most 150 lines.",
+  powershell: 'Bounded alternatives in this shell: 1. Select-String -Pattern <pattern> -Path <file> for targeted content. ' +
+    "2. Get-ChildItem <dir> -Name for one directory's listing. " +
+    '3. Get-Content <file> -TotalCount <count>, or Get-Content <file> | Select-Object -Skip <start> -First <count>, at most 150 lines.',
+};
+const g3Alternatives = (payload) => G3_SHELL_ALTERNATIVES[conductorShell(payload)] ?? G3_ALTERNATIVES;
+
 // Per-pattern remedies, appended only for the ids that matched. Each sentence names
 // the accepted form of the denied command plus Bash fallbacks THIS guard allows, so
 // the denial alone is enough to succeed on the next attempt even on a host that does
@@ -843,7 +1295,7 @@ const G3_OPERATOR_POLICY =
 function g3Blocked(payload, detail, code, { allowlistApplies = false } = {}) {
   const decide = process.env.CC_GUARD3_WARN ? ask : budgetDecision(payload);
   const policy = allowlistApplies ? ` ${G3_OPERATOR_POLICY}` : '';
-  return decide(`BASH SCAN BLOCKED. ${detail} ${G3_ALTERNATIVES}${policy}`, code);
+  return decide(`BASH SCAN BLOCKED. ${detail} ${g3Alternatives(payload)}${policy}`, code);
 }
 
 // Guard 3: the bash command scanner, ported from tests/fixtures/guard3-reference.sh.
@@ -872,8 +1324,13 @@ function guard3BashScan(input, payload) {
   const UNMASKED_CHECKS = new Set(['P6', 'P12']);
   const ids = [];
   for (const { id, check } of G3_CHECKS) if (check(UNMASKED_CHECKS.has(id) ? pre : masked)) ids.push(id);
+  if (conductorShell(payload) === 'powershell') ids.push(...g3PsIds(pre, masked));
   if (ids.length === 0) return null;
   if (g3AllowlistCovers(pre, g3ReadAllowlist())) return null;
+  return g3PatternDenial(payload, ids);
+}
+
+function g3PatternDenial(payload, ids) {
   const remedies = ids.map(id => G3_REMEDIES[id]).filter(Boolean);
   const detail = [`The command triggered a mass content-dump pattern. Pattern ids: ${ids.join(' ')}.`, ...remedies].join(' ');
   return g3Blocked(payload, detail, ids.join(' '), { allowlistApplies: true });
@@ -896,12 +1353,19 @@ for (const tool of ORCH_DISPATCH_TOOLS) DISPATCH[tool] = [guard6OrchestratorRun]
 // and an ask must never outrank a role's shell deny.
 DISPATCH.Bash.unshift(guard7RoleShell);
 
+// FEAT-089: for a conductor role on Codex the mask runs first, for every tool, so a tool with no guard of its own
+// (an MCP tool, view_image) is denied too. Without the field the table is read exactly as before.
+function guardsFor(name, payload) {
+  if (!codexRole(payload)) return DISPATCH[name];
+  return [guard7ToolMask, ...(Object.hasOwn(DISPATCH, name) ? DISPATCH[name] : [])];
+}
+
 // ── Flow events (FEAT-044) ────────────────────────────────────────────────────
 // The guard numbers the flow log records. flow-status.mjs carries the same numbers in its
 // lane table, and tests/installer/flow-status.test.js fails when the two drift.
 const GUARD_NUMBER = new Map([
   [guard1LargeRead, 1], [guard2DuplicateWrite, 2], [guard3BashScan, 3], [guard4BlockedRead, 4],
-  [guard5BandScope, 5], [guard6OrchestratorRun, 6], [guard7RoleShell, 7],
+  [guard5BandScope, 5], [guard6OrchestratorRun, 6], [guard7RoleShell, 7], [guard7ToolMask, 7],
 ]);
 // About 500 events at the capped line length (D7). Size rather than a line count, because
 // counting lines would read the whole file on every tool call.
@@ -1061,7 +1525,7 @@ function main() {
   const name = typeof payload.tool_name === 'string' ? payload.tool_name : '';
   const rawInput = payload.tool_input;
   const input = (rawInput && typeof rawInput === 'object' && !Array.isArray(rawInput)) ? rawInput : {};
-  const guards = DISPATCH[name];
+  const guards = guardsFor(name, payload);
   if (!guards) { debug(`no guard registered for tool_name "${name}"; allowing`); return; }
   const passed = [];
   for (const guard of guards) {
