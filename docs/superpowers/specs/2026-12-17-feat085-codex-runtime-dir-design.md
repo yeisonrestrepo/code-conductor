@@ -55,6 +55,20 @@ The `conductor-<role>.toml` agents are rendered into `.codex/agents/` too, so th
 name match the rendered guard. `orchestrate.mjs` looked a role up as `.claude/agents/<role>.md`, which would refuse
 every `envelope <role>` with `ORCH_AGENT_MISSING`; the render looks in `.codex/agents/` for `name = "conductor-<role>"`.
 
+### The write surface during a run (Guard 6)
+
+While a `/cc-orchestrate` run is live, Guard 6 lets the main session write only the three run files and
+`.conductor/**`. That glob is safe in the Claude Code layout, where `.conductor/` holds run output only. Here
+`.conductor/` also holds project memory, the release profile (whose commands run after the run ends), the flow log
+and the hook log, so the unchanged glob opened files the Claude Code layout protects. The render replaces it, in the
+guard, in `orchestrate.mjs` and in the `cc-orchestrate` text, with the folders a run uses (`handback`, `review`,
+`delegate`, `ticket`, `writeback`, `release`, `proxy`) and `security-pre-existing.txt`.
+
+The list names what is allowed instead of excluding `memory/`, because an exclusion would be passed by
+`.conductor/MEMORY/` or an NTFS alias on a case-insensitive file system. The cost is that a new run folder has to be
+added to the table; a test reads the folder names from the shipped scripts and skills and fails until it is. The
+delegated plan check keeps escalating a task that declares any path under `.conductor/`.
+
 ### The rules file in the skills (#484's deferred item)
 
 #484 (PR #499) moves the Codex rules to `AGENTS.md` and deferred one case to this issue: the shared Claude Code
@@ -139,6 +153,9 @@ with a warning, and a memory file that is itself a symlink is skipped.
 5. Without `--codex`, the project and home trees are byte-identical to what the same sources gave before this
    change; `--codex --claude` gives today's `--codex` tree.
 6. OpenCode and Antigravity renders are not changed.
+7. During a run, the main session is denied (`ORCH_WRITE_DENIED`) every file the Claude Code layout denies it, at its
+   Codex-only place, through `Write`, `Edit` and `apply_patch`; the run files and run folders stay writable, and a run
+   starts, installs a role, hands back and ends.
 
 ## Out of scope
 

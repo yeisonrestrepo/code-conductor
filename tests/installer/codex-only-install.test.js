@@ -351,6 +351,37 @@ describe('Codex-only band agents (FEAT-085)', () => {
     expect(existsSync(join(project, '.claude'))).toBe(false);
   });
 
+  it('runs start, install, handback and end, with the guard allowing each file the main session writes', () => {
+    installInGit();
+    writeFileSync(join(project, 'package.json'), '{"scripts":{"test":"vitest run"}}');
+    const env = { ...process.env, CODEX_SESSION_ID: 's1', CC_FLOW_OFF: '1' };
+    delete env.CLAUDE_CODE_SESSION_ID;
+    const orch = (args, input = '') => spawnSync(process.execPath, [join(project, ORCH), ...args], { cwd: project, env, input, encoding: 'utf8', timeout: 60000 });
+    const write = (rel, content) => {
+      const input = JSON.stringify({ session_id: 's1', cwd: project, hook_event_name: 'PreToolUse', tool_name: 'Write', tool_input: { file_path: rel, content } });
+      const res = spawnSync(process.execPath, [join(project, '.codex', 'hooks', 'pre-tool-use.mjs')], { cwd: project, env, input, encoding: 'utf8', timeout: 60000 });
+      expect([res.status, res.stdout.trim()], rel).toEqual([0, '']);
+      mkdirSync(dirname(join(project, rel)), { recursive: true });
+      writeFileSync(join(project, rel), content);
+    };
+    const start = orch(['start', 'FEAT-001']);
+    expect(start.status, start.stderr).toBe(0);
+    expect(orch(['install', 'spec']).status).toBe(0);
+    const { scope } = JSON.parse(read('.conductor', 'memory', 'band-envelope.json')).ops;
+    const spec = `${scope[0].replace('/**', '')}/demo-design.md`;
+    mkdirSync(dirname(join(project, spec)), { recursive: true });
+    writeFileSync(join(project, spec), '# Demo spec\n');
+    const line = { v: 3, sys: { ph: 'impl', c: '0000000', s: 'FEAT-001', role: 'spec', tk: 'X' }, ops: { n: [], f: [`${spec}:C`], gate: 'boundary_routed', scope }, mem: { d: [], x: [] }, pr: '' };
+    write('.conductor/handback/spec.txt', `Done.\nSNAP_HANDBACK ${JSON.stringify(line)}\n`);
+    const back = orch(['handback', 'spec'], read('.conductor', 'handback', 'spec.txt'));
+    expect(back.status, back.stderr).toBe(0);
+    write('.conductor/memory/session-snapshot.json', '{}');
+    expect(JSON.parse(read('.conductor', 'memory', 'orchestrator-run.json')).handbacks).toHaveLength(1);
+    expect(orch(['end', '--abandon']).status).toBe(0);
+    for (const rel of ['memory/orchestrator-run.json', 'memory/band-envelope.json', 'handback']) expect(existsSync(join(project, '.conductor', ...rel.split('/'))), rel).toBe(false);
+    expect(existsSync(join(project, '.claude'))).toBe(false);
+  }, 60000);
+
   it('refuses a role whose Codex agent is missing', () => {
     installInGit();
     rmSync(join(project, '.codex', 'agents', 'conductor-audit.toml'));
@@ -426,6 +457,88 @@ describe('Codex-only guard (FEAT-085)', () => {
     mkdirSync(join(project, '.claude', 'hooks'), { recursive: true });
     writeFileSync(join(project, '.claude', 'hooks', 'pre-tool-use.mjs'), '');
     expect(hook(project, 'echo ok')).toMatch(/guard could not run/);
+  });
+});
+
+// A live run: what the Claude Code layout protects from the main session, the Codex-only one protects too.
+describe('Codex-only Guard 6 during a run (FEAT-085)', () => {
+  const env = { ...process.env, CC_FLOW_OFF: '1' };
+  const ask = (dir, hook, tool_name, tool_input, cwd = dir) => {
+    const input = JSON.stringify({ session_id: 's1', cwd, hook_event_name: 'PreToolUse', tool_name, tool_input });
+    const res = spawnSync(process.execPath, [join(dir, hook)], { cwd, input, encoding: 'utf8', env, timeout: 60000 });
+    expect(res.status, res.stderr).toBe(0);
+    return res.stdout.trim() ? JSON.parse(res.stdout).hookSpecificOutput?.permissionDecisionReason ?? '' : '';
+  };
+  const liveRun = (dir, memory) => {
+    mkdirSync(join(dir, memory), { recursive: true });
+    writeFileSync(join(dir, memory, 'orchestrator-run.json'), JSON.stringify({ v: 1, session_id: 's1', item: 'FEAT-001', started: '2026-12-18T00:00:00.000Z', gate: 'boundary_routed' }));
+  };
+  const CODEX_GUARD = join('.codex', 'hooks', 'pre-tool-use.mjs');
+  const edit = (rel, cwd) => ask(project, CODEX_GUARD, 'Edit', { file_path: rel, old_string: 'a', new_string: 'b' }, cwd);
+  const patch = (...lines) => ask(project, join('.codex', 'hooks', 'conductor-guard.mjs'), 'apply_patch', { command: ['*** Begin Patch', ...lines, '*** End Patch'].join('\n') });
+  beforeEach(() => {
+    deployProject(ROOT, project, { ...capture().opts, codex: true });
+    liveRun(project, join('.conductor', 'memory'));
+  });
+
+  // [the Claude Code path, its Codex-only place]
+  const PROTECTED = [
+    ['.claude/release-profile.json', '.conductor/memory/release-profile.json'],
+    ['.claude/memory/project.md', '.conductor/memory/project.md'],
+    ['.claude/memory/verbosity.md', '.conductor/memory/verbosity.md'],
+    ['.claude/memory/context-threshold.txt', '.conductor/memory/context-threshold.txt'],
+    ['.claude/memory/turn-count.txt', '.conductor/memory/turn-count.txt'],
+    ['.claude/memory/bash-scan-allowlist.txt', '.codex/bash-scan-allowlist.txt'],
+    ['.claude/.flow-events.jsonl', '.conductor/.flow-events.jsonl'],
+    ['.claude/logs/hook.log', '.conductor/logs/hook.log'],
+    ['.claude/hooks/pre-tool-use.mjs', '.codex/hooks/pre-tool-use.mjs'],
+    ['.claude/scripts/orchestrate.mjs', '.codex/scripts/orchestrate.mjs'],
+    ['.claude/lib/installer/merge-md.mjs', '.codex/lib/installer/merge-md.mjs'],
+    ['.claude/flow-status.mjs', '.codex/flow-status.mjs'],
+    ['.claude/settings.json', '.codex/hooks.json'],
+    ['.claude/agents/audit.md', '.codex/agents/conductor-audit.toml'],
+    ['.claude/skills/x/SKILL.md', '.agents/skills/cc-spec/SKILL.md'],
+    ['CLAUDE.md', 'AGENTS.md'],
+  ];
+  it('denies the main session every file the Claude Code layout denies', () => {
+    const claude = tempDir('cc-claude-');
+    deployProject(ROOT, claude, capture().opts);
+    liveRun(claude, join('.claude', 'memory'));
+    for (const [theirs, ours] of PROTECTED) {
+      expect(ask(claude, join('.claude', 'hooks', 'pre-tool-use.mjs'), 'Edit', { file_path: theirs, old_string: 'a', new_string: 'b' }), theirs).toContain('ORCH_WRITE_DENIED');
+      expect(edit(ours), ours).toContain('ORCH_WRITE_DENIED');
+    }
+    expect(ask(project, CODEX_GUARD, 'Write', { file_path: '.conductor/memory/release-profile.json', content: '{}' })).toContain('ORCH_WRITE_DENIED');
+  });
+
+  it('allows the run files and the run folders', () => {
+    for (const rel of ['.conductor/memory/orchestrator-run.json', '.conductor/memory/band-envelope.json', '.conductor/memory/session-snapshot.json',
+      '.conductor/handback/spec.txt', '.conductor/review/spec-1.md', '.conductor/delegate/build.md', '.conductor/ticket/FEAT-001.md',
+      '.conductor/writeback/x.md', '.conductor/release/profile.proposed.json', '.conductor/proxy/intent.txt', '.conductor/security-pre-existing.txt']) {
+      expect(edit(rel), rel).toBe('');
+    }
+    expect(ask(project, CODEX_GUARD, 'Write', { file_path: '.conductor/handback/spec.txt', content: 'Done.' })).toBe('');
+  });
+
+  it('is not opened by a traversal, another case, an NTFS alias or a subdirectory cwd', () => {
+    for (const rel of ['.conductor/handback/../memory/release-profile.json', './.conductor/./memory/release-profile.json', '.conductor/MEMORY/release-profile.json',
+      '.Conductor/memory/release-profile.json', '.conductor/memory./release-profile.json', '.conductor/MEMORY~1/release-profile.json',
+      '.conductor/handback/../../.codex/bash-scan-allowlist.txt', join(project, '.conductor', 'memory', 'release-profile.json')]) {
+      expect(edit(rel), rel).toContain('ORCH_WRITE_DENIED');
+    }
+    mkdirSync(join(project, '.conductor', 'handback'), { recursive: true });
+    expect(edit('../memory/release-profile.json', join(project, '.conductor', 'handback'))).toContain('ORCH_WRITE_DENIED');
+  });
+
+  it('judges every section of an apply_patch, a move target included', () => {
+    expect(patch('*** Add File: .conductor/handback/spec.txt', '+Done.')).toBe('');
+    for (const lines of [
+      ['*** Add File: .conductor/memory/release-profile.json', '+{}'],
+      ['*** Delete File: .conductor/memory/project.md'],
+      ['*** Add File: .conductor/handback/a.txt', '+x', '*** Add File: .conductor/memory/release-profile.json', '+{}'],
+      ['*** Update File: .conductor/handback/a.txt', '*** Move to: .conductor/memory/release-profile.json', '-x', '+{}'],
+      ['*** Add File: .conductor/handback/../memory/release-profile.json', '+{}'],
+    ]) expect(patch(...lines), lines.join('|')).toContain('ORCH_WRITE_DENIED');
   });
 });
 
