@@ -1,6 +1,6 @@
 # BUG-121: Codex guard unbounded patch section count can exceed the hook timeout and let an unchecked patch through
 
-**Status:** Draft (pending independent review)
+**Status:** Approved 2026-12-18 by independent review (round 1)
 
 **Item:** `[BUG-121]` (intake of issue #515, reported by the automated security review of the
 `1.65.2` release candidate). Pillar 5: infrastructure, ecosystem and QA.
