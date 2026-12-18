@@ -19,11 +19,14 @@ const PROTECTED = [
   ['.claude/release-profile.json', '.conductor/memory/release-profile.json'],
   ['.claude/memory/project.md', '.conductor/memory/project.md'],
   ['.claude/memory/verbosity.md', '.conductor/memory/verbosity.md'],
+  ['.claude/memory/personal.md', '.conductor/memory/personal.md'],
+  ['.claude/memory/session-snapshot.md', '.conductor/memory/session-snapshot.md'],
   ['.claude/memory/context-threshold.txt', '.conductor/memory/context-threshold.txt'],
   ['.claude/memory/turn-count.txt', '.conductor/memory/turn-count.txt'],
   ['.claude/memory/bash-scan-allowlist.txt', '.codex/bash-scan-allowlist.txt'],
   ['.claude/.flow-events.jsonl', '.conductor/.flow-events.jsonl'],
   ['.claude/hooks/pre-tool-use.mjs', '.codex/hooks/pre-tool-use.mjs'],
+  ['.claude/hooks/profile.mjs', '.codex/hooks/profile.mjs'],
   ['.claude/scripts/orchestrate.mjs', '.codex/scripts/orchestrate.mjs'],
   ['.claude/lib/installer/merge-md.mjs', '.codex/lib/installer/merge-md.mjs'],
   ['.claude/flow-status.mjs', '.codex/flow-status.mjs'],
@@ -32,8 +35,9 @@ const PROTECTED = [
   ['.claude/skills/x/SKILL.md', '.agents/skills/cc-spec/SKILL.md'],
   ['CLAUDE.md', 'AGENTS.md'],
 ];
-// The snapshot is in the run's write surface, yet the split check sees it in both layouts.
-const SPLIT_ONLY = [['.claude/memory/session-snapshot.json', '.conductor/memory/session-snapshot.json']];
+// The one difference: the split check lists files through git. The Codex-only block ignores these local-only
+// files, because .conductor/memory/ is meant to be committed; the Claude Code block does not name them.
+const GIT_IGNORED = ['.claude/memory/personal.md', '.claude/memory/session-snapshot.md'];
 
 const LAYOUTS = {
   claude: { pick: 0, code: '.claude', memory: '.claude/memory', flags: {} },
@@ -88,14 +92,13 @@ function crossedFiles(layout) {
   ok(['install', 'test-writer']);
   p.write('tests/a.test.js', 'x\n');
   const report = say('test-writer', 'build_executed', ['tests/a.test.js:C'], 7);
-  const pairs = [...PROTECTED, ...SPLIT_ONLY];
-  for (const pair of pairs) p.write(pair[layout.pick], `${p.read(pair[layout.pick])}\n`);
+  for (const pair of PROTECTED) p.write(pair[layout.pick], `${p.read(pair[layout.pick])}\n`);
   p.write('.conductor/handback/test-writer-1.txt', report);
   const back = orch(['handback', 'test-writer'], report);
   expect(back.stderr).toContain('ORCH_HANDBACK_SURFACE_CROSSED');
   const named = /test-writer changed (.*) during its dispatch, outside/.exec(back.stderr)[1].split(', ');
-  expect(named.filter((path) => !pairs.some((pair) => pair[layout.pick] === path))).toEqual([]);
-  return pairs.filter((pair) => named.includes(pair[layout.pick])).map(([theirs]) => theirs);
+  expect(named.filter((path) => !PROTECTED.some((pair) => pair[layout.pick] === path))).toEqual([]);
+  return PROTECTED.filter((pair) => named.includes(pair[layout.pick])).map(([theirs]) => theirs);
 }
 
 describe('protected files: the Codex-only layout against the Claude Code layout (FEAT-085)', () => {
@@ -111,10 +114,10 @@ describe('protected files: the Codex-only layout against the Claude Code layout 
     }
   }, 120000);
 
-  it('the hand-back split check halts on the same ones', () => {
+  it('the hand-back split check halts on the same ones, the git-ignored local-only files aside', () => {
     const theirs = crossedFiles(LAYOUTS.claude);
-    expect(theirs).toEqual(expect.arrayContaining(['.claude/release-profile.json', '.claude/memory/project.md', '.claude/memory/session-snapshot.json']));
-    expect(crossedFiles(LAYOUTS.codex)).toEqual(theirs);
+    expect(theirs).toEqual(expect.arrayContaining(['.claude/release-profile.json', '.claude/memory/project.md', '.claude/hooks/profile.mjs', ...GIT_IGNORED]));
+    expect(crossedFiles(LAYOUTS.codex)).toEqual(theirs.filter((path) => !GIT_IGNORED.includes(path)));
   }, 120000);
 
   it('a plan task and a rejected release diff treat as control plane at least the same ones', async () => {

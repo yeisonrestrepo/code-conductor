@@ -84,8 +84,9 @@ The same move matters wherever the shipped code gives `.conductor/` a meaning. E
 | `release.mjs` | Reads the profile from `HEAD`; writes `.conductor/release/` | Holds: the block keeps the profile committable, and an ignored one is refused |
 | `ticket`, `session-id`, `conductor-db`, `resume-read`, `post-compact.sh` | Write or remove files of their own by name | Hold: none names a folder that holds memory, only the session snapshot |
 
-`session-snapshot.json` is writable by the main session but is not exempt from the split check, as in the Claude Code
-layout. `codex-layout-parity.test.js` compares two real installs over one list of protected files, and pins how many
+The split check lists files through git, so it does not see the ones git ignores. In the Codex-only layout that now
+includes `personal.md` and the session snapshots; Guard 5 and Guard 6 still deny a write to `personal.md` through the
+write tools. `codex-layout-parity.test.js` compares two real installs over one list of protected files, and pins how many
 code lines name `.conductor`, so a new place fails the suite until someone has decided what it means for memory.
 
 ### The rules file in the skills (#484's deferred item)
@@ -134,16 +135,20 @@ to its Codex place when that place is still empty (the allowlist to `.codex/`, t
 nothing is deleted. A copy is byte for byte, so a `.claude/` path written inside it is not rewritten, and the report
 line says so. The installer then lists the `.claude/` entries Codex no longer needs.
 
+`.conductor/memory/` is visible to git, so a file that git ignored in `.claude/memory/` is not copied, with a
+warning, unless it is one code-conductor knows. `project.md` is still copied, and a warning says git can see it.
+
 ### .gitignore
 
 `.conductor/` is ignored whole today, which would hide `project.md`. The Codex-only render of the managed block
 replaces that line with `.conductor/*` followed by `!.conductor/memory/`, so the memory folder is visible to git and
-the run files inside it stay ignored by their own lines. A host `.gitignore` that already carries the plain
+the run files inside it stay ignored by their own lines. Four more lines ignore what is local in that folder:
+`personal.md`, `session-snapshot.json`, `session-snapshot.md` and `*.tmp`. An existing block gets them on re-install. A host `.gitignore` that already carries the plain
 `.conductor/` line (a Claude Code install before) still hides the folder; the installer says so and names the line
 to change rather than editing a host line.
 
 The managed block's own `.conductor/` line, left there by an earlier Claude Code install, is rewritten in place to
-the two lines above (line endings kept), because `mergeGitignoreText` only appends and an appended `!` line cannot
+the lines above (line endings kept), because `mergeGitignoreText` only appends and an appended `!` line cannot
 re-include a folder git never descends into. A re-run finds nothing to rewrite and prints nothing. A plain
 `.conductor/` line outside the block is the host's: it is reported, never edited. The warning says to write it as
 `.conductor/*` and keep it above the block: below it, the host line is the last match and hides the memory again, so
@@ -210,9 +215,11 @@ with a warning, and a memory file that is itself a symlink is skipped.
     protected paths in `CONTROL_PLANE` and comments; it opens no file.
 
 14. `--profile` on a Codex-only install selects the project text but is not recorded, since the record lives in
-    `.claude/conductor.json` (FEAT-084 landed after this spec was approved). The profile resolver `profile.mjs` is not
-    shipped to `.codex/`, so the guard and the verbosity hook resolve strict on a Codex-only install, and a
-    `.claude/conductor.json` an agent plants in the writable workspace cannot turn a budget-guard deny into an ask.
+    `.claude/conductor.json` (FEAT-084 landed after this spec was approved). A Codex-only install
+    writes its own `.codex/hooks/profile.mjs`, which always answers strict, so a `.claude/conductor.json` an agent
+    plants in the writable workspace cannot turn a budget-guard deny into an ask. The file is written on every
+    install: the guard and the verbosity hook load it on every run, so leaving it out would run a `profile.mjs`
+    already in the repository inside the guard. A test checks that every module an installed file loads is installed.
 
 ### Added later, approved 2026-12-18
 
