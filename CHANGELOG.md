@@ -1,5 +1,10 @@
 # Changelog
 
+## [1.66.2] - 2026-12-18
+
+### Fixed
+- **[BUG-121]** On Codex, an `apply_patch` call with more than 100 file sections is denied before the guard runs even once, so an oversized patch can no longer outlast the Codex hook timeout and be applied unchecked. The adapter, `project-template/.codex/hooks/conductor-guard.mjs`, runs the guard once per section, one after another, each run bounded at 60 s; the new exported cap `MAX_PATCH_SECTIONS` (100) is checked after the patch grammar is parsed, and the denial names the count: `the patch has <N> file sections, more than the 100 this guard checks in one call; split it into smaller patches`. A malformed patch over the cap still gets its grammar reason first, and a patch at or under the cap is judged exactly as before. `.codex/hooks.json` and `pre-tool-use.mjs` are unchanged, so no hook has to be trusted again. The README Known limits line is removed. Pinned by the new `Codex adapter: the patch section cap (BUG-121)` describe in `tests/hooks/codex-guard.test.js` (the cap at 100; 101 and 5000 sections denied with zero guard runs; 100 sections judged one run per section, in order, allowed, and denied at the last section naming that file; a malformed over-cap patch keeping the grammar reason). Landed from PR #525 (cc-lane-bot), intake of issue #515.
+
 ## [1.66.1] - 2026-12-18
 
 ### Fixed
