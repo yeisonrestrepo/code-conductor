@@ -118,7 +118,7 @@ If the guard cannot run or its answer cannot be read, the call is blocked. Codex
 
 - The project must be trusted: without trust Codex offers no band agents to dispatch.
 - The sandbox must let commands write to the temp folder. If your Codex config excludes it, `start` fails with `ORCH_TEST_COMMAND_UNRESOLVED` (`EPERM`).
-- A run belongs to the Codex session that started it (`CODEX_SESSION_ID`). That id wins over a `CLAUDE_CODE_SESSION_ID` inherited from a Claude Code terminal. If you start Claude Code from a Codex shell, unset `CODEX_SESSION_ID` there first; `start` warns when both ids are set and differ.
+- A run belongs to the Codex session that started it (`CODEX_SESSION_ID`). If `CLAUDE_CODE_SESSION_ID` is also set and differs, as when you open one agent from the other's terminal, `start` and `resume` refuse with `ORCH_SESSION_ID_CONFLICT` and write nothing. In that terminal, unset the one that does not belong to the agent you are using (`CLAUDE_CODE_SESSION_ID` in Codex, `CODEX_SESSION_ID` in Claude Code), restart the agent and try again.
 - No step of a run commits. A commit you ask for, `--ticket` and the ticket write-back need your approval in the default sandbox, where `.git` is read-only and the network is off. If approvals are off or you refuse, the skill stops there.
 - `start` records the dependency scan as not covered when Codex reports that the network is off.
 - A `- Role models:` line has no effect: every role runs on the session's model.

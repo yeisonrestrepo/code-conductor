@@ -16,7 +16,7 @@ import { DocLocationError, readTestSurface, resolveDocLocations } from './doc-lo
 import { instructionsFileName } from './instructions-file.mjs';
 import { DocsSyncError, docSurface } from './docs-sync.mjs';
 import { ReleaseError, loadProfile, releaseSurface } from './release.mjs';
-import { sessionIdFrom, sessionIdWarning } from './session-env.mjs';
+import { sessionIdConflict, sessionIdFrom } from './session-env.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 
@@ -2144,10 +2144,10 @@ export async function cli(argv, env, cwd = process.cwd()) {
   };
   try {
     if (!verbs[verb]) throw new Refusal('usage: orchestrate.mjs start|install|handback|approve|hash|review|delegate|resume|envelope|end');
-    process.stdout.write((await verbs[verb]()) + '\n');
     // The two verbs that bind a run to the session.
-    const warning = ['start', 'resume'].includes(verb) ? sessionIdWarning(env) : null;
-    if (warning) process.stderr.write(`orchestrate: warning: ${warning}\n`);
+    const conflict = ['start', 'resume'].includes(verb) ? sessionIdConflict(env) : null;
+    if (conflict) throw new Refusal(`ORCH_SESSION_ID_CONFLICT: ${conflict}`);
+    process.stdout.write((await verbs[verb]()) + '\n');
     return 0;
   } catch (e) {
     if (e instanceof Refusal) { process.stderr.write(`orchestrate: ${e.message}\n`); return 2; }
