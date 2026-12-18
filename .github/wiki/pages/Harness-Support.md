@@ -151,7 +151,7 @@ Codex runs PowerShell on Windows, so the guards judge PowerShell commands there.
 
 ### What has been checked
 
-- **In the real Codex CLI.** The `Codex live` workflow runs on Ubuntu and Windows, with Codex pinned at 0.178.0 and a weekly run on the latest version. It installs the packed code-conductor, and a scripted stand-in plays the model. Its last run before this page was written (2026-12-18) tested the shared `.claude/` layout, not the Codex-only one. It checks that `cat *.log` is denied from the root and from a subfolder, that `echo ok` runs, that the verbosity line reaches the model, that a patch applies, and that a subagent's call reaches the hook. It also dispatches `conductor-audit` by name, and checks that the agent gets its own instructions and that Guard 7 denies it a shell command. It skips the `/hooks` approval with a Codex flag, on its own temporary project only.
+- **In the real Codex CLI.** The `Codex live` workflow runs on Ubuntu and Windows, with Codex pinned at 0.178.0 and a weekly run on the latest version. It installs the packed code-conductor with `--project --codex`, the Codex-only layout, and a scripted stand-in plays the model. The layout shared with Claude Code passed the same checks before `--codex` alone became Codex-only. It checks that `cat *.log` is denied from the root and from a subfolder, that `echo ok` runs, that the verbosity line reaches the model, that a patch applies, and that a subagent's call reaches the hook. It also dispatches `conductor-audit` by name, and checks that the agent gets its own instructions and that Guard 7 denies it a shell command. It skips the `/hooks` approval with a Codex flag, on its own temporary project only.
 - **By hand in the real Codex CLI** (0.178.0, inside the `workspace-write` sandbox, on Windows and on Linux in WSL2). `cc-orchestrate`'s `start`, the install of one role, its dispatch, its hand-back and `end --abandon` succeeded. The model was scripted, so this proves the mechanics, not a full run by a real model.
 - **With sample calls through the real guard, not in a live session.** The rest of the guard behavior above and the other limits of the band agents.
 
@@ -170,7 +170,7 @@ Limits that come from Codex. Its documentation was read again on 2026-12-18, whe
 
 Limits of this project's support:
 
-- **Not run in a live Codex session yet:** the Codex-only layout, a whole `cc-orchestrate` run by a real model, the counter reset after a real compaction, and denials by Guards 1, 2, 4, 5 and 6. macOS has not been measured.
+- **Not run in a live Codex session yet:** a whole `cc-orchestrate` run by a real model, the counter reset after a real compaction, and denials by Guards 1, 2, 4, 5 and 6. macOS has not been measured.
 - **Guard warnings are not tested.** The adapter passes a warning on to Codex, except for a patch of several files; whether Codex shows it has not been checked.
 - **MCP tools in the main session are not inspected.** They pass; for a band agent they are blocked.
 - **With `--claude`, the guard sits in `.claude/`**, a folder the agent can edit. On a Codex-only install it sits in `.codex/`, which Codex's sandbox protects by default ([openai/codex#19846](https://github.com/openai/codex/pull/19846)); this was not tested here.

@@ -36,7 +36,8 @@ This branch is built on PRs #529, #528 and #511 and describes what they ship.
 | Subagents inherit the sandbox | Codex subagents documentation, read 2026-12-18 |
 | Node child processes | openai/codex#64509, open on 2026-12-18; 0.179.0 still denies `setsockopt` in `linux-sandbox/src/seccomp.rs` |
 
-The last live CI run before this change (4555bf1) does not include FEAT-085, so it tested the shared layout only. The
+The live CI suite passed on Ubuntu and Windows with a scripted model in both layouts: shared at 4555bf1, and Codex-only
+at 1f54bb8 (run 50352811259, where `--project --codex` installs Codex-only). The
 hand measurements of 2026-12-18 (0.178.0, scripted model, Windows and WSL2) cover dispatch by name and the mechanics
 of a `cc-orchestrate` run.
 The limits were not measured again on 0.179.0. The read-only `.git` was measured on 0.178.0 (backlog, `[FEAT-086]`).
