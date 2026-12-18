@@ -940,7 +940,7 @@ describe('Codex roles: the adversarial corpus (FEAT-089, AC7)', () => {
 describe('Codex roles: the powershell advice can be followed (BUG-123)', () => {
   const reasonFor = (dir, command) => decisionOf(forced(dir, auditBash(dir, command), 'win32'));
   it.each([['big.txt', 'Get-Content big.txt'], ['big file.txt', 'type "big file.txt"'], ["it's big.txt", 'gc "it\'s big.txt"'],
-    ['0x10', 'Get-Content "0x10"'], ['sub\\big.txt', 'gc sub\\big.txt'], ['big.txt', 'type "big.txt"']])(
+    ['0x10', 'Get-Content "0x10"'], ['sub\\big.txt', 'gc sub\\big.txt'], ['sub/big.txt', 'gc sub/big.txt'], ['sub\\big.txt', 'type "sub\\big.txt"'], ['big.txt', 'type "big.txt"']])(
     'Guard 1 on %s names only commands the role may run: %s', (name, command) => {
       const dir = roleProject();
       writeLines(dir, name.replace(/\\/g, '/'), 400);
@@ -951,6 +951,7 @@ describe('Codex roles: the powershell advice can be followed (BUG-123)', () => {
       expect(advised).toEqual([`Get-Content "${name}" -TotalCount 150`, `Get-Content "${name}" -Tail 150`]);
       for (const form of advised) expect(reasonFor(dir, form).decision, form).toBe('allow');
       expect(reason).not.toContain('Select-');
+      expect(reason).not.toMatch(/\btype /);
     });
   it('Guard 4 names no command, because a role may not run Test-Path', () => {
     const dir = roleProject();

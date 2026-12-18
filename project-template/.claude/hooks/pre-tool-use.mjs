@@ -575,7 +575,7 @@ const NOT_A_READ = Symbol('not a read');
 const READ_TAIL = 'a file over 150 lines 150 lines at a time';
 const READ_FORMS = {
   posix: `cat <file>, cat -n <file>, head [-n N] <file>, tail [-n N] <file> or sed -n 'A,Bp' <file>, alone, with no pipe, redirection or other command; ${READ_TAIL}`,
-  powershell: `Get-Content <file> (or gc, cat), with -TotalCount, -Head, -First, -Tail or -Last N, -Raw or -Encoding <name>, or type <file> with no option, alone, with no pipe or other command, quoting only with double quotes; a file name PowerShell reads as a number, such as 0x10 or 1kb, goes in double quotes; ${READ_TAIL}`,
+  powershell: `Get-Content <file> (or gc, cat), with -TotalCount, -Head, -First, -Tail or -Last N, -Raw or -Encoding <name>, or type <file> with no option and with \\ instead of / in its path, alone, with no pipe or other command, quoting only with double quotes; a file name PowerShell reads as a number, such as 0x10 or 1kb, goes in double quotes; ${READ_TAIL}`,
 };
 
 const noShellDenial = (role, shell) => deny(`Guard 7: ROLE_SHELL_DENIED: ${role} has no shell. On Codex, ${role} may read one file inside the project with: ${READ_FORMS[shell]}.`, 'ROLE_SHELL_DENIED');
@@ -603,6 +603,8 @@ const READ_CHAR_RULES = {
     [/[\u2013-\u2015]/, 'is a dash in PowerShell'],
     // Windows may run the command through cmd.exe, which expands %VAR% and !VAR! and strips ^.
     [/[%^!]/, 'cmd.exe may expand or strip it'],
+    // NODE_M~1 is node_modules to Windows, and Guard 4 compares names. Judged on the text, so it holds on every disk.
+    [/~[0-9]/, 'may be a Windows short name; write the full name'],
   ],
 };
 
@@ -617,8 +619,13 @@ function readCharDenial(command, shell) {
 // Runs only on a command the grammar took as a read, so its tokens are known to be valid.
 function psReadDenial(command) {
   const { tokens } = arTokens(command, 'powershell');
-  if (tokens[0].toLowerCase() === 'type' && tokens.length > 2) {
+  if (tokens[0].toLowerCase() !== 'type') return null;
+  if (tokens.length > 2) {
     return readDenied('cmd.exe opens every word after type as a file; use Get-Content for a read with options.');
+  }
+  // Even in double quotes: type "sub/a.txt" opens a.txt in the current directory.
+  if (tokens[1].includes('/')) {
+    return readDenied('cmd.exe drops a directory that ends in / after type; write the path with \\.');
   }
   return null;
 }

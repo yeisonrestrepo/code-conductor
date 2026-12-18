@@ -25,7 +25,10 @@ The report is true for `cmd.exe`, and two more forms differ.
 | `type a=b.txt` | `a` and `b.txt` | `a=b.txt` |
 | `type f -TotalCount 5` | `f` whole, `-TotalCount`, `5` | 5 lines of `f` |
 | `type -Encoding utf8 f` | `utf8`, `f` | `f` |
-| `type sub/b.txt` | nothing (syntax error) | `sub/b.txt` |
+| `type sub/big.txt` | nothing (syntax error) | `sub/big.txt` |
+| `type "sub/big.txt"` | `big.txt` in the current directory | `sub/big.txt` |
+| `type "sub\deep/x.txt"` | `sub\x.txt` | `sub\deep\x.txt` |
+| `NODE_M~1\x\index.js` | `node_modules\x\index.js` | `node_modules\x\index.js` |
 | `type a+b.txt`, `type 0x10`, `type sub\b.txt` | the same file | the same file |
 | `"f b"`, `"it's.txt"`, `"a=b.txt"` in double quotes | the same file | the same file |
 
@@ -46,7 +49,12 @@ All in the Guard 7 read allowance, `powershell` shell only. Posix is unchanged.
 2. An `=` outside double quotes is denied, since `cmd.exe` reads it as a space.
 3. `type` takes a file and nothing else. With options, the denial names `Get-Content`, which
    `cmd.exe` does not have. `Get-Content`, `gc` and `cat` keep their options.
-4. Advice a role receives must be commands it may run. Today it is not: `Get-Content 'C:\...'` holds
+4. `type` with a `/` in its path is denied, quoted or not; the reason says to write `\`. The other readers
+   keep `/`.
+5. A `~` followed by a digit is denied, since it may be an 8.3 short name and Guard 4 compares names. The
+   check reads the text, so it also holds, and is tested, on a disk without short names. Cost: a file whose
+   real name holds `~1` cannot be read by a role.
+6. Advice a role receives must be commands it may run. Today it is not: `Get-Content 'C:\...'` holds
    a single quote and a drive colon, and the piped form, `Select-String` and `Test-Path` are never
    allowed to a role. For a role's read, Guard 1 now names `Get-Content "<file>" -TotalCount 150` and
    `-Tail 150`, with the file as the role wrote it (it has already passed every check), and Guard 4
@@ -69,6 +77,7 @@ call to Guard 7 first, so the denial holds end to end.
 - [ ] AC1: a role read with `'` outside double quotes is denied, naming double quotes.
 - [ ] AC2: a bare `=`, and `type` with any option, are denied with a reason that says what to use.
 - [ ] AC3: double-quoted names holding a space, `'`, `=` or a number are allowed.
+- [ ] AC3b: `type` with `/`, and a name holding `~` and a digit, are denied; the `\` form is allowed.
 - [ ] AC4: every command in a role's Guard 1 denial is itself allowed for that role.
 - [ ] AC5: posix verdicts and the main session's texts do not change.
 

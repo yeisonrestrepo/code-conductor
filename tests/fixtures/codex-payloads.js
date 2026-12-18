@@ -273,6 +273,11 @@ export const ALLOWANCE_ROWS = [
   ...ps('BUG-123 cmd.exe separator', 'cmd.exe reads as a space', 'type a=b.txt', 'gc -Path a=b.txt'),
   ...psAllowed('BUG-123 cmd.exe separator', 'a=b.txt', 'type "a=b.txt"', 'Get-Content "a=b.txt"'),
   ...ps('BUG-123 type with options', 'use Get-Content for a read with options', 'type a.txt -TotalCount 5', 'type -Path a.txt', 'TYPE -Encoding utf8 a.txt', 'type -Raw a.txt', '"type" a.txt -Raw'),
+  ...ps('BUG-123 type with a slash', 'write the path with \\', 'type "sub/big.txt"', 'type sub/big.txt', 'TYPE "sub\\deep/x.txt"', 'type "./a.txt"', '"type" "sub/big.txt"'),
+  ...psAllowed('BUG-123 type with a backslash', 'sub/deep.txt', 'type "sub\\deep.txt"', 'type sub\\deep.txt', 'gc "sub/deep.txt"', 'Get-Content sub/deep.txt'),
+  // Judged on the text, so these rows hold on a file system that makes no short names.
+  ...ps('BUG-123 short name', 'may be a Windows short name', 'gc NODE_M~1\\x\\index.js', 'type "NODE_M~1\\x\\index.js"', 'gc -LiteralPath sub\\LONGNA~2.TXT', 'gc NO1A2B~1/x/index.js'),
+  ...psAllowed('BUG-123 not a short name', 'a~b.txt', 'gc a~b.txt', 'type "a~b.txt"'),
 ];
 
 // AC9: the tool mask per role, with and without an envelope. `envelope: true` means
