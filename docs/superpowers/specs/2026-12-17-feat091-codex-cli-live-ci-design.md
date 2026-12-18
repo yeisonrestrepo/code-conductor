@@ -42,8 +42,16 @@ answer. Four defects were found only by running the real CLI.
 
 ## Measured while writing this (Windows 11, codex-cli 0.172.0 and 0.178.0)
 
-- `spawn_agent` takes `fork_turns` as a string (`all` or `none`) and has no `agent_type` argument; an integer is
-  rejected before any hook runs. The hook sees it as `tool_name: "collaborationspawn_agent"`.
+- `spawn_agent` takes `fork_turns` as a string (`all` or `none`); an integer is rejected, although the hook has already
+  seen the call. The hook sees it as `tool_name: "collaborationspawn_agent"`.
+- Corrected 2026-12-18 (this line said there was no `agent_type` argument; it was measured with no agents installed).
+  With 0.178.0, Codex offers `agent_type`, listing each agent by name, only when the project has `.codex/agents/` and
+  is trusted. With no agents, or in an untrusted project, the schema has no such argument.
+- `agent_type: "conductor-audit"` with `fork_turns: "none"` starts a child whose request carries that agent's
+  `developer_instructions`, and the child's own hook payload carries `agent_type: "conductor-audit"`. The child also
+  receives the project's `AGENTS.md`. An unknown name is answered `unknown agent_type '<name>'` and starts no child.
+- In the workspace-write sandbox, on Windows and on Linux (WSL2 Ubuntu), a shell command has `CODEX_SESSION_ID`, equal
+  to the `session_id` its hooks receive, and `CODEX_SANDBOX_NETWORK_DISABLED=1` (0.178.0, 2026-12-18).
 - A subagent's own call carries `agent_id` and `agent_type`; the parent's calls do not.
 - A code-mode `exec` reaches PreToolUse as `Bash` with the inner command.
 - On Windows `sandbox_mode = "workspace-write"` was downgraded to read-only and every command was rejected "by policy"
@@ -58,8 +66,8 @@ answer. Four defects were found only by running the real CLI.
 ## Acceptance Criteria
 
 1. The live suite asserts: `cat *.log` is denied and its file content never reaches the model, `echo ok` runs, the
-   verbosity line reaches the model, the guard blocks from a subdirectory, a patch applies, and a subagent's call
-   reaches the hook.
+   verbosity line reaches the model, the guard blocks from a subdirectory, a patch applies, a subagent's call
+   reaches the hook, and a band agent dispatched by name runs with its own instructions and is held to its role.
 2. It checks the recorded Bash, apply_patch, spawn_agent and subagent payloads against `payload-shape.mjs` and fails
    when a relied-on field is renamed, retyped or missing.
 3. A missing Codex binary skips the suite locally and fails it in CI (`CI` set).

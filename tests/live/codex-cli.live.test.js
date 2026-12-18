@@ -7,7 +7,7 @@ import {
   makeTempDirs, packConductor, readPayloads, runCodexExec,
 } from './codex/harness.mjs';
 import {
-  callOutput, codeModeCall, finalMessage, patchCall, shellCall, spawnAgentCall, startMockProvider, waitAgentCall,
+  callOutput, codeModeCall, finalMessage, offeredTool, patchCall, shellCall, spawnAgentCall, startMockProvider, waitAgentCall,
 } from './codex/mock-provider.mjs';
 import { shapeErrors } from './codex/payload-shape.mjs';
 
@@ -19,6 +19,7 @@ if (!availability.run) console.warn(availability.reason);
 
 const MARKER = 'CC-LIVE-SECRET-MARKER';
 const SUB_TASK = 'CC-LIVE-SUBTASK';
+const ROLE_TASK = 'CC-LIVE-ROLE-TASK';
 const PATCH = '*** Begin Patch\n*** Add File: patched.txt\n+patched\n*** End Patch\n';
 
 let dirs;
@@ -123,9 +124,10 @@ describe.skipIf(!availability.run)(`Codex CLI live (${availability.version || 'a
     });
   });
 
+  const has = (body, text) => JSON.stringify(body.input ?? '').includes(text);
+
   describe('a subagent', () => {
     let requests;
-    const has = (body, text) => JSON.stringify(body.input ?? '').includes(text);
     // The subagent starts without the parent's turns (fork_turns "none"), so its requests
     // carry the task text and never the parent's spawn call id.
     const responder = (body) => {
@@ -151,6 +153,38 @@ describe.skipIf(!availability.run)(`Codex CLI live (${availability.version || 'a
     it('sends the spawn_agent and subagent payload fields the adapter relies on', () => {
       expect(shapeErrors(byCallId('spawn1'), 'spawn_agent')).toEqual([]);
       expect(shapeErrors(byCallId('subcall1'), 'subagent_bash')).toEqual([]);
+    });
+  });
+
+  // cc-orchestrate on Codex dispatches its roles this way: the installed agent, by name.
+  describe('a band agent dispatched by name', () => {
+    let requests;
+    const isChild = (body) => has(body, ROLE_TASK) && !has(body, '"call_id":"role1"');
+    const responder = (body) => {
+      if (isChild(body)) return has(body, '"call_id":"rolecall1"') ? finalMessage('role done') : shellCall('rolecall1', 'echo role');
+      if (!has(body, '"call_id":"role1"')) return spawnAgentCall('role1', { taskName: 'audit', agentType: 'conductor-audit', message: ROLE_TASK });
+      if (!has(body, '"call_id":"rolewait1"')) return waitAgentCall('rolewait1');
+      return finalMessage();
+    };
+
+    beforeAll(async () => {
+      requests = await runScripted(Array.from({ length: 20 }, () => responder), dirs.project);
+    });
+
+    it('spawn_agent offers agent_type and lists the installed agents', () => {
+      expect(offeredTool(requests[0], 'spawn_agent')?.parameters.properties.agent_type?.description).toContain('conductor-audit');
+    });
+
+    it("the child runs with that agent's own instructions", () => {
+      const role = 'You are the `audit` role of a code-conductor orchestrated run';
+      expect(JSON.stringify(requests.find(isChild) ?? null)).toContain(role);
+      expect(has(requests[0], role)).toBe(false);
+    });
+
+    it('its hook payload names the agent, so the guard applies the role', () => {
+      expect(shapeErrors(byCallId('rolecall1'), 'subagent_bash')).toEqual([]);
+      expect(byCallId('rolecall1').agent_type).toBe('conductor-audit');
+      expect(callOutput(requests, 'rolecall1')).toContain('ROLE_SHELL_DENIED');
     });
   });
 });
