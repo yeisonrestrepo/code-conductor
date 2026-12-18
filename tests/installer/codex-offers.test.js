@@ -5,7 +5,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { run as runCli } from '../../bin/code-conductor.mjs';
-import { CODEX_DISCLOSURE, CONSENT_PROMPT, DISCLOSURE } from '../../lib/installer/frontend-skills.mjs';
+import { CODEX_ALSO_DISCLOSURE, CODEX_DISCLOSURE, CONSENT_PROMPT, DISCLOSURE, FRONTEND_SKILLS } from '../../lib/installer/frontend-skills.mjs';
 import { BOTH_CONSENT_PROMPT, CODEX_CONSENT_PROMPT, CODEX_NOTICES, CODEX_SUPERPOWERS_PLUGIN, CONSENT_PROMPT as PLUGIN_PROMPT, NOTICES, codexDeclinedLine, codexSkippedLine } from '../../lib/installer/plugins.mjs';
 import { askOnce, sharedOffers } from '../../lib/installer/codex-offers.mjs';
 
@@ -58,7 +58,7 @@ describe('askOnce and sharedOffers', () => {
 describe('the Codex offers through run() [FEAT-087]', () => {
   it('asks each question once, naming both agents, and installs for both on yes', () => {
     expect(run(['--project', '--codex'], { answers: { frontend: 'y', plugins: 'y' } })).toBe(0);
-    expect(asked).toEqual([DISCLOSURE + CODEX_DISCLOSURE + CONSENT_PROMPT, BOTH_CONSENT_PROMPT]);
+    expect(asked).toEqual([DISCLOSURE + CODEX_ALSO_DISCLOSURE + CONSENT_PROMPT, BOTH_CONSENT_PROMPT]);
     expect(classified).toBe(1);
     expect(frontendSpawns).toHaveLength(6);
     expect(frontendSpawns.slice(0, 3).every((a) => a.includes('claude-code') || a.includes('--providers=claude'))).toBe(true);
@@ -82,6 +82,28 @@ describe('the Codex offers through run() [FEAT-087]', () => {
     run(['--project', '--codex'], { type: 'backend' });
     expect(asked).toEqual([CODEX_CONSENT_PROMPT]);
     expect(logs).toContain(`stdout:code-conductor: ${NOTICES.already}`);
+  });
+  // PR #530 review: the Codex question must stand alone when Claude Code's offer does not ask.
+  it.each([
+    ['declined the Claude Code offer before', () => {
+      mkdirSync(join(cwd, '.claude'), { recursive: true });
+      writeFileSync(join(cwd, '.claude', 'frontend-skills.json'), JSON.stringify({ choice: 'declined' }));
+    }],
+    ['has all three skills in .claude/skills/', () => {
+      for (const { name } of FRONTEND_SKILLS) {
+        mkdirSync(join(cwd, '.claude', 'skills', name), { recursive: true });
+        writeFileSync(join(cwd, '.claude', 'skills', name, 'SKILL.md'), '# x\n');
+      }
+    }],
+  ])('discloses everything in the Codex question when the user %s', (_name, prepare) => {
+    prepare();
+    run(['--project', '--codex']);
+    const questions = asked.filter((q) => q.endsWith(CONSENT_PROMPT));
+    expect(questions).toEqual([CODEX_DISCLOSURE + CONSENT_PROMPT]);
+    for (const { pin } of FRONTEND_SKILLS) expect(questions[0]).toContain(pin);
+    for (const phrase of ['impeccable.style', 'engine binary', '~/.impeccable/bin', 'not pinned to a commit', "even when you deny the model's own commands", '.codex/hooks.json']) {
+      expect(questions[0]).toContain(phrase);
+    }
   });
   it('offers no Codex frontend skills on a backend project', () => {
     run(['--project', '--codex'], { type: 'backend', isInteractive: false });

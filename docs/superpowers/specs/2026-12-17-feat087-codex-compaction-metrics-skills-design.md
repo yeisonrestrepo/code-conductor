@@ -85,7 +85,12 @@ The flow status line has no Codex equivalent (`tui.status_line` cannot run a com
   `skills ... -a codex`, `impeccable ... --providers=codex`, the hook looked up in `.codex/hooks.json`,
   the record at `.codex/frontend-skills.json`, every line prefixed `frontend design skill <name> for
   Codex:`. The Claude Code target is byte-for-byte today's behaviour.
-- The Codex disclosure says Impeccable's hook edits `.codex/hooks.json`, so Codex asks for trust again
+- The Codex disclosure stands alone, because Claude Code's offer may not ask: it also says that the hook,
+  once approved in `/hooks`, runs on the agent's edits even when the user denies the model's commands (the
+  vendor's README; not measured in Codex), that the install puts the engine binary into
+  `~/.impeccable/bin` (measured), and that the skill fetches from `impeccable.style` and is not pinned to a
+  commit. When one question covers both agents, only what differs on Codex follows Claude Code's text.
+- It says Impeccable's hook edits `.codex/hooks.json`, so Codex asks for trust again
   and the guards are off until the hooks are re-trusted; an installed Impeccable says it again.
 - `bin` offers the Codex skills on `--project --codex` when the project classifies as frontend or
   fullstack, after the Claude Code offer, with the same memoised answer and one classification.

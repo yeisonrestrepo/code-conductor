@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import {
   IMPECCABLE_PACKAGE, SKILLS_CLI, FRONTEND_SKILLS, FRONTEND_TIMEOUT_MS, DISCLOSURE, CONSENT_PROMPT,
   installArgs, spawnArgs, commandLine, acceptsAnswer, readAnswerLine, classifyWithDetector, offerFrontendSkills,
-  CODEX_DISCLOSURE, CODEX_RETRUST, FRONTEND_TARGETS,
+  CODEX_ALSO_DISCLOSURE, CODEX_DISCLOSURE, CODEX_RETRUST, FRONTEND_TARGETS,
 } from '../../lib/installer/frontend-skills.mjs';
 
 const RM = { recursive: true, force: true, maxRetries: 10, retryDelay: 200 };
@@ -485,8 +485,13 @@ describe('Codex target [FEAT-087]', () => {
     expect(CODEX_DISCLOSURE).toContain('.agents/skills/');
     expect(CODEX_DISCLOSURE).toContain(CODEX_RETRUST);
     const both = [];
-    offer(tempDir(), { isInteractive: true, ask: (q) => { both.push(q); return 'n'; }, alsoDisclose: CODEX_DISCLOSURE });
-    expect(both).toEqual([DISCLOSURE + CODEX_DISCLOSURE + CONSENT_PROMPT]);
+    offer(tempDir(), { isInteractive: true, ask: (q) => { both.push(q); return 'n'; }, alsoDisclose: CODEX_ALSO_DISCLOSURE });
+    expect(both).toEqual([DISCLOSURE + CODEX_ALSO_DISCLOSURE + CONSENT_PROMPT]);
+    const lines = both[0].trim().split('\n');
+    expect(new Set(lines).size).toBe(lines.length);
+    expect(both[0].split('impeccable.style')).toHaveLength(2);
+    expect(CODEX_ALSO_DISCLOSURE).toContain('~/.impeccable/bin');
+    expect(CODEX_ALSO_DISCLOSURE).toContain(CODEX_RETRUST);
   });
   it('names Codex in the declined lines and the manual commands', () => {
     const result = codexOffer(tempDir(), { isInteractive: false });
