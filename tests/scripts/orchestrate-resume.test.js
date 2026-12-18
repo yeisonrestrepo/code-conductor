@@ -575,7 +575,7 @@ describe('resume verb [FEAT-055]', () => {
     expect(envelopeText()).toBe(env);
   });
 
-  it('[BUG-124] resume refuses two different ids with exit 2 and writes nothing', () => {
+  it('[#538] resume refuses two different ids with exit 2 and writes nothing', () => {
     built(1);
     haltAgentMissing();
     const before = runBytes();
@@ -593,7 +593,7 @@ describe('resume verb [FEAT-055]', () => {
     ['equal ids', 'same', { CODEX_SESSION_ID: 'same' }, 'same'],
     ['an empty Codex id', 'sess-1', { CODEX_SESSION_ID: '' }, 'sess-1'],
     ['an empty Claude Code id', '', { CODEX_SESSION_ID: 'codex-1' }, 'codex-1'],
-  ])('[BUG-124] resume binds the run with %s', (_, sid, env, bound) => {
+  ])('[#538] resume binds the run with %s', (_, sid, env, bound) => {
     built(1);
     haltAgentMissing();
     const r = orch(['resume'], { sid, env });

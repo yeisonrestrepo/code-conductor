@@ -373,7 +373,7 @@ describe('committed Codex skills (BUG-117)', () => {
     const text = read('cc-orchestrate/SKILL.md');
     for (const phrase of ['## On Codex', '`.git` is read-only in the default sandbox', 'If approvals are off or it is refused', 'not covered for no network access in the Codex sandbox']) expect(text).toContain(phrase);
   });
-  it('cc-orchestrate gives PowerShell forms with no nested shell, and stops on two different session ids (FEAT-088, BUG-124)', () => {
+  it('cc-orchestrate gives PowerShell forms with no nested shell, and stops on two different session ids (FEAT-088, #538)', () => {
     const text = read('cc-orchestrate/SKILL.md');
     expect(text).not.toMatch(/bash -c '/);
     expect(text).toContain("`--known-failure 'tests/x.test.js > suite'`");

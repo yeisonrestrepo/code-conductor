@@ -1,8 +1,8 @@
-# BUG-124: refuse a run when the two session ids differ
+# Issue #538: refuse a run when the two session ids differ
 
 **Status:** Approved 2026-12-18 by the owner (behavior of issue #538)
 
-**Item:** `[BUG-124]`, intake of issue #538. Replaces the warning of FEAT-088 (D1, AC10).
+**Item:** issue #538. Replaces the warning of FEAT-088 (D1, AC10).
 
 ## Problem
 

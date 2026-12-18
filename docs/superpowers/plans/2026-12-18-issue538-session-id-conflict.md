@@ -1,6 +1,6 @@
-# BUG-124: implementation plan
+# Issue #538: implementation plan
 
-**Spec:** `docs/superpowers/specs/2026-12-18-bug124-session-id-conflict-design.md`
+**Spec:** `docs/superpowers/specs/2026-12-18-issue538-session-id-conflict-design.md`
 
 ### Task 1: refuse the conflict
 

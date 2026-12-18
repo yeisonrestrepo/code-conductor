@@ -9,7 +9,7 @@ export function sessionIdFrom(env = process.env) {
 }
 
 // Both variables are inherited, so nothing tells a Codex session inside a Claude Code terminal from the reverse, and a
-// run bound to the wrong id is one Guard 6 never enforces. BUG-124: start and resume refuse instead of picking one.
+// run bound to the wrong id is one Guard 6 never enforces. #538: start and resume refuse instead of picking one.
 export function sessionIdConflict(env = process.env) {
   const codex = (env.CODEX_SESSION_ID ?? '').trim();
   const claude = (env.CLAUDE_CODE_SESSION_ID ?? '').trim();

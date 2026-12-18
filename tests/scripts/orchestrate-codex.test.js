@@ -18,7 +18,7 @@ describe('session id on Codex [FEAT-088]', () => {
     expect(runFile().session_id).toBe('codex-1');
   });
 
-  it('[BUG-124] start refuses two different ids with exit 2 and writes nothing', () => {
+  it('[#538] start refuses two different ids with exit 2 and writes nothing', () => {
     agents(); configured()();
     const before = readdirSync(root, { recursive: true }).sort();
     const r = orch(['start', 'FEAT-011'], { sid: 'sess-1', env: { CODEX_SESSION_ID: 'codex-1' } });
@@ -28,7 +28,7 @@ describe('session id on Codex [FEAT-088]', () => {
     expect(readdirSync(root, { recursive: true }).sort()).toEqual(before);
   });
 
-  it('[BUG-124] start leaves another session\'s run as it was when the two ids differ', () => {
+  it('[#538] start leaves another session\'s run as it was when the two ids differ', () => {
     expect(startConfigured({ sid: 'old' }).status).toBe(0);
     const before = readFileSync(join(root, RUN_FILE), 'utf8');
     expect(orch(['start', 'FEAT-012'], { sid: 'sess-1', env: { CODEX_SESSION_ID: 'codex-1' } }).status).toBe(2);
@@ -40,7 +40,7 @@ describe('session id on Codex [FEAT-088]', () => {
     ['equal ids', 'same', { CODEX_SESSION_ID: 'same' }, 'same'],
     ['an empty Codex id', 'sess-1', { CODEX_SESSION_ID: '' }, 'sess-1'],
     ['an empty Claude Code id', '', { CODEX_SESSION_ID: 'codex-1' }, 'codex-1'],
-  ])('[BUG-124] start binds the run with %s', (_, sid, env, bound) => {
+  ])('[#538] start binds the run with %s', (_, sid, env, bound) => {
     const r = startConfigured({ sid, env });
     expect([r.status, r.err]).toEqual([0, '']);
     expect(runFile().session_id).toBe(bound);
