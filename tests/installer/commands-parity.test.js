@@ -318,15 +318,16 @@ describe('cc-orchestrate mirrors [FEAT-011 AC10]', () => {
       'security handed back build_executed; VERDICT: APPROVE; <n> finding(s) below <threshold> recorded; dependency=<ran|not-covered|disabled>; pre-existing findings, if any, are in .conductor/security-pre-existing.txt (owner only)',
       'never quote, summarize or count its content',
       'no longer blocks the run at any level',
-      'commit the updated `.claude/scripts/security-scan.mjs` before the next `start`',
+      'commit the updated `.claude/scripts/` before the next `start`',
       'end with the `SCANS:` line and one `VERDICT:` line',
+      'orchestrate: warning: CODEX_SESSION_ID and CLAUDE_CODE_SESSION_ID are both set and differ',
     ]) expect(text).toContain(phrase);
     // FEAT-079: the orchestrate walkthrough lives on the wiki's Orchestrator-Guide page.
     const guide = read('.github/wiki/pages/Orchestrator-Guide.md');
     for (const phrase of [
       '.conductor/security-pre-existing.txt',
       'no longer blocks the run at any level',
-      'commit the updated `.claude/scripts/security-scan.mjs` before the next `start`',
+      'commit the updated `.claude/scripts/` before the next `start`',
     ]) expect(guide).toContain(phrase);
   });
 

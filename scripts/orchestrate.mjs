@@ -16,7 +16,7 @@ import { DocLocationError, readTestSurface, resolveDocLocations } from './doc-lo
 import { instructionsFileName } from './instructions-file.mjs';
 import { DocsSyncError, docSurface } from './docs-sync.mjs';
 import { ReleaseError, loadProfile, releaseSurface } from './release.mjs';
-import { sessionIdFrom } from './session-env.mjs';
+import { sessionIdFrom, sessionIdWarning } from './session-env.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 
@@ -628,7 +628,8 @@ const scanRef = (root) => relative(root, join(HERE, 'security-scan.mjs')).split(
 
 // FEAT-088: Codex sets this variable to 1 in a command it runs with network access off, where no dependency audit
 // can reach its registry. The scan is then recorded, and reported, as not covered instead of failing the run.
-const networkOff = (env) => env.CODEX_SANDBOX_NETWORK_DISABLED === '1';
+// Without Codex's session id the variable is a leftover, and the audit stays on.
+const networkOff = (env) => env.CODEX_SANDBOX_NETWORK_DISABLED === '1' && (env.CODEX_SESSION_ID ?? '').trim() !== '';
 
 // FEAT-034: what the security seat will run, fixed at start so Guard 7 and the router read one record.
 function resolveSecurity(root, stack, { threshold, dependencyAudit }, env) {
@@ -1204,7 +1205,7 @@ const scanFailed = (reason) => new Halt('ORCH_SECURITY_SCAN_FAILED', `the local 
 async function importBaseScanner(file, path) {
   try { return await import(pathToFileURL(file).href); } catch (e) {
     if (e.code !== 'ERR_MODULE_NOT_FOUND') throw e;
-    throw scanFailed(`the base commit's ${path} imports a file that is not committed beside it; end this run, commit the updated ${posix.dirname(path)}/child-process.mjs, then start again`);
+    throw scanFailed(`the base commit's ${path} imports a file that is not committed beside it; end this run, commit the updated ${posix.dirname(path)}/, then start again`);
   }
 }
 
@@ -1223,7 +1224,7 @@ async function baseScan(root, security) {
     if (helper.status === 0) writeFileSync(join(dir, 'child-process.mjs'), helper.stdout);
     const scanner = await importBaseScanner(file, path);
     // C15: the normal upgrade path of a 1.48.0 project until its update is committed.
-    if (scanner.SCAN_CONTRACT !== 2) throw scanFailed(`the base commit's ${path} predates FEAT-059 (an install or update that is not committed); end this run, commit the updated ${path}, then start again`);
+    if (scanner.SCAN_CONTRACT !== 2) throw scanFailed(`the base commit's ${path} predates FEAT-059 (an install or update that is not committed); end this run, commit the updated ${posix.dirname(path)}/, then start again`);
     return scanner.scanChanges(root, security.base, security.threshold);
   } finally { rmSync(dir, { recursive: true, force: true }); }
 }
@@ -2144,6 +2145,9 @@ export async function cli(argv, env, cwd = process.cwd()) {
   try {
     if (!verbs[verb]) throw new Refusal('usage: orchestrate.mjs start|install|handback|approve|hash|review|delegate|resume|envelope|end');
     process.stdout.write((await verbs[verb]()) + '\n');
+    // The two verbs that bind a run to the session.
+    const warning = ['start', 'resume'].includes(verb) ? sessionIdWarning(env) : null;
+    if (warning) process.stderr.write(`orchestrate: warning: ${warning}\n`);
     return 0;
   } catch (e) {
     if (e instanceof Refusal) { process.stderr.write(`orchestrate: ${e.message}\n`); return 2; }

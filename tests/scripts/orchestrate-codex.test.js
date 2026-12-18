@@ -3,9 +3,9 @@
 import { describe, it, expect } from 'vitest';
 import { spawnSync } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, relative } from 'node:path';
 import { RUN_FILE } from '../../scripts/orchestrate.mjs';
-import { REPO_ROOT, agents, configured, envelope, orch, root, runFile } from '../helpers/orchestrate-fixture.js';
+import { REPO_ROOT, agents, configured, envelope, orch, root, runFile, say, script } from '../helpers/orchestrate-fixture.js';
 import { applyPatch, asSubagent, codexCall, patchText } from '../fixtures/codex-payloads.js';
 
 const SANDBOX = { CODEX_SANDBOX_NETWORK_DISABLED: '1' };
@@ -19,8 +19,10 @@ describe('session id on Codex [FEAT-088]', () => {
   });
 
   it('start binds to CODEX_SESSION_ID over an inherited CLAUDE_CODE_SESSION_ID', () => {
-    expect(startConfigured({ sid: 'sess-1', env: { CODEX_SESSION_ID: 'codex-1' } }).status).toBe(0);
+    const r = startConfigured({ sid: 'sess-1', env: { CODEX_SESSION_ID: 'codex-1' } });
+    expect(r.status).toBe(0);
     expect(runFile().session_id).toBe('codex-1');
+    expect(r.err).toMatch(/^orchestrate: warning: CODEX_SESSION_ID and CLAUDE_CODE_SESSION_ID are both set and differ; .*unset CODEX_SESSION_ID in that terminal/);
   });
 
   it('with neither id, start still halts ORCH_NO_SESSION_ID with the same reason', () => {
@@ -57,6 +59,13 @@ describe('inside the Codex sandbox [FEAT-088]', () => {
     expect(runFile().security).toMatchObject({ dependency: 'audit', audit_command: 'npm audit --json' });
   });
 
+  it('keeps the dependency scan when the sandbox variable is set without a Codex session id', () => {
+    lock();
+    const r = startConfigured({ env: SANDBOX });
+    expect(r.err).toBe('');
+    expect(runFile().security).toMatchObject({ dependency: 'audit', audit_command: 'npm audit --json' });
+  });
+
   it('names the cause when no temporary directory is writable', () => {
     const blocked = join(root, 'missing', 'tmp');
     const r = startConfigured({ env: { TMPDIR: blocked, TMP: blocked, TEMP: blocked } });
@@ -90,5 +99,31 @@ describe('a run started on Codex is enforced by the Codex guard [FEAT-088]', () 
     expect(judge(applyPatch(root, patchText('*** Add File: .conductor/handback/spec.txt', '+Done.')))).toBe('');
     expect(judge(applyPatch(root, patchText('*** Add File: src/x.js', '+1')))).toContain('ORCH_WRITE_DENIED');
     expect(judge(asSubagent(probe, 'mine'))).toContain('ORCH_NESTED_DISPATCH');
+  });
+
+  // The BUG-074 argument: a `>` and spaces that a nested `bash -c '...'` cuts, creating a file named `suite`.
+  const START = "start FEAT-011 --known-failure 'tests/x.test.js > suite'";
+  it('allows the two PowerShell forms the skill gives', () => {
+    layHooks();
+    for (const command of [`node .claude/scripts/orchestrate.mjs ${START}`, 'cmd /c "node .claude/scripts/orchestrate.mjs handback spec < .conductor/handback/spec.txt"']) {
+      expect(judge(codexCall(root, 'Bash', { command }))).toBe('');
+    }
+  });
+
+  it.skipIf(process.platform !== 'win32')('the PowerShell forms pass the exact value and the hand-back file, and create no file', () => {
+    agents();
+    configured()();
+    const env = { ...process.env, CODEX_SESSION_ID: 'codex-1' };
+    delete env.CLAUDE_CODE_SESSION_ID;
+    const ps = (command) => spawnSync('powershell', ['-NoProfile', '-Command', command], { cwd: root, encoding: 'utf8', env });
+    const rel = relative(root, script).split('\\').join('/');
+    expect(ps(`node ${rel} ${START}`)).toMatchObject({ status: 0, stderr: '' });
+    expect(runFile().known_failures).toEqual(['tests/x.test.js > suite']);
+    expect(existsSync(join(root, 'suite'))).toBe(false);
+    expect(ps(`node ${rel} install spec`).status).toBe(0);
+    mkdirSync(join(root, '.conductor', 'handback'), { recursive: true });
+    writeFileSync(join(root, '.conductor', 'handback', 'spec.txt'), say('spec', 'boundary_routed'));
+    expect(ps(`cmd /c "node ${rel} handback spec < .conductor/handback/spec.txt"`)).toMatchObject({ status: 0 });
+    expect(runFile().handbacks.map((h) => h.role)).toEqual(['spec']);
   });
 });

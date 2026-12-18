@@ -1,6 +1,6 @@
 // FEAT-088: scripts/session-env.mjs picks the session id of the harness that runs the agent.
 import { describe, it, expect } from 'vitest';
-import { sessionIdFrom } from '../../scripts/session-env.mjs';
+import { sessionIdFrom, sessionIdWarning } from '../../scripts/session-env.mjs';
 
 describe('sessionIdFrom [FEAT-088]', () => {
   it.each([
@@ -13,5 +13,19 @@ describe('sessionIdFrom [FEAT-088]', () => {
     ['a Codex id is trimmed', { CODEX_SESSION_ID: ' cx-1\n' }, 'cx-1'],
   ])('%s', (_name, env, expected) => {
     expect(sessionIdFrom(env)).toBe(expected);
+  });
+});
+
+describe('sessionIdWarning [FEAT-088]', () => {
+  it('names both variables and the fix when both ids are set and differ', () => {
+    const text = sessionIdWarning({ CLAUDE_CODE_SESSION_ID: 'cc-1', CODEX_SESSION_ID: 'cx-1' });
+    expect(text).toContain('CODEX_SESSION_ID and CLAUDE_CODE_SESSION_ID are both set and differ');
+    expect(text).toContain('unset CODEX_SESSION_ID in that terminal');
+  });
+  it.each([
+    [{}], [{ CLAUDE_CODE_SESSION_ID: 'cc-1' }], [{ CODEX_SESSION_ID: 'cx-1' }],
+    [{ CLAUDE_CODE_SESSION_ID: 'same', CODEX_SESSION_ID: 'same' }], [{ CLAUDE_CODE_SESSION_ID: 'cc-1', CODEX_SESSION_ID: ' ' }],
+  ])('says nothing for %j', (env) => {
+    expect(sessionIdWarning(env)).toBeNull();
   });
 });

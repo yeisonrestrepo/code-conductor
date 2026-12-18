@@ -845,7 +845,7 @@ describe('security seat [FEAT-034]', () => {
     driveTo('security', { prep: () => { fixtureGit('rm', '-q', '--cached', '.claude/scripts/child-process.mjs'); fixtureGit('commit', '-qm', 'untrack'); } });
     const r = securityPass();
     expect(r.status).toBe(1);
-    expect(r.err).toBe("ORCH_SECURITY_SCAN_FAILED: the local scans cannot be re-run: the base commit's .claude/scripts/security-scan.mjs imports a file that is not committed beside it; end this run, commit the updated .claude/scripts/child-process.mjs, then start again");
+    expect(r.err).toBe("ORCH_SECURITY_SCAN_FAILED: the local scans cannot be re-run: the base commit's .claude/scripts/security-scan.mjs imports a file that is not committed beside it; end this run, commit the updated .claude/scripts/, then start again");
   });
 
   it('L4c [FEAT-088] the re-run takes child-process.mjs from the base too: an edited work-tree copy changes nothing', () => {
