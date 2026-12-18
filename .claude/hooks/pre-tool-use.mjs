@@ -466,8 +466,9 @@ const codexRole = (payload) => (conductorShell(payload) && typeof payload.agent_
 const AR_NOT_PLAIN = { posix: /[;&|<>\n\r`$(){}*?[\\]/, powershell: /[;&|<>\n\r`$(){}*?[]/ };
 const AR_TOKEN = /\s*(?:'([^']*)'|"([^"]*)"|([^\s'"]+))(?=\s|$)/y;
 const AR_COUNT = /^[1-9][0-9]*$/;
-// PowerShell's argument mode reads a bare word shaped like a number literal as that number, so `gc 0x10`
-// opens the file 16. The union of the literal forms of Windows PowerShell 5.1 and PowerShell 7 (BUG-122).
+// PowerShell's argument mode parses a bare word shaped like a number literal as that number. Windows PowerShell 5.1
+// still opens the file of the literal name; PowerShell 7 is not measured, so a role quotes it. The union of both
+// versions' literal forms (BUG-122). The adapter's copy has no such rule: it restricts, so it must see the read.
 const AR_PS_NUMBER = /^[+-]?(?:0x[0-9a-f]+|0b[01]+|(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:e[+-]?[0-9]+)?)(?:[dlnsuy]|u[lsy]|lu)?(?:[kmgtp]b)?$/i;
 
 // `bare` says per word whether it was written unquoted; only PowerShell's file operand cares.
@@ -534,7 +535,7 @@ function arSetOnce(read, key, value) {
   return true;
 }
 
-// A bare file operand shaped like a number is a number to PowerShell and opens another file (BUG-122).
+// A bare file operand shaped like a number is a miss: a role must quote it (BUG-122).
 const arPsFile = (read, token, bare) => !(bare && AR_PS_NUMBER.test(token)) && arSetOnce(read, 'token', token);
 
 // Tokens consumed by one parameter or positional, or null when it is not a form we recognise.

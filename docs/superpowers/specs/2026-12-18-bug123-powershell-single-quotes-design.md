@@ -6,6 +6,10 @@
 software factory. Stacked on `[BUG-122]` (PR #527), which handles bare numbers and changes the same
 grammar.
 
+**Owner's decisions (2026-12-18, PR #533):** approved (1) the extra limits for roles: `type` only without
+options and with `\`, `=` only inside double quotes, no `~` followed by a digit; and (2) fixing here the side
+effect of PR #527 described below.
+
 ## Problem
 
 On Codex a conductor role may make one plain read of one project file (FEAT-089). Guard 7 takes the
@@ -65,12 +69,19 @@ The text for a command that is not a read says to quote with double quotes only,
 about number-shaped names in it says the same. A single-quoted number, which BUG-122 accepts, is
 now denied with the double-quote reason.
 
-### `conductor-guard.mjs` does not change
+### `conductor-guard.mjs`: bare numbers are reads again
 
 The adapter's `shellRead` **restricts**: a command it recognises gets an extra `Read` check (Guards 1
 and 4), and one it does not recognise gets Guard 3 alone. Refusing a single quote there would drop
 that check for the main session, which may use single quotes. For a role, the adapter sends the Bash
 call to Guard 7 first, so the denial holds end to end.
+
+PR #527 made `shellRead` return nothing for a bare number, so the main session's `gc 2026` skipped Guards 1
+and 4. The file returns to its text before that PR: the command is a read of the literally named file. On
+Windows PowerShell 5.1, `Get-Content`, `type` and `-LiteralPath` with `0x10`, `1e3`, `1kb`, `010`, `1.0`,
+`1.50d` and `1dkb` all opened the literal name, with the file named by the value (`16`, `1000`, ...) also
+present. PowerShell 7 was not measured. The role's allowance keeps its denial, and the grammar parity test lists
+this as the one PowerShell difference.
 
 ## Acceptance Criteria
 
@@ -80,10 +91,12 @@ call to Guard 7 first, so the denial holds end to end.
 - [ ] AC3b: `type` with `/`, and a name holding `~` and a digit, are denied; the `\` form is allowed.
 - [ ] AC4: every command in a role's Guard 1 denial is itself allowed for that role.
 - [ ] AC5: posix verdicts and the main session's texts do not change.
+- [ ] AC6: for the main session `gc 2026`, `-Path 2026` and `-LiteralPath 2026` are judged by Guards 1 and 4;
+      a limit of 150 or fewer, or a short file, is allowed. A role is still told to quote the name.
 
 ## Out of Scope
 
-- Bare numbers (BUG-122).
+- The role's denial of bare numbers (BUG-122), kept as it is.
 - Under `cmd.exe`, `cat`, `gc` and `Get-Content` are not built in, so it would look for a program of
   that name, the current directory first. A repository holding `cat.bat` could then run code. This
   follows from `cmd.exe` running the command at all, not from one token, and needs its own decision.

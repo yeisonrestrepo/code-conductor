@@ -4,8 +4,8 @@
 file it checked, and every denial names a command the role may run.
 
 **Architecture:** new checks beside `READ_CHAR_RULES` in `project-template/.claude/hooks/pre-tool-use.mjs`, copied
-byte for byte to `.claude/hooks/pre-tool-use.mjs`. The grammar block (BUG-122, PR #527, on which this is stacked) and
-`conductor-guard.mjs` do not change.
+byte for byte to `.claude/hooks/pre-tool-use.mjs`. The grammar block (BUG-122, PR #527) does not change.
+`conductor-guard.mjs` returns to its text before PR #527, so the main session's bare numbers are judged again.
 
 **Spec:** `docs/superpowers/specs/2026-12-18-bug123-powershell-single-quotes-design.md`
 
