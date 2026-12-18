@@ -172,6 +172,7 @@
     "tests/hooks/guard4.test.js > Guard 4 — Read blocker for node_modules/ row16: denies with PATH restricted to an empty dir",
     "tests/hooks/verbosity-remind.test.js > verbosity-remind hooks T-14: traversal cap=40 blocks verbosity.md 45 levels above; HOME fallback emits MIN",
     "tests/hooks/verbosity-remind.test.js > verbosity-remind hooks row13: unreadable project hook -> global retains authority",
+    "tests/installer/codex-hook-links.test.js > Codex-only hooks write through no link (FEAT-085) append to and truncate no file that the hook log links to",
     "tests/installer/deploy.test.js > deployProject: OpenCode plugin (FEAT-048) [BUG-069] leaves the host plugin untouched and says nothing installed when the backup fails",
     "tests/installer/deploy.test.js > deployProject: OpenCode plugin (FEAT-048) [BUG-087] leaves the symlink and its target alone and says nothing installed when the link cannot be removed",
     "tests/installer/deploy.test.js > deployProject: OpenCode plugin (FEAT-048) [BUG-088] escapes C1 control characters and keeps printable non-ASCII in the replaced-symlink warning",
