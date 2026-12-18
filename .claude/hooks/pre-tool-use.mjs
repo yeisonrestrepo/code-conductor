@@ -466,20 +466,26 @@ const codexRole = (payload) => (conductorShell(payload) && typeof payload.agent_
 const AR_NOT_PLAIN = { posix: /[;&|<>\n\r`$(){}*?[\\]/, powershell: /[;&|<>\n\r`$(){}*?[]/ };
 const AR_TOKEN = /\s*(?:'([^']*)'|"([^"]*)"|([^\s'"]+))(?=\s|$)/y;
 const AR_COUNT = /^[1-9][0-9]*$/;
+// PowerShell's argument mode reads a bare word shaped like a number literal as that number, so `gc 0x10`
+// opens the file 16. The union of the literal forms of Windows PowerShell 5.1 and PowerShell 7 (BUG-122).
+const AR_PS_NUMBER = /^[+-]?(?:0x[0-9a-f]+|0b[01]+|(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:e[+-]?[0-9]+)?)(?:[dlnsuy]|u[lsy]|lu)?(?:[kmgtp]b)?$/i;
 
+// `bare` says per word whether it was written unquoted; only PowerShell's file operand cares.
 function arTokens(command, shell) {
   const text = command.trim();
   if (text === '' || AR_NOT_PLAIN[shell].test(text)) return null;
   const re = new RegExp(AR_TOKEN.source, 'y');
   const tokens = [];
+  const bare = [];
   while (re.lastIndex < text.length) {
     const m = re.exec(text);
     if (!m) return null;
     const token = m[1] ?? m[2] ?? m[3];
     if (token === '' || token.startsWith('~')) return null;
     tokens.push(token);
+    bare.push(m[3] !== undefined);
   }
-  return tokens;
+  return { tokens, bare };
 }
 
 const arIsOperand = (t) => t !== undefined && !t.startsWith('-');
@@ -528,23 +534,28 @@ function arSetOnce(read, key, value) {
   return true;
 }
 
+// A bare file operand shaped like a number is a number to PowerShell and opens another file (BUG-122).
+const arPsFile = (read, token, bare) => !(bare && AR_PS_NUMBER.test(token)) && arSetOnce(read, 'token', token);
+
 // Tokens consumed by one parameter or positional, or null when it is not a form we recognise.
-function arPsStep(read, token, next) {
-  if (!token.startsWith('-')) return arSetOnce(read, 'token', token) ? 1 : null;
+function arPsStep(read, tokens, bare, i) {
+  const token = tokens[i];
+  const next = tokens[i + 1];
+  if (!token.startsWith('-')) return arPsFile(read, token, bare[i]) ? 1 : null;
   const name = token.toLowerCase();
   if (name === '-raw') return 1;
   if (name === '-encoding') return next === undefined ? null : 2;
-  if (name === '-path' || name === '-literalpath') return arIsOperand(next) && arSetOnce(read, 'token', next) ? 2 : null;
+  if (name === '-path' || name === '-literalpath') return arIsOperand(next) && arPsFile(read, next, bare[i + 1]) ? 2 : null;
   if (AR_PS_LIMITS.includes(name)) return AR_COUNT.test(next ?? '') && arSetOnce(read, 'limit', Number(next)) ? 2 : null;
   return null;
 }
 
 // Parameter abbreviations are not recognised: a miss is a denial here.
-function arPs(tokens) {
+function arPs(tokens, bare) {
   if (!AR_PS_READERS.includes(tokens[0].toLowerCase())) return null;
   const read = {};
   for (let i = 1; i < tokens.length;) {
-    const used = arPsStep(read, tokens[i], tokens[i + 1]);
+    const used = arPsStep(read, tokens, bare, i);
     if (used === null) return null;
     i += used;
   }
@@ -552,9 +563,9 @@ function arPs(tokens) {
 }
 
 function allowanceGrammar(command, shell) {
-  const tokens = arTokens(command, shell);
-  if (!tokens) return null;
-  return shell === 'powershell' ? arPs(tokens) : arPosix(tokens);
+  const lexed = arTokens(command, shell);
+  if (!lexed) return null;
+  return shell === 'powershell' ? arPs(lexed.tokens, lexed.bare) : arPosix(lexed.tokens);
 }
 // ── end of the read allowance grammar ──
 
@@ -564,7 +575,7 @@ const NOT_A_READ = Symbol('not a read');
 const READ_TAIL = 'a file over 150 lines 150 lines at a time';
 const READ_FORMS = {
   posix: `cat <file>, cat -n <file>, head [-n N] <file>, tail [-n N] <file> or sed -n 'A,Bp' <file>, alone, with no pipe, redirection or other command; ${READ_TAIL}`,
-  powershell: `Get-Content <file> (or gc, cat), with -TotalCount, -Head, -First, -Tail or -Last N, -Raw or -Encoding <name>, or type <file> with no option, alone, with no pipe or other command, quoting only with double quotes; ${READ_TAIL}`,
+  powershell: `Get-Content <file> (or gc, cat), with -TotalCount, -Head, -First, -Tail or -Last N, -Raw or -Encoding <name>, or type <file> with no option, alone, with no pipe or other command, quoting only with double quotes; a file name PowerShell reads as a number, such as 0x10 or 1kb, goes in double quotes; ${READ_TAIL}`,
 };
 
 const noShellDenial = (role, shell) => deny(`Guard 7: ROLE_SHELL_DENIED: ${role} has no shell. On Codex, ${role} may read one file inside the project with: ${READ_FORMS[shell]}.`, 'ROLE_SHELL_DENIED');
@@ -605,7 +616,7 @@ function readCharDenial(command, shell) {
 
 // Runs only on a command the grammar took as a read, so its tokens are known to be valid.
 function psReadDenial(command) {
-  const tokens = arTokens(command, 'powershell');
+  const { tokens } = arTokens(command, 'powershell');
   if (tokens[0].toLowerCase() === 'type' && tokens.length > 2) {
     return readDenied('cmd.exe opens every word after type as a file; use Get-Content for a read with options.');
   }
