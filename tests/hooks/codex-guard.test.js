@@ -584,6 +584,34 @@ describe('Codex adapter: the measured shell rows (FEAT-090, AC1-AC3)', () => {
   });
 });
 
+// BUG-126: a main-session shell read through an 8.3 alias of node_modules reaches Guard 4 as a Read and is
+// judged on its real path. A junction named like the alias stands in for it on every leg.
+function shortNameProject() {
+  const dir = scaffold();
+  writeLines(dir, 'real/node_modules/a.js', 3);
+  writeLines(dir, 'docs~1/a.js', 3);
+  mkdirSync(join(dir, 'link'));
+  symlinkSync(join(dir, 'real', 'node_modules'), join(dir, 'link', 'NODE_M~1'), 'junction');
+  return dir;
+}
+const shortNameVerdict = (dir, cwd, command, shell) =>
+  forcedDecision(dir, codexCall(dir, 'Bash', { command }, { cwd }), PLATFORM[shell]);
+
+describe('Codex adapter: Windows short names (BUG-126)', () => {
+  it.each([['posix', 'cat NODE_M~1/a.js'], ['powershell', 'gc NODE_M~1\\a.js']])(
+    'AC2 %s: %s is denied by Guard 4', (shell, command) => {
+      const dir = shortNameProject();
+      const res = shortNameVerdict(dir, join(dir, 'link'), command, shell);
+      expect(res.decision).toBe('deny');
+      expect(res.reason).toContain('Guard 4: direct reads of node_modules/');
+    });
+  it.each([['posix', 'cat docs~1/a.js'], ['powershell', 'gc docs~1\\a.js']])(
+    'AC3 %s: %s is allowed', (shell, command) => {
+      const dir = shortNameProject();
+      expect(shortNameVerdict(dir, dir, command, shell).decision).toBe('allow');
+    });
+});
+
 describe('Codex adapter: bounded forms pass (FEAT-090, AC4)', () => {
   const rows = [
     ['posix', "sed -n '1,120p' big.txt"], ['posix', 'head -n 100 big.txt'], ['posix', 'head big.txt'],

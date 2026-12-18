@@ -160,8 +160,8 @@ Per CI leg (`tools/skip-baseline.json` keys unchanged; no new skip on any leg):
 - Test: `tests/hooks/guard4.test.js`
 - Test: `tests/hooks/codex-guard.test.js`
 
-- [ ] [T-001] Task 1: the BUG-126 tests
-  - [ ] [T-001-A] Modify `tests/hooks/guard4.test.js`. Imports: `describe, it, expect` gains `afterAll`; the `fs`
+- [X] [T-001] Task 1: the BUG-126 tests
+  - [X] [T-001-A] Modify `tests/hooks/guard4.test.js`. Imports: `describe, it, expect` gains `afterAll`; the `fs`
     import becomes `{ existsSync, mkdirSync, mkdtempSync, realpathSync, rmdirSync, rmSync, symlinkSync, writeFileSync }`.
     Append after the closing `})` of the existing describe, verbatim:
 
@@ -225,7 +225,7 @@ Per CI leg (`tools/skip-baseline.json` keys unchanged; no new skip on any leg):
 
     On POSIX `aliasRead` starts with `/`, so the `//` row strips it before prefixing; on Windows it starts with a
     drive letter and the row is `//C:/…`, a UNC path. Depends on nothing.
-  - [ ] [T-001-B] Modify `tests/hooks/codex-guard.test.js`: insert directly after the closing `});` of
+  - [X] [T-001-B] Modify `tests/hooks/codex-guard.test.js`: insert directly after the closing `});` of
     `describe('Codex adapter: the measured shell rows (FEAT-090, AC1-AC3)', …)` and before
     `describe('Codex adapter: bounded forms pass (FEAT-090, AC4)', …)`, verbatim. It reuses `scaffold`, `writeLines`,
     `forcedDecision`, `codexCall`, `PLATFORM`, `join` and `symlinkSync`, all already in scope; no import changes.
@@ -261,11 +261,11 @@ Per CI leg (`tools/skip-baseline.json` keys unchanged; no new skip on any leg):
     ```
 
     `mkdirSync` and `symlinkSync` are in the file's `node:fs` import already (line 3). Depends on nothing.
-  - [ ] [T-001-C] Run `npx vitest run tests/hooks/guard4.test.js -t "BUG-126"`. Expected: the first Test predictions
+  - [X] [T-001-C] Run `npx vitest run tests/hooks/guard4.test.js -t "BUG-126"`. Expected: the first Test predictions
     table (1 failed, 8 passed). Any other result halts the task. Depends on T-001-A.
-  - [ ] [T-001-D] Run `npx vitest run tests/hooks/codex-guard.test.js -t "BUG-126"`. Expected: the second table
+  - [X] [T-001-D] Run `npx vitest run tests/hooks/codex-guard.test.js -t "BUG-126"`. Expected: the second table
     (2 failed, 2 passed). Any other result halts the task. Depends on T-001-B.
-  - [ ] [T-001-E] `git add -u tests/hooks/guard4.test.js tests/hooks/codex-guard.test.js docs/superpowers/plans/2026-12-18-bug126-guard-4-does-not-recognise-windows-8-3-short.md`.
+  - [X] [T-001-E] `git add -u tests/hooks/guard4.test.js tests/hooks/codex-guard.test.js docs/superpowers/plans/2026-12-18-bug126-guard-4-does-not-recognise-windows-8-3-short.md`.
     Depends on T-001-A to T-001-D.
 
 ### Task 2: the real-path check in Guard 4
@@ -274,39 +274,39 @@ Per CI leg (`tools/skip-baseline.json` keys unchanged; no new skip on any leg):
 - Modify: `project-template/.claude/hooks/pre-tool-use.mjs`
 - Modify: `.claude/hooks/pre-tool-use.mjs`
 
-- [ ] [T-002] Task 2: the hook
-  - [ ] [T-002-A] Modify `project-template/.claude/hooks/pre-tool-use.mjs` per Decisions 1 to 3: the header comment,
+- [X] [T-002] Task 2: the hook
+  - [X] [T-002-A] Modify `project-template/.claude/hooks/pre-tool-use.mjs` per Decisions 1 to 3: the header comment,
     the body of `guard4BlockedRead`, and the helpers under it. Nothing else in the file changes. Depends on T-001-E.
-  - [ ] [T-002-B] Copy it byte for byte: `cp project-template/.claude/hooks/pre-tool-use.mjs .claude/hooks/pre-tool-use.mjs`
+  - [X] [T-002-B] Copy it byte for byte: `cp project-template/.claude/hooks/pre-tool-use.mjs .claude/hooks/pre-tool-use.mjs`
     (the sandbox cannot write under `.claude/` from Bash; there, write the same content with the Write tool), then
     `cmp` the two files. Expected: identical (AC6). Depends on T-002-A.
-  - [ ] [T-002-C] Check `guard4BlockedRead` and `resolvesIntoBlocked`: at most 30 lines each, flat (code-simplifier).
+  - [X] [T-002-C] Check `guard4BlockedRead` and `resolvesIntoBlocked`: at most 30 lines each, flat (code-simplifier).
     Depends on T-002-A.
-  - [ ] [T-002-D] Run `npx vitest run tests/hooks/guard4.test.js -t "BUG-126"` and
+  - [X] [T-002-D] Run `npx vitest run tests/hooks/guard4.test.js -t "BUG-126"` and
     `npx vitest run tests/hooks/codex-guard.test.js -t "BUG-126"`. Expected: 9 passed and 4 passed. Depends on T-002-B.
-  - [ ] [T-002-E] Run `npx vitest run tests/hooks/guard4.test.js tests/hooks/codex-guard.test.js tests/hooks/guard-shell-read.test.js tests/hooks/guard7.test.js tests/hooks/flow-events.test.js tests/hooks/pre-tool-use-contract.test.js tests/installer/templates.test.js`.
+  - [X] [T-002-E] Run `npx vitest run tests/hooks/guard4.test.js tests/hooks/codex-guard.test.js tests/hooks/guard-shell-read.test.js tests/hooks/guard7.test.js tests/hooks/flow-events.test.js tests/hooks/pre-tool-use-contract.test.js tests/installer/templates.test.js`.
     Expected: all pass, the 19 recorded Guard 4 rows unchanged (AC6), skipped sets unchanged. Depends on T-002-D.
-  - [ ] [T-002-F] Run `git diff --stat origin/main -- project-template/.codex project-template/.opencode project-template/.agents lib tools`.
+  - [X] [T-002-F] Run `git diff --stat origin/main -- project-template/.codex project-template/.opencode project-template/.agents lib tools`.
     Expected: empty (spec, Out of Scope). Depends on T-002-A.
-  - [ ] [T-002-G] `git add -u project-template/.claude/hooks/pre-tool-use.mjs .claude/hooks/pre-tool-use.mjs docs/superpowers/plans/2026-12-18-bug126-guard-4-does-not-recognise-windows-8-3-short.md`.
+  - [X] [T-002-G] `git add -u project-template/.claude/hooks/pre-tool-use.mjs .claude/hooks/pre-tool-use.mjs docs/superpowers/plans/2026-12-18-bug126-guard-4-does-not-recognise-windows-8-3-short.md`.
     Depends on T-002-A to T-002-F.
 
 ### Task 3: full suite and the build commit
 
-- [ ] [T-003] Task 3: verify and commit
-  - [ ] [T-003-A] Run `npm test`. Expected: exit 0, no failure, the same skipped set as before. Depends on T-002-G.
-  - [ ] [T-003-B] `git add -u docs/superpowers/plans/2026-12-18-bug126-guard-4-does-not-recognise-windows-8-3-short.md`.
+- [X] [T-003] Task 3: verify and commit
+  - [X] [T-003-A] Run `npm test`. Expected: exit 0, no failure, the same skipped set as before. Depends on T-002-G.
+  - [X] [T-003-B] `git add -u docs/superpowers/plans/2026-12-18-bug126-guard-4-does-not-recognise-windows-8-3-short.md`.
     Depends on T-003-A.
-  - [ ] [T-003-C] Commit (runner): `fix: Guard 4 judges a possible Windows 8.3 short name on its real path [BUG-126]`.
+  - [X] [T-003-C] Commit (runner): `fix: Guard 4 judges a possible Windows 8.3 short name on its real path [BUG-126]`.
     Depends on T-003-B.
 
 ## Test list
 
-- [ ] [T-101] `tests/hooks/guard4.test.js` (Task 1): a `Read` through a junction named `NODE_M~1` denied (AC1); a real
+- [X] [T-101] `tests/hooks/guard4.test.js` (Task 1): a `Read` through a junction named `NODE_M~1` denied (AC1); a real
   `docs~1` folder allowed (AC3); a real 8.3 alias denied where it exists, else allowed (AC4); a missing `~1` path
   allowed, two network paths and a `//` local root path allowed unresolved (AC5); the `\\?\` and `//?/` prefixed
   junction path denied on Windows, allowed elsewhere (AC5b); the 19 recorded rows untouched (AC6).
-- [ ] [T-102] `tests/hooks/codex-guard.test.js` (Task 1): `cat NODE_M~1/a.js` (posix) and `gc NODE_M~1\a.js`
+- [X] [T-102] `tests/hooks/codex-guard.test.js` (Task 1): `cat NODE_M~1/a.js` (posix) and `gc NODE_M~1\a.js`
   (powershell) denied by Guard 4 (AC2); `cat docs~1/a.js` and `gc docs~1\a.js` allowed (AC3).
 
 ## Commit order
