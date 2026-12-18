@@ -53,11 +53,12 @@ candidate of `doc-locations.mjs` is dropped, since a Codex project keeps no docu
 #484 (PR #499) moves the Codex rules to `AGENTS.md` and deferred one case to this issue: the shared Claude Code
 commands such as `/cc-stack` ship from `global/commands/` to `~/.claude/commands/` and write `- Specs:` and
 `- Plans:` to `CLAUDE.md`, which a Codex project ignores once `AGENTS.md` holds the block. A Codex-only install
-installs no shared commands, so its skill renders are the only writers, and the Codex-only skill render maps every
-`CLAUDE.md` to `AGENTS.md` (`toCodexSkill`); a test pins that no rendered skill names `CLAUDE.md` and that `cc-stack`
-writes both lines to `AGENTS.md`. Once #499 is merged, its own render already says `AGENTS.md` and this rule is a
-no-op; its `installAgentsMd` is then ported into `deployCodexProject`, which until then still writes the root rules
-file as `CLAUDE.md`. Scripts keep their own lookup, which #484 owns.
+installs no shared commands, so its skill renders are the only writers, and #499's render already names `AGENTS.md`
+in every skill; the path rules leave that name alone, and a test pins that no rendered skill names `CLAUDE.md` and
+that `cc-stack` writes both lines to `AGENTS.md`. The Codex-only path calls #499's `installAgentsMd` with the path
+render, so `AGENTS.md` carries the Codex layout while a kept `CLAUDE.md` keeps its own block in the Claude Code
+layout and gains the `@AGENTS.md` import. #499's security rule holds unchanged: no field is carried from `CLAUDE.md`
+through an `AGENTS.md` that resolves outside the project. Scripts keep their own lookup, which #484 owns.
 
 The rendered adapter `.codex/hooks/conductor-guard.mjs` points only at `.codex/hooks/pre-tool-use.mjs`. There is no
 fallback to `.claude/hooks/`: a fallback to a writable folder would let an agent plant a guard of its own after the
@@ -145,13 +146,15 @@ memory copy skips a source that is a symlink.
 10. The release profile `.claude/release-profile.json` renders to `.conductor/memory/release-profile.json`.
 11. An existing plain `.conductor/` ignore line outside the managed block is reported, not edited; the block's own
     line is rewritten in place.
-12. The `.claude/` paths inside the merged instructions file are rendered too; its file name stays `CLAUDE.md` until
-    #484 lands.
+12. The `.claude/` paths inside the merged instructions file are rendered too; since #484 landed that file is
+    `AGENTS.md`.
 13. `.claude/agents`, `.claude/skills`, `.claude/settings.json` and `.claude/flow-status.mjs` mentions in the skills
     and scripts are left for #486: Codex has no band agents or Claude Code settings to point them at.
 
 14. `--profile` on a Codex-only install selects the project text but is not recorded, since the record lives in
-    `.claude/conductor.json` (FEAT-084 landed after this spec was approved).
+    `.claude/conductor.json` (FEAT-084 landed after this spec was approved). The profile resolver `profile.mjs` is not
+    shipped to `.codex/`, so the guard and the verbosity hook resolve strict on a Codex-only install, and a
+    `.claude/conductor.json` an agent plants in the writable workspace cannot turn a budget-guard deny into an ask.
 
 ## Open risks
 
@@ -159,4 +162,3 @@ memory copy skips a source that is a symlink.
   openai/codex#19846, as in the issue.
 - The rule table is text substitution over code. The pinned leftover list catches a new path; a rewrite that is
   wrong but still parses is caught only by the behavioural tests (the guard and the root resolvers).
-- #484 edits the same root-file loop in `deploy.mjs`; the Codex-only function will need its rename too.

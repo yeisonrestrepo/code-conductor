@@ -131,7 +131,6 @@ const SPEC_COPIES = [
   ...SPEC_MIRRORS,
   'project-template/.agents/workflows/cc-spec.md',
   'project-template/.opencode/command/cc-spec.md',
-  'project-template/.agents/skills/cc-spec/SKILL.md',
 ];
 const HANDBACK_VALIDATION = [
   'Use it only if it matches `^[A-Za-z0-9._/-]+$`, contains no `..` segment, and matches the envelope\'s `ops.scope` glob (`<spec folder>/**/*-<item>-requirements.md`).',
@@ -445,14 +444,14 @@ describe('cc-orchestrate mirrors [FEAT-011 AC10]', () => {
 });
 
 describe('cc-orchestrate qa change list [BUG-091 AC8]', () => {
-  const HARNESS_MIRRORS = ['project-template/.agents/skills/cc-orchestrate/SKILL.md', 'project-template/.agents/workflows/cc-orchestrate.md'];
+  const HARNESS_MIRRORS = ['project-template/.agents/workflows/cc-orchestrate.md'];
   it.each([...ORCH_MIRRORS, ...HARNESS_MIRRORS])('%s lists ignored paths and new directories, a wholly untracked directory as one entry', (rel) => {
     expect(read(rel)).toContain('plus the untracked ignored paths and the new untracked directories outside `.conductor/`, a wholly untracked directory being one `<dir>/` entry');
   });
 });
 
 describe('cc-orchestrate split check [BUG-092 AC5]', () => {
-  const HARNESS_MIRRORS = ['project-template/.agents/skills/cc-orchestrate/SKILL.md', 'project-template/.agents/workflows/cc-orchestrate.md'];
+  const HARNESS_MIRRORS = ['project-template/.agents/workflows/cc-orchestrate.md'];
   it.each([...ORCH_MIRRORS, ...HARNESS_MIRRORS])('%s names both split halts beside the hand-back halts, with their recovery', (rel) => {
     const text = read(rel);
     expect(text).toContain("halts `ORCH_HANDBACK_SURFACE_CROSSED` when a file on the other role's side of the split changed during the dispatch, the test command's writes included");
@@ -535,7 +534,7 @@ describe('cc-orchestrate review loop [FEAT-041 AC5, AC6, FEAT-058]', () => {
   });
 
   // BUG-099: the fingerprint makes install a write that can outgrow the bound, so every copy names its halt and both recoveries.
-  it.each([...ORCH_MIRRORS, 'project-template/.agents/skills/cc-orchestrate/SKILL.md', 'project-template/.agents/workflows/cc-orchestrate.md'])('%s names the install bound halt and both recoveries [BUG-099]', (rel) => {
+  it.each([...ORCH_MIRRORS, 'project-template/.agents/workflows/cc-orchestrate.md'])('%s names the install bound halt and both recoveries [BUG-099]', (rel) => {
     expect(read(rel)).toContain('`install <role>` also halts `ORCH_RUN_FILE_FULL` when the run file it would write exceeds `RUN_FILE_MAX_BYTES` (8388608 bytes), and installs no envelope. When the halt names the fingerprint `install code` or `install test-writer` takes of the changed and untracked files, hide generated files behind an ignore rule (or remove them), then `resume`, or `end`, then `start`; otherwise recovery is `end`, then `start` with a smaller plan.');
   });
 
@@ -730,7 +729,7 @@ describe('cc-release [FEAT-035]', () => {
     ]) expect(text).toContain(phrase);
   });
 
-  it.each([...RELEASE_MIRRORS, 'project-template/.agents/workflows/cc-release.md', 'project-template/.agents/skills/cc-release/SKILL.md'])('[BUG-090 AC10] %s says to discard a rejected diff before any project tooling, with the printed commands', (rel) => {
+  it.each([...RELEASE_MIRRORS, 'project-template/.agents/workflows/cc-release.md'])('[BUG-090 AC10] %s says to discard a rejected diff before any project tooling, with the printed commands', (rel) => {
     const text = read(rel);
     for (const phrase of [
       'show each `DISCARD` command exactly as printed, for the owner to run from the project root',

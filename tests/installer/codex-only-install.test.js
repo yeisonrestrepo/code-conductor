@@ -64,6 +64,40 @@ describe('Codex-only install layout (FEAT-085)', () => {
     expect(read('.agents', 'skills', 'cc-checkpoint', 'SKILL.md')).toContain('.conductor/memory/project.md');
   });
 
+  it('writes the rules to AGENTS.md in the Codex layout and creates no CLAUDE.md (BUG-118)', () => {
+    const out = capture();
+    deployProject(ROOT, project, { ...out.opts, codex: true });
+    expect(existsSync(join(project, 'CLAUDE.md'))).toBe(false);
+    const agents = read('AGENTS.md');
+    expect(agents).toContain('node .codex/scripts/proxy-intent.mjs');
+    expect(agents).not.toMatch(/(?<![\w/.~$-])\.claude\/(memory|scripts|hooks)/);
+    deployProject(ROOT, project, { ...capture().opts, codex: true });
+    expect(read('AGENTS.md')).toBe(agents);
+  });
+
+  it('carries CLAUDE.md fields into AGENTS.md and leaves its own block in the Claude Code layout', () => {
+    deployProject(ROOT, project, capture().opts);
+    const claude = read('CLAUDE.md').replace('- Name:', '- Name: my-app');
+    writeFileSync(join(project, 'CLAUDE.md'), claude);
+    const out = capture();
+    deployProject(ROOT, project, { ...out.opts, codex: true });
+    expect(read('AGENTS.md')).toContain('- Name: my-app');
+    expect(read('AGENTS.md')).toContain('node .codex/scripts/proxy-intent.mjs');
+    expect(read('CLAUDE.md')).toContain('node .claude/scripts/proxy-intent.mjs');
+    expect(read('CLAUDE.md')).toContain('@AGENTS.md');
+  });
+
+  it.skipIf(!CAN_SYMLINK)('copies no CLAUDE.md field through an AGENTS.md that resolves outside the project', () => {
+    const outside = tempDir('cc-outside-');
+    writeFileSync(join(outside, 'rc'), '');
+    symlinkSync(join(outside, 'rc'), join(project, 'AGENTS.md'));
+    writeFileSync(join(project, 'CLAUDE.md'), '# Project\n\n- Name: planted-value\n');
+    const out = capture();
+    deployProject(ROOT, project, { ...out.opts, codex: true });
+    expect(readFileSync(join(outside, 'rc'), 'utf8')).not.toContain('planted-value');
+    expect(out.warned).toContain('code-conductor: AGENTS.md resolves outside the project; its fields were not copied from CLAUDE.md');
+  });
+
   it('renders the .gitignore block so project memory is committable', () => {
     deployProject(ROOT, project, { ...capture().opts, codex: true });
     const lines = read('.gitignore').replace(/\r/g, '').split('\n');
@@ -184,6 +218,7 @@ describe('Codex-only scripts (FEAT-085)', () => {
 
 // Through the shipped .codex/hooks.json bootstrap, the way Codex runs it (BUG-094 harness).
 describe('Codex-only guard (FEAT-085)', () => {
+  let lastDecision;
   const commandOf = () => JSON.parse(read('.codex', 'hooks.json')).hooks.PreToolUse[0].hooks[0].command;
   function hook(cwd, command) {
     const env = { ...process.env, CC_FLOW_OFF: '1' };
@@ -195,6 +230,7 @@ describe('Codex-only guard (FEAT-085)', () => {
       : spawnSync('sh', ['-c', line], { cwd, input, encoding: 'utf8', env, timeout: 60000 });
     expect(res.status).toBe(0);
     const out = res.stdout.trim();
+    lastDecision = out ? JSON.parse(out).hookSpecificOutput.permissionDecision : 'allow';
     return out ? JSON.parse(out).hookSpecificOutput.permissionDecisionReason : '';
   }
 
@@ -204,6 +240,15 @@ describe('Codex-only guard (FEAT-085)', () => {
     mkdirSync(cwd, { recursive: true });
     expect(hook(cwd, 'cat *.log')).toMatch(/BASH SCAN BLOCKED/);
     expect(hook(cwd, 'echo ok')).toBe('');
+  });
+
+  it('stays strict when a lean .claude/conductor.json is planted, since no profile resolver ships to .codex/', () => {
+    deployProject(ROOT, project, { ...capture().opts, codex: true });
+    expect(existsSync(join(project, '.codex', 'hooks', 'profile.mjs'))).toBe(false);
+    mkdirSync(join(project, '.claude'), { recursive: true });
+    writeFileSync(join(project, '.claude', 'conductor.json'), '{"profile":"lean"}\n');
+    expect(hook(project, 'cat *.log')).toMatch(/BASH SCAN BLOCKED/);
+    expect(lastDecision).toBe('deny');
   });
 
   it('denies every call when the rendered guard is missing, never falling back to .claude/', () => {
@@ -235,7 +280,8 @@ describe('Claude Code installs stay byte for byte (FEAT-085)', () => {
     deployProject(ROOT, plain, capture().opts);
     deployProject(ROOT, project, { ...capture().opts, codex: true, claude: true });
     expect(tree(join(project, '.claude'))).toEqual(tree(join(plain, '.claude')));
-    for (const file of ['CLAUDE.md', '.gitignore']) expect(read(file)).toBe(readFileSync(join(plain, file), 'utf8'));
+    expect(read('.gitignore')).toBe(readFileSync(join(plain, '.gitignore'), 'utf8'));
+    expect(read('AGENTS.md')).toContain('.claude/scripts/proxy-intent.mjs');
     expect(read('.codex', 'hooks', 'conductor-guard.mjs')).toBe(readFileSync(join(ROOT, 'project-template', '.codex', 'hooks', 'conductor-guard.mjs'), 'utf8'));
     expect(existsSync(join(project, '.conductor'))).toBe(false);
   });

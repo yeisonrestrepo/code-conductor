@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { toCodexPaths, toCodexSkill, isCodexOnly, codexRuntimeFiles } from '../../lib/installer/codex-runtime.mjs';
+import { toCodexPaths, isCodexOnly, codexRuntimeFiles } from '../../lib/installer/codex-runtime.mjs';
 
 // FEAT-085 (#485): a Codex-only install renders the shipped sources into the Codex layout.
 // Code goes to .codex/ (read-only under Codex), state to .conductor/memory/ (writable).
@@ -92,14 +92,16 @@ const RENDERED = [
   'project-template/CLAUDE.md', 'lean/project-template/CLAUDE.md', 'project-template/gitignore',
   ...['project.md', 'context-threshold.txt', 'bash-scan-allowlist.txt'].map((n) => `project-template/.claude/memory/${n}`),
 ];
-const render = (rel) => (SKILL_FILES.includes(rel) ? toCodexSkill : toCodexPaths)(readFileSync(join(ROOT, rel), 'utf8'));
+const render = (rel) => toCodexPaths(readFileSync(join(ROOT, rel), 'utf8'));
 const leftovers = (rel) => [...new Set(render(rel).match(LEFTOVER) ?? [])].sort();
 
 // Each one is a home path, a path inside project-template/, a comment, or a Claude Code surface
 // (agents, skills, settings) that Codex does not have and #486 rewords.
 const PINNED_LEFTOVERS = {
-  'project-template/.claude/hooks/pre-tool-use.mjs': ['.claude/', '//code.claude.com/docs/en/hooks'],
-  'project-template/.claude/hooks/verbosity-remind.sh': ['$HOME/.claude/memory/verbosity.md'],
+  // The profile record (FEAT-084): profile.mjs is not shipped to .codex/, so both hooks resolve
+  // strict whatever a planted .claude/conductor.json says (pinned in codex-only-install.test.js).
+  'project-template/.claude/hooks/pre-tool-use.mjs': ['.claude', '.claude/', '.claude/conductor.json.', '//code.claude.com/docs/en/hooks'],
+  'project-template/.claude/hooks/verbosity-remind.sh': ['$HOME/.claude/memory/verbosity.md', '.claude', '.claude/conductor.json'],
   'scripts/conductor-db.mjs': ['/.claude/scripts/conductor-db.mjs'],
   'scripts/doc-locations.mjs': ['.claude', '.claude/agents', '.claude/commands', '.claude/plans', '.claude/specs'],
   'scripts/orchestrate.mjs': [
@@ -114,7 +116,6 @@ const PINNED_LEFTOVERS = {
   'scripts/session-id.mjs': ['/.claude/scripts/session-id.mjs'],
   'scripts/session-metrics.mjs': ['.claude'],
   'scripts/ticket.mjs': ['.claude/'],
-  'project-template/.agents/skills/cc-orchestrate/SKILL.md': ['~/.claude/skills/critical-review/SKILL.md'],
   'project-template/.agents/skills/cc-resume/SKILL.md': ['~/.claude/memory/conductor-version.md'],
 };
 
@@ -145,7 +146,8 @@ describe('rendered Codex skills (FEAT-085)', () => {
     expect(rendered).toContain('npx code-conductor --project --codex');
   });
   // #484 deferred this: the shared commands write CLAUDE.md, which Codex ignores once AGENTS.md
-  // holds the rules; a Codex-only install has no shared commands, only these renders.
+  // holds the rules; a Codex-only install has no shared commands, only these renders, and the
+  // BUG-118 render already names AGENTS.md, so the path rules must not bring CLAUDE.md back.
   it.each(SKILL_FILES)('%s names AGENTS.md, never CLAUDE.md', (rel) => {
     expect(render(rel)).not.toContain('CLAUDE.md');
   });

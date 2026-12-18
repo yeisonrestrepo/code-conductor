@@ -11,6 +11,7 @@ import { pathToFileURL } from 'node:url';
 // Imported, not hardcoded: the spec derives DIR_MAX from this cap, and snap-contract.mjs is
 // itself zero-dependency, so the import costs nothing and a cap change cannot drift.
 import { V3_CAPS } from './snap-contract.mjs';
+import { instructionsFileName } from './instructions-file.mjs';
 
 export const CANDIDATE_PAIRS = [
   { specs: '.claude/specs', plans: '.claude/plans' },
@@ -87,12 +88,13 @@ function readText(path) {
 }
 
 export function readRecordedPair(root) {
-  const text = readText(join(root, 'CLAUDE.md'));
+  const name = instructionsFileName(root);
+  const text = readText(join(root, name));
   if (text === null) return null;
   const specs = text.match(/^- Specs: (\S+)$/m)?.[1];
   const plans = text.match(/^- Plans: (\S+)$/m)?.[1];
   if (!specs && !plans) return null;
-  if (!specs || !plans) throw new DocLocationError('CLAUDE.md records `- Specs:` but not `- Plans:` (or the reverse); add the missing line, or remove both');
+  if (!specs || !plans) throw new DocLocationError(`${name} records \`- Specs:\` but not \`- Plans:\` (or the reverse); add the missing line, or remove both`);
   for (const [label, value] of [['Specs', specs], ['Plans', plans]]) {
     const why = checkDocDir(value);
     if (why) throw new DocLocationError(`\`- ${label}: ${value}\` ${why}; fix that line`);
@@ -144,9 +146,10 @@ export function checkTestGlob(glob, docs = DEFAULT_PAIR) {
 }
 
 export function readTestSurface(root, docs) {
-  const lines = [...(readText(join(root, 'CLAUDE.md')) ?? '').matchAll(TEST_LINE)];
+  const name = instructionsFileName(root);
+  const lines = [...(readText(join(root, name)) ?? '').matchAll(TEST_LINE)];
   if (lines.length === 0) return { globs: [...DEFAULT_TEST_SURFACE], source: 'default' };
-  if (lines.length > 1) throw testError('CLAUDE.md records `- Test files:` more than once; keep one line');
+  if (lines.length > 1) throw testError(`${name} records \`- Test files:\` more than once; keep one line`);
   const value = lines[0][1];
   const globs = value.split(',').map((glob) => glob.trim());
   const cap = V3_CAPS['ops.scope'][0];

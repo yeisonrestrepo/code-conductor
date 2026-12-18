@@ -7,6 +7,11 @@
 import { closeSync, existsSync, openSync, readFileSync, renameSync, statSync, unlinkSync, writeFileSync, writeSync } from 'node:fs';
 import { posix, join, resolve, dirname, relative, isAbsolute, sep } from 'node:path';
 
+// FEAT-084: the profile decides whether Guards 1 and 3 deny or ask. The import is dynamic
+// because this file is also run alone, without its sibling (scripts/security-scan.mjs and the
+// harness adapter suites copy it by itself): a missing resolver means strict, never a crash.
+const { resolveProfile } = await import('./profile.mjs').catch(() => ({ resolveProfile: () => 'strict' }));
+
 const LINE_LIMIT = 150;
 const BINARY_SNIFF_BYTES = 8000;
 const BLOCKED_COMPONENTS = new Set(['node_modules']);
@@ -25,6 +30,17 @@ const makeDecision = (permissionDecision, reason, code) =>
   Object.defineProperty({ permissionDecision, permissionDecisionReason: reason }, 'code', { value: code });
 const deny = (reason, code = null) => makeDecision('deny', reason, code);
 const ask = (reason, code = null) => makeDecision('ask', reason, code);
+
+// A budget guard (1 and 3) denies under strict and asks under lean, with the same reason.
+// The boundary guards (2, 4, 5, 6, 7) never call this. The profile is read only when a
+// budget guard is about to decide, so an allowed call costs no extra file read. The
+// project root is found the way the boundary guards find theirs, so a session started in a
+// subdirectory still reads the project's .claude/conductor.json.
+const PROFILE_REL = ['.claude', 'conductor.json'];
+const budgetDecision = (payload) => {
+  const cwd = payloadCwd(payload);
+  return resolveProfile(findRootHolding(cwd, PROFILE_REL) ?? cwd) === 'lean' ? ask : deny;
+};
 
 let warning = '';
 
@@ -113,7 +129,7 @@ function hasUtf16Bom(buffer) {
 
 // Guard 1: a large-file Read with no limit. A path that cannot be stat'd has no size to
 // exceed the threshold, so it allows.
-function guard1LargeRead(input) {
+function guard1LargeRead(input, payload) {
   if (input.limit !== undefined) return null;
   const path = targetPath(input);
   if (!path || !isRegularFile(path)) return null;
@@ -123,7 +139,7 @@ function guard1LargeRead(input) {
   if (isBinary(buffer)) return null;
   const lines = countLines(buffer.toString('utf8'));
   if (lines <= LINE_LIMIT) return null;
-  return deny(
+  return budgetDecision(payload)(
     `Guard 1: LARGE FILE READ BLOCKED. File: ${path}. Lines: ${lines} ` +
     `(>${LINE_LIMIT}, no limit specified). Follow the orchestrator lookup chain: ` +
     '1. Check .claude/memory/project.md  2. Use Grep/Glob for pattern searches  ' +
@@ -824,23 +840,23 @@ const G3_OPERATOR_POLICY =
   '.claude/memory/bash-scan-allowlist.txt, are reviewed in git, and an agent may propose ' +
   'one but must not add it to clear its own denial.';
 
-function g3Blocked(detail, code, { allowlistApplies = false } = {}) {
-  const decide = process.env.CC_GUARD3_WARN ? ask : deny;
+function g3Blocked(payload, detail, code, { allowlistApplies = false } = {}) {
+  const decide = process.env.CC_GUARD3_WARN ? ask : budgetDecision(payload);
   const policy = allowlistApplies ? ` ${G3_OPERATOR_POLICY}` : '';
   return decide(`BASH SCAN BLOCKED. ${detail} ${G3_ALTERNATIVES}${policy}`, code);
 }
 
 // Guard 3: the bash command scanner, ported from tests/fixtures/guard3-reference.sh.
 // That file remains the behavioral authority and both are driven by one shared corpus.
-function guard3BashScan(input) {
+function guard3BashScan(input, payload) {
   const command = typeof input.command === 'string' ? input.command : '';
   if (command === '') return null;
   if (command.length > G3_MAX_LEN) {
-    return g3Blocked(`The command string exceeds the maximum scan length (${G3_MAX_LEN} chars).`, 'MAX_LENGTH');
+    return g3Blocked(payload, `The command string exceeds the maximum scan length (${G3_MAX_LEN} chars).`, 'MAX_LENGTH');
   }
   const scan = g3Scan('strip', g3Chomp(g3JoinContinuations(command)));
   if (scan.malformed) {
-    return g3Blocked('Malformed shell syntax (unclosed quote), blocked as a precaution.', 'MALFORMED');
+    return g3Blocked(payload, 'Malformed shell syntax (unclosed quote), blocked as a precaution.', 'MALFORMED');
   }
   // Real newlines become semicolons so a multi-line script reads as a command
   // sequence to every position-anchored pattern above.
@@ -860,7 +876,7 @@ function guard3BashScan(input) {
   if (g3AllowlistCovers(pre, g3ReadAllowlist())) return null;
   const remedies = ids.map(id => G3_REMEDIES[id]).filter(Boolean);
   const detail = [`The command triggered a mass content-dump pattern. Pattern ids: ${ids.join(' ')}.`, ...remedies].join(' ');
-  return g3Blocked(detail, ids.join(' '), { allowlistApplies: true });
+  return g3Blocked(payload, detail, ids.join(' '), { allowlistApplies: true });
 }
 
 const DISPATCH = {

@@ -3,19 +3,12 @@ name: cc-refactor
 description: "(Conductor) Refactor a file or module for clarity and simplicity. Use when the user asks for /cc-refactor or cc-refactor."
 ---
 
-> code-conductor: this command was written for Claude Code. Where it names a Claude Code tool (Read, Grep, Glob, Edit, Write, Bash, Skill, Agent), use your closest equivalent. `$ARGUMENTS` and an `ARGUMENTS:` line mean the text the user gave with the command.
+> code-conductor: in this skill, Read, Grep and Glob mean reading and searching files with your shell; Edit and Write mean your file-editing tool; Bash means your shell. `$ARGUMENTS` and an `ARGUMENTS:` line mean the text the user gave with the skill. Band agents are not installed for Codex: a step that would need one says what to do instead.
 
 
 ## Phase 0 — Skill activation
 
-Invoke both skills before doing anything else:
-
-```
-Skill({ skill: "code-simplifier", args: "$ARGUMENTS" })
-Skill({ skill: "subagent-driven-development", args: "$ARGUMENTS" })
-```
-
-`code-simplifier` defines the refactoring rules to apply. `subagent-driven-development` governs how to delegate each step to sub-agents — one per change, keeping the main context clean.
+Before doing anything else, load the `conductor-code-simplifier` skill: it defines the refactoring rules to apply. Make each change as its own step, one change at a time, in a sub-agent, if your harness offers one, or in this session, keeping the main context clean.
 
 ---
 

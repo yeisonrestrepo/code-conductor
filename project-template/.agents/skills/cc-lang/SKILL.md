@@ -3,7 +3,7 @@ name: cc-lang
 description: "(Conductor) Switch response language for this session. Use when the user asks for /cc-lang or cc-lang."
 ---
 
-> code-conductor: this command was written for Claude Code. Where it names a Claude Code tool (Read, Grep, Glob, Edit, Write, Bash, Skill, Agent), use your closest equivalent. `$ARGUMENTS` and an `ARGUMENTS:` line mean the text the user gave with the command.
+> code-conductor: in this skill, Read, Grep and Glob mean reading and searching files with your shell; Edit and Write mean your file-editing tool; Bash means your shell. `$ARGUMENTS` and an `ARGUMENTS:` line mean the text the user gave with the skill. Band agents are not installed for Codex: a step that would need one says what to do instead.
 
 
 Switch the response language for this session.
@@ -31,6 +31,6 @@ Show current setting and list available codes:
 
 **Priority hierarchy:**
 1. Session setting (this command) — highest
-2. Project CLAUDE.md `language:` setting
+2. Project AGENTS.md `language:` setting
 3. `personal.md` `response_language:` value
 4. Default: English

@@ -1,21 +1,21 @@
 ---
 name: cc-resume
-description: "(Conductor) Restore full session context in a fresh Claude Code session. Use when the user asks for /cc-resume or cc-resume."
+description: "(Conductor) Restore full session context in a fresh session. Use when the user asks for /cc-resume or cc-resume."
 ---
 
-> code-conductor: this command was written for Claude Code. Where it names a Claude Code tool (Read, Grep, Glob, Edit, Write, Bash, Skill, Agent), use your closest equivalent. `$ARGUMENTS` and an `ARGUMENTS:` line mean the text the user gave with the command.
+> code-conductor: in this skill, Read, Grep and Glob mean reading and searching files with your shell; Edit and Write mean your file-editing tool; Bash means your shell. `$ARGUMENTS` and an `ARGUMENTS:` line mean the text the user gave with the skill. Band agents are not installed for Codex: a step that would need one says what to do instead.
 
 
 ## Step 1 — Verify project initialization
 
-Check if `CLAUDE.md` exists in the current directory.
+Check if `AGENTS.md` exists in the current directory.
 
 - If **absent**: stop immediately and output — `"Project not initialized. Run /cc-init first."`
 - If **present but `## Project Identity` fields are all empty**: continue and include this warning at the top of the final report: `"⚠ Project identity incomplete — run /cc-init to fill it in."`
 
 ## Step 2 — Read project identity
 
-Read `CLAUDE.md`. Extract:
+Read `AGENTS.md`. Extract:
 - **Name** (from `- **Name:**`)
 - **Description** (from `- **Description:**`)
 - **Stack** (from `- **Stack:**`)
@@ -23,7 +23,7 @@ Read `CLAUDE.md`. Extract:
 
 Use `—` for any missing fields.
 
-**Auto-fill blank command fields (BUG-015):** After reading the identity fields, check if any of `Build`, `Test`, `Lint`, `Format`, `Setup` in CLAUDE.md are still `<command>` (any case) or blank after the colon. If at least one is blank, resolve the detector by presence, the deployed copy first:
+**Auto-fill blank command fields (BUG-015):** After reading the identity fields, check if any of `Build`, `Test`, `Lint`, `Format`, `Setup` in AGENTS.md are still `<command>` (any case) or blank after the colon. If at least one is blank, resolve the detector by presence, the deployed copy first:
 
 ```bash
 D=.claude/scripts/detect-stack.mjs; [ -f "$D" ] || D=scripts/detect-stack.mjs
@@ -37,7 +37,7 @@ If neither file exists, skip this step silently.
 4. If all five fields are already populated, skip this step silently.
 5. If the JSON is `{}` or node exits non-zero, skip silently.
 
-Re-read the updated CLAUDE.md fields after this step so the session resume report reflects the filled values.
+Re-read the updated AGENTS.md fields after this step so the session resume report reflects the filled values.
 
 ## Step 3 — Read project memory
 
@@ -60,7 +60,7 @@ If the file is absent, skip silently.
 
 ## Step 4a: Resolve the spec and plan folders
 
-If `CLAUDE.md` holds both a `- Specs:` and a `- Plans:` line, use their values as `<specs>` and `<plans>`.
+If `AGENTS.md` holds both a `- Specs:` and a `- Plans:` line, use their values as `<specs>` and `<plans>`.
 
 Otherwise resolve the location resolver by presence, the deployed copy first:
 
