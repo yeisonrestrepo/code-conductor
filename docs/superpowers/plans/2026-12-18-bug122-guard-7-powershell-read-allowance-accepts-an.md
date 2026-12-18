@@ -82,15 +82,15 @@ The spec fixes the behavior; these are the technical choices it leaves to the pl
    or `tests/fixtures/guard3-corpus.js` (266) is a PowerShell read whose token matches the pattern, so no existing
    row moves. The new rows live in `tests/hooks/codex-guard.test.js` only, so the AC11 loop in
    `tests/hooks/guard7.test.js` over `ALLOWANCE_ROWS` is unaffected.
-7. **The grammar is loaded once per describe** (`beforeAll`), not per row, so 71 rows do not write 71 temp modules.
+7. **The grammar is loaded once per describe** (`beforeAll`), not per row, so 72 rows do not write 72 temp modules.
 
 ## Test predictions
 
-Written before any run. `npx vitest run tests/hooks/codex-guard.test.js -t "BUG-122"` selects exactly the 71 tests of
+Written before any run. `npx vitest run tests/hooks/codex-guard.test.js -t "BUG-122"` selects exactly the 72 tests of
 the new describe `Codex roles: numeric PowerShell operands (BUG-122)`; no existing test name in the file contains
 `BUG-122` (searched).
 
-After Task 1 (tests in, grammars unchanged), T-001-B:
+After Task 1 (tests in, grammars unchanged), T-001-D:
 
 | Test | Count | State | Why |
 |---|---|---|---|
@@ -101,9 +101,9 @@ After Task 1 (tests in, grammars unchanged), T-001-B:
 | `gc '0x10' in a project with 0x10 and 16 is judged on 0x10 and allowed` | 1 | PASS | unchanged path |
 | `the PowerShell ROLE_SHELL_DENIED text says to quote a numeric file name` | 1 | FAIL | the clause is not in the text yet |
 
-So 58 failed, 13 passed, and the rest of the file skipped by the filter.
+So 72 tests: 58 failed (56 + 1 + 1), 14 passed (3 + 10 + 1), and the rest of the file skipped by the filter.
 
-After Task 2, T-002-F: the same filter, 71 passed. T-002-G: the whole file passes with the same skipped set as before
+After Task 2, T-002-F: the same filter, 72 passed. T-002-G: the whole file passes with the same skipped set as before
 the change; the parity describe (`Codex roles: grammar parity (FEAT-089, AC8)`) passes with its larger corpus, and
 `the adapter recognises more only for less, more and cat options other than -n` still lists exactly the same four
 commands (AC6). T-003-A: `npm test` exits 0, no new skip.
@@ -197,7 +197,7 @@ commands (AC6). T-003-A: `npm test` exits 0, no new skip.
     Rows map to the spec: `PS_NUMBER_COMMANDS` AC1; `PS_QUOTED` AC2; `asToday` PowerShell rows AC3, POSIX rows AC4;
     the two `numericProject` rows AC5; the text row AC7; the parity corpus (T-001-B) AC6. Depends on T-001-A.
   - [ ] [T-001-D] Run `npx vitest run tests/hooks/codex-guard.test.js -t "BUG-122"`. Expected: exactly the Test
-    predictions table after Task 1 (58 failed, 13 passed). Any other result halts the task. Depends on T-001-B and
+    predictions table after Task 1 (58 failed, 14 passed). Any other result halts the task. Depends on T-001-B and
     T-001-C.
   - [ ] [T-001-E] Run `npx vitest run tests/hooks/codex-guard.test.js -t "grammar parity"`. Expected: all pass (the
     added corpus commands are reads in both grammars today, with the same token, so no mismatch and no new
@@ -232,7 +232,7 @@ commands (AC6). T-003-A: `npm test` exits 0, no new skip.
     flat (code-simplifier). Depends on T-002-A and T-002-C.
   - [ ] [T-002-E] Run `git diff --stat origin/main -- project-template/.codex/hooks.json project-template/.opencode project-template/.agents lib tests/fixtures tests/hooks/guard7.test.js`.
     Expected: empty (spec, System Impact; Decision 6). Depends on T-002-A to T-002-C.
-  - [ ] [T-002-F] Run `npx vitest run tests/hooks/codex-guard.test.js -t "BUG-122"`. Expected: 71 passed.
+  - [ ] [T-002-F] Run `npx vitest run tests/hooks/codex-guard.test.js -t "BUG-122"`. Expected: 72 passed.
     Depends on T-002-A to T-002-C.
   - [ ] [T-002-G] Run `npx vitest run tests/hooks/codex-guard.test.js tests/hooks/guard7.test.js tests/installer/templates.test.js`.
     Expected: all three pass whole, the skipped set unchanged (AC3, AC6; `templates.test.js` holds the mirrored-pair
