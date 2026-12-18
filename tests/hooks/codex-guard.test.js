@@ -935,6 +935,38 @@ describe('Codex roles: the adversarial corpus (FEAT-089, AC7)', () => {
   it.skipIf(IS_WINDOWS).each(posixOnly)('$cls ($shell): $title', check);
 });
 
+// Following a denial must not end in a second one: every command a role's denial names is run
+// again as that role (BUG-123).
+describe('Codex roles: the powershell advice can be followed (BUG-123)', () => {
+  const reasonFor = (dir, command) => decisionOf(forced(dir, auditBash(dir, command), 'win32'));
+  it.each([['big.txt', 'Get-Content big.txt'], ['big file.txt', 'type "big file.txt"'], ["it's big.txt", 'gc "it\'s big.txt"'],
+    ['0x10', 'Get-Content "0x10"'], ['sub\\big.txt', 'gc sub\\big.txt'], ['sub/big.txt', 'gc sub/big.txt'], ['sub\\big.txt', 'type "sub\\big.txt"'], ['big.txt', 'type "big.txt"']])(
+    'Guard 1 on %s names only commands the role may run: %s', (name, command) => {
+      const dir = roleProject();
+      writeLines(dir, name.replace(/\\/g, '/'), 400);
+      const { decision, reason } = reasonFor(dir, command);
+      expect(decision).toBe('deny');
+      expect(reason).toContain('LARGE FILE READ BLOCKED');
+      const advised = reason.match(/Get-Content "[^"]+" -\w+ 150/g);
+      expect(advised).toEqual([`Get-Content "${name}" -TotalCount 150`, `Get-Content "${name}" -Tail 150`]);
+      for (const form of advised) expect(reasonFor(dir, form).decision, form).toBe('allow');
+      expect(reason).not.toContain('Select-');
+      expect(reason).not.toMatch(/\btype /);
+    });
+  it('Guard 4 names no command, because a role may not run Test-Path', () => {
+    const dir = roleProject();
+    const { decision, reason } = reasonFor(dir, 'gc node_modules\\x\\index.js');
+    expect(decision).toBe('deny');
+    expect(reason).toContain('Guard 4: direct reads of node_modules/ are forbidden');
+    expect(reason).not.toContain('Test-Path');
+  });
+  it('the main session keeps the single-quoted forms: PowerShell expands $ in double quotes', () => {
+    const dir = bigProject();
+    expect(shellVerdict(dir, 'Get-Content big.txt', 'powershell').reason).toContain("big.txt' -TotalCount 150");
+    expect(shellVerdict(dir, 'Get-Content node_modules\\x\\index.js', 'powershell').reason).toContain("Test-Path '");
+  });
+});
+
 // The guard's grammar block, taken out of the file and loaded alone: it must use no other guard symbol.
 const GRAMMAR_HEAD = '// ── Read allowance grammar (FEAT-089)';
 const GRAMMAR_TAIL = '// ── end of the read allowance grammar ──';
@@ -951,8 +983,9 @@ async function loadGrammar() {
   return import(pathToFileURL(join(dir, 'grammar.mjs')).href);
 }
 
-// BUG-122: PowerShell reads a bare word shaped like a number literal as that number, so `gc 0x10` opens 16.
-// Such an operand is a miss in both grammars; quoted, it is the file it names.
+// BUG-122: PowerShell parses a bare word shaped like a number as that number. A role must quote such a name, so
+// the allowance misses it. The adapter restricts, so it must see the read (BUG-123), and PowerShell 5.1 does open
+// the file of that literal name.
 const PS_NUMBERS = ['0x10', '0X1F', '0b101', '1e3', '1.5', '.5', '1kb', '2MB', '10l', '5d', '7uy', '+12', '123', '0123'];
 const PS_NUMBER_COMMANDS = PS_NUMBERS.flatMap((n) => [`gc ${n}`, `Get-Content -Path ${n}`, `Get-Content -LiteralPath ${n}`, `type ${n} -TotalCount 5`]);
 const PS_QUOTED = [["gc '0x10'", { token: '0x10' }], ['gc "1kb"', { token: '1kb' }], ["Get-Content -LiteralPath '1e3'", { token: '1e3' }]];
@@ -983,10 +1016,11 @@ describe('Codex roles: grammar parity (FEAT-089, AC8)', () => {
     expect(mismatches).toEqual([]);
   });
 
-  it('the adapter recognises more only for less, more and cat options other than -n', async () => {
+  it('the adapter recognises more only for less, more, cat options other than -n, and bare PowerShell numbers', async () => {
     const { allowanceGrammar } = await loadGrammar();
     const only = corpus.filter(([s, c]) => adapter.shellRead(c, s) !== null && allowanceGrammar(c, s) === null).map(([s, c]) => `${s}: ${c}`);
-    expect([...new Set(only)].sort()).toEqual(['posix: cat -An a.txt', 'posix: cat -v a.txt', 'posix: less a.txt', 'posix: more a.txt']);
+    const numbers = PS_NUMBER_COMMANDS.map((c) => `powershell: ${c}`);
+    expect([...new Set(only)].sort()).toEqual(['posix: cat -An a.txt', 'posix: cat -v a.txt', 'posix: less a.txt', 'posix: more a.txt', ...numbers].sort());
   });
 
   it('gc a.txt,b.txt, gc @p and gc Env:PATH are reads to both, with the same token', async () => {
@@ -1011,9 +1045,11 @@ describe('Codex roles: numeric PowerShell operands (BUG-122)', () => {
     ['posix', 'cat 0x10', { token: '0x10' }], ['posix', 'head -n 5 1kb', { token: '1kb', limit: 5 }],
     ['posix', "sed -n '1,5p' 1e3", { token: '1e3', offset: 1, limit: 5 }],
   ];
-  it.each(PS_NUMBER_COMMANDS)('powershell: %s is not a read in either grammar', (command) => {
-    expect(both(command, 'powershell')).toEqual([null, null]);
-  });
+  // PS_NUMBER_COMMANDS holds four commands per number; the last carries a limit.
+  it.each(PS_NUMBER_COMMANDS.map((c, i) => [c, PS_NUMBERS[Math.floor(i / 4)], i % 4 === 3]))(
+    "powershell: %s is no read to a role's allowance, and a read of the literal name to the adapter", (command, token, limited) => {
+      expect(both(command, 'powershell')).toEqual([null, limited ? { token, limit: 5 } : { token }]);
+    });
   it.each(PS_QUOTED)('powershell: %s is a read of the quoted name in both', (command, expected) => {
     expect(both(command, 'powershell')).toEqual([expected, expected]);
   });
@@ -1026,16 +1062,53 @@ describe('Codex roles: numeric PowerShell operands (BUG-122)', () => {
     const dir = numericProject();
     roleVerdict(dir, auditBash(dir, 'gc 0x10'), 'ROLE_SHELL_DENIED', 'powershell');
   });
-  it("gc '0x10' in a project with 0x10 and 16 is judged on 0x10 and allowed", () => {
+  it('gc "0x10" in a project with 0x10 and 16 is judged on 0x10 and allowed', () => {
     const dir = numericProject();
-    roleVerdict(dir, auditBash(dir, "gc '0x10'"), 'allow', 'powershell');
+    roleVerdict(dir, auditBash(dir, 'gc "0x10"'), 'allow', 'powershell');
+  });
+  it("gc '0x10' is denied with the double-quote reason: cmd.exe has no single quotes (BUG-123)", () => {
+    const dir = numericProject();
+    roleVerdict(dir, auditBash(dir, "gc '0x10'"), 'put the file name in double quotes', 'powershell');
+  });
+  // BUG-123: the main session's reads of a numeric name get Guards 1 and 4 again, as before BUG-122.
+  describe('the main session', () => {
+    const sessionProject = () => {
+      const dir = bigProject();
+      writeLines(dir, '2026', 400);
+      writeLines(dir, '2025', 3);
+      writeLines(dir, 'node_modules/x/2026', 3);
+      return dir;
+    };
+    const verdict = (dir, command, cwd = dir) => decisionOf(forced(dir, { ...bashCall(dir, command), cwd }, PLATFORM.powershell));
+    it.each(['gc 2026', 'Get-Content -Path 2026', 'Get-Content -LiteralPath 2026', 'type 2026', 'gc 2026 -TotalCount 200'])('%s over 150 lines is denied by Guard 1', (command) => {
+      const { decision, reason } = verdict(sessionProject(), command);
+      expect(decision).toBe('deny');
+      expect(reason).toContain('LARGE FILE READ BLOCKED');
+    });
+    it.each(['gc 2026 -TotalCount 5', 'gc -Path 2026 -Tail 5', 'gc -TotalCount 5 -LiteralPath 2026', 'gc 2025', 'gc -Path 2025', 'gc -LiteralPath 2025'])('%s is allowed', (command) => {
+      const { decision, reason } = verdict(sessionProject(), command);
+      expect(decision, reason).toBe('allow');
+    });
+    it.each(['gc 2026', 'gc -Path 2026', 'gc -LiteralPath 2026 -TotalCount 5'])('%s from inside node_modules is denied by Guard 4', (command) => {
+      const dir = sessionProject();
+      const { decision, reason } = verdict(dir, command, join(dir, 'node_modules', 'x'));
+      expect(decision).toBe('deny');
+      expect(reason).toContain('Guard 4: direct reads of node_modules/');
+    });
+    it('gc node_modules\\x\\2026 is denied by Guard 4', () => {
+      expect(verdict(sessionProject(), 'gc node_modules\\x\\2026').reason).toContain('Guard 4: direct reads of node_modules/');
+    });
+  });
+  it.each(['gc 2026', 'gc -Path 2026', 'gc -LiteralPath 2026', 'gc 2026 -TotalCount 5'])('a role is still denied %s and told to quote the name', (command) => {
+    const dir = roleProject({ setup: (d) => writeLines(d, '2026', 3) });
+    roleVerdict(dir, auditBash(dir, command), 'goes in double quotes', 'powershell');
   });
   it('the PowerShell ROLE_SHELL_DENIED text says to quote a numeric file name', () => {
     const dir = roleProject();
     const { decision, reason } = decisionOf(forced(dir, auditBash(dir, 'gc a.txt; id'), PLATFORM.powershell));
     expect(decision).toBe('deny');
     expect(reason).toContain('ROLE_SHELL_DENIED');
-    expect(reason).toContain('a file name PowerShell reads as a number, such as 0x10 or 1kb, goes in quotes');
+    expect(reason).toContain('a file name PowerShell reads as a number, such as 0x10 or 1kb, goes in double quotes');
   });
 });
 

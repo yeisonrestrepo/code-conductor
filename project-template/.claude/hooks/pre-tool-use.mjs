@@ -101,15 +101,21 @@ function guard4BlockedRead(input, payload) {
   const parts = normalized.split('/').filter(p => p && p !== '.');
   if (isFlowEventsPath(parts)) return deny(FLOW_EVENTS_DENIAL, 'FLOW_EVENTS_READ');
   if (!parts.some(p => BLOCKED_COMPONENTS.has(p.toLowerCase()))) return null;
-  return deny(g4Reason(path, conductorShell(payload)), 'NODE_MODULES');
+  return deny(g4Reason(path, conductorShell(payload), payload[ROLE_READ_TOKEN]), 'NODE_MODULES');
 }
 
 // Without the field the sentence names Glob, as before. With it, a form that works in that shell.
 const G4_EXISTENCE = { posix: (q) => `ls ${q}`, powershell: (q) => `Test-Path ${q}` };
 
-function g4Reason(path, shell) {
+// The file name as a conductor role wrote it, set by the read allowance for the powershell shell only. A role may
+// run nothing but that allowance's reads, so its denials name no other command (BUG-123). A Symbol, so no JSON
+// payload can carry it.
+const ROLE_READ_TOKEN = Symbol('role read token');
+
+function g4Reason(path, shell, roleToken) {
   const base = 'Guard 4: direct reads of node_modules/ are forbidden.';
   if (!shell) return `${base} Use Glob for existence checks.`;
+  if (roleToken) return `${base} A role has no command that looks inside it; read a file outside node_modules/.`;
   return `${base} Check existence with ${G4_EXISTENCE[shell](shellQuote(shell, path))}, without reading the file.`;
 }
 
@@ -155,7 +161,7 @@ function guard1LargeRead(input, payload) {
   if (isBinary(buffer)) return null;
   const lines = countLines(buffer.toString('utf8'));
   if (lines <= LINE_LIMIT) return null;
-  return budgetDecision(payload)(g1Reason(path, lines, shell), 'LARGE_FILE_READ');
+  return budgetDecision(payload)(g1Reason(path, lines, shell, payload[ROLE_READ_TOKEN]), 'LARGE_FILE_READ');
 }
 
 // Claude Code's Read passes on any limit. A shell read carries its whole range as the limit,
@@ -177,7 +183,10 @@ const G1_BOUNDED = {
     `Select-String -Pattern <pattern> -Path ${q} for targeted content.`,
 };
 
-function g1Reason(path, lines, shell) {
+// The token already passed the allowance, so in double quotes it passes again; it can hold no double quote itself.
+const roleBounded = (token) => `Get-Content "${token}" -TotalCount ${LINE_LIMIT} for its start, or Get-Content "${token}" -Tail ${LINE_LIMIT} for its end.`;
+
+function g1Reason(path, lines, shell, roleToken) {
   const head = `Guard 1: LARGE FILE READ BLOCKED. File: ${path}. Lines: ${lines} `;
   if (!shell) {
     return `${head}(>${LINE_LIMIT}, no limit specified). Follow the orchestrator lookup chain: ` +
@@ -185,7 +194,7 @@ function g1Reason(path, lines, shell) {
       '3. Read with explicit offset + limit.';
   }
   return `${head}(>${LINE_LIMIT}, no limit of ${LINE_LIMIT} lines or fewer). Read at most ${LINE_LIMIT} lines at a time: ` +
-    G1_BOUNDED[shell](shellQuote(shell, path));
+    (roleToken ? roleBounded(roleToken) : G1_BOUNDED[shell](shellQuote(shell, path)));
 }
 
 // Guard 2: writing over a file that already exists. "ask" rather than "deny" because the
@@ -457,8 +466,9 @@ const codexRole = (payload) => (conductorShell(payload) && typeof payload.agent_
 const AR_NOT_PLAIN = { posix: /[;&|<>\n\r`$(){}*?[\\]/, powershell: /[;&|<>\n\r`$(){}*?[]/ };
 const AR_TOKEN = /\s*(?:'([^']*)'|"([^"]*)"|([^\s'"]+))(?=\s|$)/y;
 const AR_COUNT = /^[1-9][0-9]*$/;
-// PowerShell's argument mode reads a bare word shaped like a number literal as that number, so `gc 0x10`
-// opens the file 16. The union of the literal forms of Windows PowerShell 5.1 and PowerShell 7 (BUG-122).
+// PowerShell's argument mode parses a bare word shaped like a number literal as that number. Windows PowerShell 5.1
+// still opens the file of the literal name; PowerShell 7 is not measured, so a role quotes it. The union of both
+// versions' literal forms (BUG-122). The adapter's copy has no such rule: it restricts, so it must see the read.
 const AR_PS_NUMBER = /^[+-]?(?:0x[0-9a-f]+|0b[01]+|(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:e[+-]?[0-9]+)?)(?:[dlnsuy]|u[lsy]|lu)?(?:[kmgtp]b)?$/i;
 
 // `bare` says per word whether it was written unquoted; only PowerShell's file operand cares.
@@ -525,7 +535,7 @@ function arSetOnce(read, key, value) {
   return true;
 }
 
-// A bare file operand shaped like a number is a number to PowerShell and opens another file (BUG-122).
+// A bare file operand shaped like a number is a miss: a role must quote it (BUG-122).
 const arPsFile = (read, token, bare) => !(bare && AR_PS_NUMBER.test(token)) && arSetOnce(read, 'token', token);
 
 // Tokens consumed by one parameter or positional, or null when it is not a form we recognise.
@@ -566,7 +576,7 @@ const NOT_A_READ = Symbol('not a read');
 const READ_TAIL = 'a file over 150 lines 150 lines at a time';
 const READ_FORMS = {
   posix: `cat <file>, cat -n <file>, head [-n N] <file>, tail [-n N] <file> or sed -n 'A,Bp' <file>, alone, with no pipe, redirection or other command; ${READ_TAIL}`,
-  powershell: `Get-Content <file> (or gc, cat, type), with -TotalCount, -Head, -First, -Tail or -Last N, -Raw or -Encoding <name>, alone, with no pipe or other command; a file name PowerShell reads as a number, such as 0x10 or 1kb, goes in quotes; ${READ_TAIL}`,
+  powershell: `Get-Content <file> (or gc, cat), with -TotalCount, -Head, -First, -Tail or -Last N, -Raw or -Encoding <name>, or type <file> with no option and with \\ instead of / in its path, alone, with no pipe or other command, quoting only with double quotes; a file name PowerShell reads as a number, such as 0x10 or 1kb, goes in double quotes; ${READ_TAIL}`,
 };
 
 const noShellDenial = (role, shell) => deny(`Guard 7: ROLE_SHELL_DENIED: ${role} has no shell. On Codex, ${role} may read one file inside the project with: ${READ_FORMS[shell]}.`, 'ROLE_SHELL_DENIED');
@@ -581,6 +591,10 @@ const READ_CHAR_RULES = {
     [/(?:^|[ \t])(=)/, "a Unix shell may expand to a command's path"],
   ],
   powershell: [
+    // Windows may run the command through cmd.exe (BUG-123), where only double quotes quote. Inside them both
+    // characters are plain letters to both shells.
+    [/^(?:[^"']|"[^"]*")*(')/, 'cmd.exe does not treat as a quote; put the file name in double quotes'],
+    [/^(?:[^"=]|"[^"]*")*(=)/, 'cmd.exe reads as a space; put the file name in double quotes'],
     [/#/, 'starts a comment'],
     [/,/, 'makes a list of paths in PowerShell'],
     [/@/, 'splats a variable in PowerShell'],
@@ -590,6 +604,8 @@ const READ_CHAR_RULES = {
     [/[\u2013-\u2015]/, 'is a dash in PowerShell'],
     // Windows may run the command through cmd.exe, which expands %VAR% and !VAR! and strips ^.
     [/[%^!]/, 'cmd.exe may expand or strip it'],
+    // NODE_M~1 is node_modules to Windows, and Guard 4 compares names. Judged on the text, so it holds on every disk.
+    [/~[0-9]/, 'may be a Windows short name; write the full name'],
   ],
 };
 
@@ -597,6 +613,20 @@ function readCharDenial(command, shell) {
   for (const [re, why] of READ_CHAR_RULES[shell]) {
     const m = re.exec(command);
     if (m) return readDenied(`the command holds "${m[1] ?? m[0]}", which ${why}.`);
+  }
+  return null;
+}
+
+// Runs only on a command the grammar took as a read, so its tokens are known to be valid.
+function psReadDenial(command) {
+  const { tokens } = arTokens(command, 'powershell');
+  if (tokens[0].toLowerCase() !== 'type') return null;
+  if (tokens.length > 2) {
+    return readDenied('cmd.exe opens every word after type as a file; use Get-Content for a read with options.');
+  }
+  // Even in double quotes: type "sub/a.txt" opens a.txt in the current directory.
+  if (tokens[1].includes('/')) {
+    return readDenied('cmd.exe drops a directory that ends in / after type; write the path with \\.');
   }
   return null;
 }
@@ -635,8 +665,8 @@ function realTarget(token, abs, realRoot) {
 }
 
 // Guard 4 sees the given and the real path, so a link into node_modules is denied too; Guard 1 reads the real file.
-function readGuards(payload, abs, real, range) {
-  const built = { ...payload, tool_name: 'Read', tool_input: { file_path: real, ...range } };
+function readGuards(payload, abs, real, range, roleToken) {
+  const built = { ...payload, [ROLE_READ_TOKEN]: roleToken, tool_name: 'Read', tool_input: { file_path: real, ...range } };
   return guard4BlockedRead({ ...built.tool_input, file_path: abs }, built)
     ?? guard4BlockedRead(built.tool_input, built)
     ?? guard1LargeRead(built.tool_input, built);
@@ -652,13 +682,14 @@ function allowanceRead(input, payload, shell) {
   if (odd) return readDenied(`the command holds ${codePointOf(odd[0])}; a read separates its words with spaces and tabs only.`);
   const read = allowanceGrammar(command, shell);
   if (read === null) return NOT_A_READ;
-  const refused = readCharDenial(command, shell) ?? readKeysDenial(input);
+  const ps = shell === 'powershell';
+  const refused = readCharDenial(command, shell) ?? (ps ? psReadDenial(command) : null) ?? readKeysDenial(input);
   if (refused) return refused;
   const { token, ...range } = read;
   const lexical = lexicalTarget(token, payload, shell);
   if (lexical.denied) return lexical.denied;
   const real = realTarget(token, lexical.abs, lexical.realRoot);
-  return real.denied ?? readGuards(payload, lexical.abs, real.real, range);
+  return real.denied ?? readGuards(payload, lexical.abs, real.real, range, ps ? token : undefined);
 }
 
 // A recorded command (a shell role's) is judged exactly as before; a chain keeps its chaining reason; only a call
