@@ -217,6 +217,22 @@ describe('Codex-only install layout (FEAT-085)', () => {
     expect(out.warned).toContain('code-conductor: did not copy .claude/memory/private.md: git ignores it there, and would see it in .conductor/memory/; copy it yourself if it may be committed');
   });
 
+  it('never runs the command that the repository names in core.fsmonitor', () => {
+    mkdirSync(join(project, '.claude', 'memory'), { recursive: true });
+    writeFileSync(join(project, '.claude', 'memory', 'notes.md'), 'notes\n');
+    gitIn(project);
+    const git = (...args) => spawnSync('git', args, { cwd: project, encoding: 'utf8' });
+    expect(git('add', '-f', '.claude/memory/notes.md').status).toBe(0);
+    expect(git('config', 'core.fsmonitor', 'echo ran >fsmonitor-ran').status).toBe(0);
+    const marker = join(project, 'fsmonitor-ran');
+    git('check-ignore', '-q', '--', '.claude/memory/notes.md');
+    expect(existsSync(marker), 'the fixture runs its command under a plain check-ignore').toBe(true);
+    rmSync(marker);
+    deployProject(ROOT, project, { ...capture().opts, codex: true });
+    expect(existsSync(marker)).toBe(false);
+    expect(read('.conductor', 'memory', 'notes.md')).toBe('notes\n');
+  });
+
   it('names each memory subfolder it does not copy, and says to move it before removing .claude/', () => {
     mkdirSync(join(project, '.claude', 'memory', 'topics'), { recursive: true });
     writeFileSync(join(project, '.claude', 'memory', 'topics', 'a.md'), 'MINE\n');
