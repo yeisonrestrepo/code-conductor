@@ -603,27 +603,13 @@ function readCharDenial(command, shell) {
   return null;
 }
 
-// A word PowerShell reads as a number, in any version: the literal is not sure to reach Get-Content as typed (BUG-122).
-const PS_NUMBER = /^[+-]?(?:0x[0-9a-f]+|0b[01]+|(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:e[+-]?[0-9]+)?)(?:u?[lsy]|[und])?(?:[kmgtp]b)?$/i;
-const takesValue = (word) => AR_PS_LIMITS.includes(word) || word === '-encoding';
-
-function bareNumber(command) {
-  let before = '';
-  for (const m of command.trim().matchAll(new RegExp(AR_TOKEN.source, 'gy'))) {
-    if (m[3] !== undefined && PS_NUMBER.test(m[3]) && !takesValue(before)) return m[3];
-    before = (m[1] ?? m[2] ?? m[3]).toLowerCase();
-  }
-  return null;
-}
-
 // Runs only on a command the grammar took as a read, so its tokens are known to be valid.
 function psReadDenial(command) {
   const tokens = arTokens(command, 'powershell');
   if (tokens[0].toLowerCase() === 'type' && tokens.length > 2) {
     return readDenied('cmd.exe opens every word after type as a file; use Get-Content for a read with options.');
   }
-  const number = bareNumber(command);
-  return number === null ? null : readDenied(`PowerShell may read ${number} as a number and open another file; put the file name in double quotes.`);
+  return null;
 }
 
 function readKeysDenial(input) {

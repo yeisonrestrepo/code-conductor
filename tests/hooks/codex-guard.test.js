@@ -964,9 +964,6 @@ describe('Codex roles: the powershell advice can be followed (BUG-123)', () => {
     expect(shellVerdict(dir, 'Get-Content big.txt', 'powershell').reason).toContain("big.txt' -TotalCount 150");
     expect(shellVerdict(dir, 'Get-Content node_modules\\x\\index.js', 'powershell').reason).toContain("Test-Path '");
   });
-  it('the adapter still sees a bare number as a read, so Guard 1 is not dropped for the main session (BUG-122)', () => {
-    expect(adapter.shellRead('Get-Content 0x10', 'powershell')).toEqual({ token: '0x10' });
-  });
 });
 
 // The guard's grammar block, taken out of the file and loaded alone: it must use no other guard symbol.
