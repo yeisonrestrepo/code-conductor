@@ -8,12 +8,13 @@ export function sessionIdFrom(env = process.env) {
   return codex || env.CLAUDE_CODE_SESSION_ID;
 }
 
-// Both variables are inherited, so nothing tells a Codex session inside a Claude Code terminal from the reverse. In the
-// reverse the run is bound to a session Guard 6 never sees, so the person starting it is told which id won.
-export function sessionIdWarning(env = process.env) {
+// Both variables are inherited, so nothing tells a Codex session inside a Claude Code terminal from the reverse, and a
+// run bound to the wrong id is one Guard 6 never enforces. #538: start and resume refuse instead of picking one.
+export function sessionIdConflict(env = process.env) {
   const codex = (env.CODEX_SESSION_ID ?? '').trim();
   const claude = (env.CLAUDE_CODE_SESSION_ID ?? '').trim();
   if (!codex || !claude || codex === claude) return null;
-  return 'CODEX_SESSION_ID and CLAUDE_CODE_SESSION_ID are both set and differ; this run is bound to CODEX_SESSION_ID. '
-    + 'In Codex that is right. In Claude Code, Guard 6 does not enforce this run: end it, unset CODEX_SESSION_ID in that terminal, restart Claude Code there and start again';
+  return 'CODEX_SESSION_ID and CLAUDE_CODE_SESSION_ID are both set and differ, so the guards could miss this run. '
+    + 'Working in Codex, unset CLAUDE_CODE_SESSION_ID; working in Claude Code, unset CODEX_SESSION_ID. '
+    + 'Do it in that terminal, restart the agent there and run this again';
 }
