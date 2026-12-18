@@ -1,6 +1,6 @@
 # BUG-122: Guard 7 PowerShell read allowance accepts an unquoted numeric-literal operand as a file name
 
-**Status:** Draft (pending independent review)
+**Status:** Approved 2026-12-18 by independent review (round 1)
 
 **Item:** `[BUG-122]` (intake of issue #521, reported by the automated security review of the
 `1.66.0` release candidate, #520). Pillar 5: infrastructure, ecosystem and QA.
