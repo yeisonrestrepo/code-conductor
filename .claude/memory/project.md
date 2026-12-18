@@ -3983,3 +3983,17 @@ Known limits: the `[BUG-115]` line is removed, since it ships closed. BUG-121, B
 Not verified at landing: #523 reports all guard suites and the mirror test passing and the bash case runner unchanged at 107 passed; its full `npm test` showed 3 failures it attributes to the sandbox (one `role-profiles` listing that saw an extra directory in `project-template/.claude/agents/`, and the two `staging-convention` rows reported at earlier releases). CI on the release PR is the authority.
 
 Upgrade note: Claude Code, OpenCode, Antigravity and Codex installs pick up the new hook on re-running `--project`; no settings or hook registration changes, so no re-trust. Chains of a bounded pager or `cat` read followed by a command with an unquoted glob are now allowed; every previously denied single-command shape still denies.
+
+## Release: 1.66.2 patch landing 2026-12-18
+
+One PR merged since `v1.66.1`, one change. One existing id closed, no new id proposed:
+
+- BUG-121 (#525 by cc-lane-bot, the Codex guard's unbounded patch section count could outlast the hook timeout; issue #515, reported by the automated security review of the `1.65.2` candidate #514). `project-template/.codex/hooks/conductor-guard.mjs` exports `MAX_PATCH_SECTIONS = 100`; the `apply_patch` mapping denies a patch whose parsed file sections exceed it before any guard run (`tooManySections`, the reason naming the count and asking for smaller patches). The cap is checked after `parseSections`, so a malformed over-cap patch keeps its grammar reason; at or under the cap the per-section guard runs (two for a `Move to`, each bounded by `GUARD_TIMEOUT_MS` 60 s) are unchanged. `.codex/hooks.json` and `pre-tool-use.mjs` unchanged. Tests: new `Codex adapter: the patch section cap (BUG-121)` describe in `tests/hooks/codex-guard.test.js` (cap pinned at 100; 101 and 5000 denied with zero runs; 100 allowed one run per section in order; 100 denied at the last section naming it; malformed over-cap keeps the grammar reason). Spec and plan leaves added to the `.gitignore` tracked-surface block. Spec and plan approved by independent review, round 1 each.
+
+Minted (proposed, owner-blessed at approval): none. BUG-121 was filed at intake (#515). Reserved ids not yet on `main` (FEAT-064, FEAT-067, FEAT-069 to FEAT-074, BUG-109, BUG-110) are untouched; BUG-122 and BUG-123 are filed open and not part of this release.
+
+Known limits: the `[BUG-121]` line is removed, since it ships closed. BUG-122 and BUG-123 remain the open filed defects; the three open dossiers are unchanged.
+
+Not verified at landing: how Codex treats a call whose hook times out (the issue left it open; the cap makes the question moot for patches over 100 sections). #525 reports the new tests red before the change and green after, and the Codex adapter and patch-parity suites passing whole; its full suite showed `tests/unit/role-profiles.test.js` and `tests/unit/staging-convention.test.js` failing in the sandbox, the same environment failures reported at earlier releases. CI on the release PR is the authority.
+
+Upgrade note: Claude Code, OpenCode and Antigravity installs are unchanged. On Codex, re-running `--project --codex` updates the adapter; `.codex/hooks.json` is unchanged, so the hooks need no new trust. An `apply_patch` call with more than 100 file sections is now denied and must be split.
