@@ -1,10 +1,11 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync, realpathSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, readdirSync, rmSync, realpathSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve, dirname } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { RUN_FILE, SHELL_METACHARACTERS } from '../../scripts/orchestrate.mjs';
+import { ALLOWANCE_ROWS, READ_ROWS } from '../fixtures/codex-payloads.js';
 
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const HOOK = join(REPO_ROOT, '.claude/hooks/pre-tool-use.mjs');
@@ -34,6 +35,16 @@ function fire(p, extraEnv = {}) {
 // The hook runs main() at its last line, so a copy with main cut is what can be imported.
 async function loadHook() {
   const text = readFileSync(HOOK, 'utf8').replace(/try \{ main\(\); \}.*$/s, 'export { DISPATCH, ROLE_SHELL_METACHARACTERS, guard7RoleShell };\n');
+  const dir = mkdtempSync(join(tmpdir(), 'cc-guard7-hook-'));
+  try {
+    writeFileSync(join(dir, 'hook.mjs'), text);
+    return await import(pathToFileURL(join(dir, 'hook.mjs')).href);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+}
+
+// FEAT-089: the same cut, exporting the names a test asks for.
+async function loadGuardWith(names) {
+  const text = readFileSync(HOOK, 'utf8').replace(/try \{ main\(\); \}.*$/s, `export { ${names.join(', ')} };\n`);
   const dir = mkdtempSync(join(tmpdir(), 'cc-guard7-hook-'));
   try {
     writeFileSync(join(dir, 'hook.mjs'), text);
@@ -311,5 +322,78 @@ describe('Guard 7: qa outside any run runs its envelope\'s command [FEAT-061]', 
     const r = spawnSync(process.execPath, [ORCH, 'envelope', 'qa'], { cwd: root, env: { ...process.env, CLAUDE_CODE_SESSION_ID: 'sess-1' }, encoding: 'utf8', timeout: 30000 });
     expect(r.status).toBe(0);
     expect(as('qa', 'npm test')).toBeNull();
+  });
+});
+
+describe('Guard 7 on Codex (FEAT-089)', () => {
+  const AGENTS = join(REPO_ROOT, 'project-template', '.claude', 'agents');
+  const corpus = [...ALLOWANCE_ROWS, ...READ_ROWS];
+
+  it.each(['analyst', 'audit', 'docs', 'plan', 'release', 'spec', 'ux'])(
+    "[AC11] without conductor_shell, %s is denied every allowance command with today's reason",
+    async (role) => {
+      const { guard7RoleShell } = await loadHook();
+      const want = { permissionDecision: 'deny', permissionDecisionReason: `Guard 7: ROLE_SHELL_DENIED: ${role} has no shell.` };
+      for (const row of corpus) {
+        const got = guard7RoleShell({ command: row.command, ...row.extra }, { agent_type: role, cwd: root, session_id: 'sess-1' });
+        expect(got, row.command).toEqual(want);
+      }
+    },
+  );
+
+  it.each([['"cmd"', 'cmd'], ['42', 42], ['"POSIX"', 'POSIX']])('[AC11] a conductor_shell of %s is judged as without it', (_label, value) => {
+    writeFileSync(join(root, 'small.txt'), 'x\n');
+    const call = { ...bash('cat small.txt', { cwd: root, agentType: 'audit' }), conductor_shell: value };
+    expect(fire(call)).toEqual(denied('Guard 7: ROLE_SHELL_DENIED: audit has no shell.'));
+  });
+
+  it('[AC11] without the field no mask runs: Write, mcp__docs__search and view_image from audit keep today\'s verdicts', () => {
+    const call = (tool_name, tool_input) => ({ session_id: 'sess-1', cwd: root, hook_event_name: 'PreToolUse', tool_name, tool_input, agent_id: 'a7', agent_type: 'audit' });
+    expect(fire(call('Write', { file_path: join(root, 'x.txt'), content: 'x' }))).toBeNull();
+    expect(fire(call('mcp__docs__search', { query: 'x' }))).toBeNull();
+    expect(fire(call('view_image', { path: 'a.png' }))).toBeNull();
+  });
+
+  it('[AC12] the guard\'s tool table holds each source\'s tools: line, for the 13 roles and no other', () => {
+    const sources = Object.fromEntries(readdirSync(AGENTS).filter((f) => f.endsWith('.md')).map((f) => {
+      const line = /^tools: (.*)$/m.exec(readFileSync(join(AGENTS, f), 'utf8'))[1];
+      return [f.replace(/\.md$/, ''), line.split(', ')];
+    }));
+    const block = /const CONDUCTOR_ROLE_TOOLS = \{\n([\s\S]*?)\n\};/.exec(readFileSync(HOOK, 'utf8'))[1];
+    const table = Object.fromEntries(block.split('\n').map((l) => {
+      const m = /^\s*'([a-z-]+)': \[((?:'[A-Za-z]+'(?:, )?)*)\],$/.exec(l);
+      return [m[1], [...m[2].matchAll(/'([A-Za-z]+)'/g)].map((x) => x[1])];
+    }));
+    expect(Object.keys(sources)).toHaveLength(13);
+    expect(table).toEqual(sources);
+  });
+
+  it('[FEAT-089] the mask runs first for a conductor role on Codex, and the table is read as before without the field', async () => {
+    const { guardsFor, DISPATCH } = await loadGuardWith(['guardsFor', 'DISPATCH']);
+    const names = (list) => list.map((g) => g.name);
+    const codex = { agent_type: 'audit', conductor_shell: 'posix' };
+    expect(names(guardsFor('Write', codex))).toEqual(['guard7ToolMask', 'guard5BandScope', 'guard6OrchestratorRun', 'guard2DuplicateWrite']);
+    expect(names(guardsFor('mcp__docs__search', codex))).toEqual(['guard7ToolMask']);
+    expect(names(guardsFor('constructor', codex))).toEqual(['guard7ToolMask']);
+    expect(guardsFor('Write', {})).toBe(DISPATCH.Write);
+    expect(guardsFor('mcp__docs__search', {})).toBeUndefined();
+  });
+
+  it('[FEAT-089] a throw inside the Codex shell checks denies', async () => {
+    const { guard7RoleShell } = await loadHook();
+    const input = { get command() { throw new Error('boom'); } };
+    expect(guard7RoleShell(input, { agent_type: 'audit', conductor_shell: 'posix', cwd: root })).toEqual({
+      permissionDecision: 'deny',
+      permissionDecisionReason: 'Guard 7: ROLE_SHELL_UNRESOLVED: the guard could not decide (boom), so the call is denied.',
+    });
+  });
+
+  it('[FEAT-089] a throw inside the tool mask denies', async () => {
+    const { guard7ToolMask } = await loadGuardWith(['guard7ToolMask']);
+    const input = { get old_string() { throw new Error('boom'); } };
+    expect(guard7ToolMask(input, { tool_name: 'Edit', agent_type: 'audit', conductor_shell: 'posix' })).toEqual({
+      permissionDecision: 'deny',
+      permissionDecisionReason: 'Guard 7: ROLE_TOOL_DENIED: the guard could not decide (boom), so the call is denied.',
+    });
   });
 });

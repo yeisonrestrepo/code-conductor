@@ -4,7 +4,7 @@
 // records a run's position in a host-owned run file. It never edits a tracked file, and
 // it is the only writer of the run file. Zero dependencies, node: builtins only.
 import { closeSync, constants, existsSync, fstatSync, lstatSync, mkdirSync, mkdtempSync, openSync, readFileSync, readSync, readdirSync, readlinkSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
-import { spawnSync } from 'node:child_process';
+import { runChild } from './child-process.mjs';
 import { createHash } from 'node:crypto';
 import { homedir, tmpdir } from 'node:os';
 import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
@@ -571,7 +571,7 @@ const shareNote = (m) => (m.audit === m.code && m.code !== 'inherit' ? `; note: 
 const modelsNote = (m) => (m ? `; role models: ${MODEL_ROLES.map((r) => `${r}=${m[r]}`).join(', ')}${shareNote(m)}` : '');
 
 function runScript(name, args, input = '') {
-  const r = spawnSync(process.execPath, [join(HERE, name), ...args], { input, encoding: 'utf8' });
+  const r = runChild(process.execPath, [join(HERE, name), ...args], { input, encoding: 'utf8' });
   return { status: r.status, out: r.stdout, err: (r.stderr || '').trim() };
 }
 
@@ -652,7 +652,7 @@ function validate(text, role) {
 }
 
 function gitValue(root, args, fallback) {
-  const r = spawnSync('git', args, { cwd: root, encoding: 'utf8' });
+  const r = runChild('git', args, { cwd: root, encoding: 'utf8' });
   return (r.status === 0 && r.stdout.trim()) || fallback;
 }
 
@@ -777,7 +777,7 @@ const nulPaths = (result) => result.stdout.split('\0').filter(Boolean);
 function changeList(root, security) {
   if (!isPlainObject(security)) return { reason: 'the run has no security record (started before FEAT-034)' };
   if (security.base === null) return { reason: 'the run recorded no base commit' };
-  const git = (args) => spawnSync('git', args, { cwd: root, encoding: 'utf8', maxBuffer: 1 << 30 });
+  const git = (args) => runChild('git', args, { cwd: root, encoding: 'utf8', maxBuffer: 1 << 30 });
   const diff = git(['diff', '--name-status', '--no-renames', '--relative', '-z', security.base]);
   const others = git(['ls-files', '--others', '--exclude-standard', '-z']);
   const ignored = git(['ls-files', '--others', '--ignored', '--exclude-standard', '--directory', '--no-empty-directory', '-z']);
@@ -853,7 +853,7 @@ const isRealDirectory = (abs) => { try { return lstatSync(abs).isDirectory(); } 
 // files no ignore rule hides, each mapped to the sha256 of its bytes, or to absent for a deleted one.
 // BUG-098: HEAD is the commit install recorded (base), not the current one, so a commit made during the dispatch hides nothing.
 function treeFingerprint(root, base) {
-  const git = (args) => spawnSync('git', args, { cwd: root, encoding: 'utf8', maxBuffer: 1 << 30 });
+  const git = (args) => runChild('git', args, { cwd: root, encoding: 'utf8', maxBuffer: 1 << 30 });
   const inside = git(['rev-parse', '--is-inside-work-tree']);
   if (inside.error) return { reason: 'git is not available' };
   if (inside.status !== 0 || inside.stdout.trim() !== 'true') return { reason: 'the project is not a git work tree' };
@@ -880,7 +880,7 @@ function excludesFilePath(root, git) {
 // BUG-098: the commit HEAD names (null before the first commit) and the hash of each ignore file outside the tree;
 // the test command can move either during a dispatch without changing a path the fingerprint lists.
 function treeAnchor(root) {
-  const git = (args) => spawnSync('git', args, { cwd: root, encoding: 'utf8' });
+  const git = (args) => runChild('git', args, { cwd: root, encoding: 'utf8' });
   const head = git(['rev-parse', '--verify', '--quiet', 'HEAD']);
   const exclude = git(['rev-parse', '--git-path', 'info/exclude']);
   const excludeHash = exclude.status === 0 ? boundedHash(resolve(root, exclude.stdout.trim()), true) : 'absent';
@@ -1195,7 +1195,7 @@ const scanFailed = (reason) => new Halt('ORCH_SECURITY_SCAN_FAILED', `the local 
 async function baseScan(root, security) {
   if (security.base === null) throw scanFailed('the run recorded no base commit');
   const path = security.scan_command.replace(/^node /, '').replace(/ \S+ \S+$/, '');
-  const shown = spawnSync('git', ['show', `${security.base}:./${path}`], { cwd: root });
+  const shown = runChild('git', ['show', `${security.base}:./${path}`], { cwd: root });
   if (shown.status !== 0) throw scanFailed(`${path} is not committed at the base`);
   const dir = mkdtempSync(join(tmpdir(), 'cc-security-base-'));
   try {
@@ -1674,7 +1674,7 @@ function haltedRun(root, sessionId, args) {
 // 0: HEAD descends from commit; 1: it does not; anything else: git cannot answer. A non-hex name never reaches git as an option.
 function ancestry(root, commit) {
   if (typeof commit !== 'string' || !/^[0-9a-f]{7,64}$/.test(commit)) return null;
-  return spawnSync('git', ['merge-base', '--is-ancestor', commit, 'HEAD'], { cwd: root, encoding: 'utf8' }).status;
+  return runChild('git', ['merge-base', '--is-ancestor', commit, 'HEAD'], { cwd: root, encoding: 'utf8' }).status;
 }
 
 const unanchored = (kind, reason) => new Refusal(`ORCH_RESUME_UNANCHORED: the ${kind} approval ${reason}; ${RESTART}`);

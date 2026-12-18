@@ -773,7 +773,7 @@ describe('the release role ships [FEAT-035 O5]', () => {
   });
 
   it('[BUG-090 AC15] an install also gets the router and its load-time modules, and the deployed driver loads', () => {
-    for (const name of ['orchestrate', 'snap-contract', 'ticket', 'doc-locations', 'docs-sync']) {
+    for (const name of ['orchestrate', 'snap-contract', 'ticket', 'doc-locations', 'docs-sync', 'child-process']) {
       expect(existsSync(join(cwd, `.claude/scripts/${name}.mjs`)), name).toBe(true);
     }
     const r = spawnSync(process.execPath, [join(cwd, '.claude/scripts/release.mjs')], { encoding: 'utf8' });
