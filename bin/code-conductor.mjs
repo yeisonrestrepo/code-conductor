@@ -12,8 +12,9 @@ import { offerFrontendSkills, classifyWithDetector, isOfferedType } from '../lib
 import { codexExtras, sharedOffers } from '../lib/installer/codex-offers.mjs';
 import { sweepStaleUipro } from '../lib/installer/stale-uipro.mjs';
 import { PROFILES, resolveProfile } from '../project-template/.claude/hooks/profile.mjs';
+import { isCodexOnly } from '../lib/installer/codex-runtime.mjs';
 
-const USAGE = `Usage: code-conductor [--project|-Project] [--no-deps|-NoDeps] [--verbosity|-Verbosity MIN|INFO|VERBOSE] [--profile strict|lean] [--opencode] [--antigravity] [--codex] [--with-plugins] [--with-frontend-skills] [--version] [--help]`;
+const USAGE = `Usage: code-conductor [--project|-Project] [--no-deps|-NoDeps] [--verbosity|-Verbosity MIN|INFO|VERBOSE] [--profile strict|lean] [--opencode] [--antigravity] [--codex] [--claude] [--with-plugins] [--with-frontend-skills] [--version] [--help]`;
 
 // -Verbosity is the spelling the retired install.ps1 documented. Both spellings share
 // every form (space-separated, inline `=`, missing value) and last-wins across them.
@@ -44,7 +45,7 @@ function flagValue(argv, i) {
 // is idempotent. No "conflicting flags" error is raised — last-wins is the least
 // surprising CLI convention and keeps the parser branchless.
 function parseArgs(argv) {
-  const opts = { project: false, opencode: false, antigravity: false, codex: false, noDeps: false, withPlugins: false, withFrontendSkills: false, verbosity: undefined, verbosityGiven: false, profile: undefined, profileGiven: false, version: false, help: false, unknown: [] };
+  const opts = { project: false, opencode: false, antigravity: false, codex: false, claude: false, noDeps: false, withPlugins: false, withFrontendSkills: false, verbosity: undefined, verbosityGiven: false, profile: undefined, profileGiven: false, version: false, help: false, unknown: [] };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     // -Project is the spelling the retired install.ps1 documented; matched exact-case
@@ -61,6 +62,8 @@ function parseArgs(argv) {
     else if (a === '--antigravity') opts.antigravity = true;
     // FEAT-048 slice 2: also wire the Codex CLI hook to the guard; meaningful only with --project.
     else if (a === '--codex') opts.codex = true;
+    // FEAT-085: with --codex, also install Claude Code; --codex alone is a Codex-only install.
+    else if (a === '--claude') opts.claude = true;
     // FEAT-039: consent to install the superpowers plugin without asking; the only way a
     // non-interactive run installs it. Matched exact-case like every other flag.
     else if (a === '--with-plugins') opts.withPlugins = true;
@@ -129,6 +132,26 @@ function projectExtras(emit, { cwd, home, classify, offer }) {
   } catch (e) {
     emit('stderr', `code-conductor: could not classify the project (${e.message}); frontend design skills not offered`);
   }
+}
+
+// FEAT-085: the verbosity level lives in ~/.claude, which a Codex-only install does not write.
+function reportCodexOnlySkips(emit, opts) {
+  if (!opts.verbosityGiven) return;
+  emit('stderr', 'code-conductor: a Codex-only install writes nothing to ~/.claude, so --verbosity was not applied; add --claude to install Claude Code too');
+}
+
+// The Claude Code half in the home folder: ~/.claude, the verbosity hook and the version file.
+function deployHome(assetRoot, home, opts, globalProfile, emit) {
+  const claudeDir = deployGlobal(assetRoot, home, { warn: (m) => emit('stderr', m), report: (m) => emit('stdout', m), profile: globalProfile });
+  chmodHooks(claudeDir);
+  const v = writeVerbosity(home, assetRoot, opts.verbosity, opts.verbosityGiven);
+  if (v.warn) emit('stderr', v.warn);
+  mergeVerbosityHook(join(claudeDir, 'settings.json'), verbosityHookCommand(home));
+  // Never throws and never changes the exit code: see healGraphifyHook.
+  const heal = healGraphifyHook(home);
+  if (heal.status === 'removed') emit('stdout', 'code-conductor: removed the retired graphify-ast-refresh hook from settings.json (backup written beside it)');
+  for (const line of heal.lines) emit('stderr', `code-conductor: ${line}`);
+  writeVersionFile(home, pkgVersion(assetRoot));
 }
 
 // log(stream, msg) is injected so tests capture output without spawning a process. The
@@ -207,32 +230,28 @@ export function run(argv, env = process.env, { cwd = process.cwd(), log, nodeVer
     // FEAT-087: one answer per offer covers both agents on a --codex install.
     const shared = sharedOffers({ codex: opts.project && opts.codex, ask, classify: classify ?? ((dir) => classifyWithDetector(assetRoot, dir)) });
     writing = true;                                                    // copy phase begins
-    const globalProfile = recordGlobalProfile(home, opts, explicit, emit);
-    const claudeDir = deployGlobal(assetRoot, home, { warn: (m) => emit('stderr', m), report: (m) => emit('stdout', m), profile: globalProfile });
-    chmodHooks(claudeDir);
-    const v = writeVerbosity(home, assetRoot, opts.verbosity, opts.verbosityGiven);
-    if (v.warn) emit('stderr', v.warn);
-    mergeVerbosityHook(join(claudeDir, 'settings.json'), verbosityHookCommand(home));
-    // Never throws and never changes the exit code: see healGraphifyHook.
-    const heal = healGraphifyHook(home);
-    if (heal.status === 'removed') emit('stdout', 'code-conductor: removed the retired graphify-ast-refresh hook from settings.json (backup written beside it)');
-    for (const line of heal.lines) emit('stderr', `code-conductor: ${line}`);
-    writeVersionFile(home, pkgVersion(assetRoot));
+    // FEAT-085: --project --codex alone touches neither ~/.claude nor Claude Code's half of the offers.
+    const codexOnly = opts.project && isCodexOnly(opts);
+    if (codexOnly) reportCodexOnlySkips(emit, opts);
+    else deployHome(assetRoot, home, opts, recordGlobalProfile(home, opts, explicit, emit), emit);
     if (opts.project) {
-      deployProject(assetRoot, cwd, { warn: (m) => emit('stderr', m), report: (m) => emit('stdout', m), home, opencode: opts.opencode, antigravity: opts.antigravity, codex: opts.codex, profile: projectProfile });
+      deployProject(assetRoot, cwd, { warn: (m) => emit('stderr', m), report: (m) => emit('stdout', m), home, opencode: opts.opencode, antigravity: opts.antigravity, codex: opts.codex, claude: opts.claude, profile: projectProfile });
       // An explicit choice (flag or CC_PROFILE) is recorded for the project too, so a later
       // session without the variable resolves to the profile its text was installed with.
       // explicit is already validated, so the only warning left is a non-regular file.
-      if (explicit !== null) {
+      // FEAT-085: the record lives in .claude/, which a Codex-only install does not write.
+      if (explicit !== null && codexOnly) emit('stderr', `code-conductor: a Codex-only install used the ${explicit} profile for the project text but did not record it, since the record lives in .claude/conductor.json`);
+      else if (explicit !== null) {
         const p = writeProfile(cwd, explicit, true);
         if (p.warn) emit('stderr', p.warn);
       }
       const offer = { withFrontendSkills: opts.withFrontendSkills, isInteractive, ask, spawn: frontendSpawn, timeoutMs: frontendTimeoutMs, env: frontendEnv, platform, nodeVersion, ...shared.frontend };
-      projectExtras(emit, { cwd, home, classify: shared.classify, offer });
+      if (!codexOnly) projectExtras(emit, { cwd, home, classify: shared.classify, offer });
     }
-    offerPlugins(emit, { home, withPlugins: opts.withPlugins, isInteractive, ask, spawn, timeoutMs: pluginTimeoutMs, env: pluginEnv, ...shared.plugins });
-    // FEAT-087: the Codex half of the offers, after Claude Code's, with the same answers.
-    if (shared.codex) codexExtras(emit, { cwd, classify: shared.classify, frontend: { withFrontendSkills: opts.withFrontendSkills, isInteractive, spawn: frontendSpawn, timeoutMs: frontendTimeoutMs, env: frontendEnv, platform, nodeVersion, ...shared.codexFrontend }, plugins: { withPlugins: opts.withPlugins, isInteractive, spawn, timeoutMs: pluginTimeoutMs, env: pluginEnv, ...shared.codexPlugins } });
+    if (!codexOnly) offerPlugins(emit, { home, withPlugins: opts.withPlugins, isInteractive, ask, spawn, timeoutMs: pluginTimeoutMs, env: pluginEnv, ...shared.plugins });
+    // FEAT-087: the Codex half of the offers, after Claude Code's, with the same answers. On a
+    // Codex-only install it is the only half, so Codex's own questions are asked.
+    if (shared.codex) codexExtras(emit, { cwd, codexOnly, classify: shared.classify, frontend: { withFrontendSkills: opts.withFrontendSkills, isInteractive, spawn: frontendSpawn, timeoutMs: frontendTimeoutMs, env: frontendEnv, platform, nodeVersion, ...shared.codexFrontend }, plugins: { withPlugins: opts.withPlugins, isInteractive, spawn, timeoutMs: pluginTimeoutMs, env: pluginEnv, ...shared.codexPlugins } });
     return 0;
   } catch (err) {
     // Pre-flight failures (nothing written yet) → exit 1.

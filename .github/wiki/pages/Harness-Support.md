@@ -44,6 +44,8 @@ The adapter needs `node` on `PATH`. If the guard cannot run, crashes or prints s
 
 ## Codex CLI
 
+`--codex` alone is a Codex-only install (`[FEAT-085]`): the guard, hooks and scripts go to `.codex/`, memory to `.conductor/memory/`, the superpowers and design-skill offers run for Codex only, and nothing is written under `.claude/` or `~/.claude/`. Add `--claude` for both agents. Where the text below names `.claude/hooks/`, a Codex-only install has `.codex/hooks/`.
+
 `--project --codex` installs `.codex/hooks/conductor-guard.mjs` and `.codex/hooks/conductor-context.mjs` and merges a `PreToolUse`, a `UserPromptSubmit` and a `PostCompact` entry into `.codex/hooks.json`, keeping any entries already there. The entry is a short `node -e` bootstrap that finds the project root from the directory Codex runs it in; the adapter then runs the project's guard and blocks the call when the guard cannot run. OpenAI's [Codex CLI](https://github.com/openai/codex) sends Claude Code's own payload and honours its deny. **Codex runs a project's hooks only after you trust them once:** open `codex` in the project and approve them in `/hooks`. Until then nothing is enforced.
 
 | On Codex CLI | Status |

@@ -1,7 +1,7 @@
-// FEAT-087 (#507): on --project --codex, superpowers and the frontend design skills are offered for
+// FEAT-087 (#507): on --project --codex --claude, superpowers and the frontend design skills are offered for
 // Codex too, after Claude Code's offers, and one answer per offer covers both agents.
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { run as runCli } from '../../bin/code-conductor.mjs';
@@ -57,7 +57,7 @@ describe('askOnce and sharedOffers', () => {
 
 describe('the Codex offers through run() [FEAT-087]', () => {
   it('asks each question once, naming both agents, and installs for both on yes', () => {
-    expect(run(['--project', '--codex'], { answers: { frontend: 'y', plugins: 'y' } })).toBe(0);
+    expect(run(['--project', '--codex', '--claude'], { answers: { frontend: 'y', plugins: 'y' } })).toBe(0);
     expect(asked).toEqual([DISCLOSURE + CODEX_ALSO_DISCLOSURE + CONSENT_PROMPT, BOTH_CONSENT_PROMPT]);
     expect(classified).toBe(1);
     expect(frontendSpawns).toHaveLength(6);
@@ -68,7 +68,7 @@ describe('the Codex offers through run() [FEAT-087]', () => {
     expect(logs).toContain(`stdout:code-conductor: ${CODEX_NOTICES.installed}`);
   });
   it('declines both agents with one answer, one line each', () => {
-    run(['--project', '--codex']);
+    run(['--project', '--codex', '--claude']);
     expect(asked).toHaveLength(2);
     expect(pluginSpawns).toEqual([]);
     expect(frontendSpawns).toEqual([]);
@@ -79,7 +79,7 @@ describe('the Codex offers through run() [FEAT-087]', () => {
   it('asks Codex its own question when Claude Code has superpowers already', () => {
     mkdirSync(join(home, '.claude', 'plugins'), { recursive: true });
     writeFileSync(join(home, '.claude', 'plugins', 'installed_plugins.json'), JSON.stringify({ plugins: { 'superpowers@claude-plugins-official': [{}] } }));
-    run(['--project', '--codex'], { type: 'backend' });
+    run(['--project', '--codex', '--claude'], { type: 'backend' });
     expect(asked).toEqual([CODEX_CONSENT_PROMPT]);
     expect(logs).toContain(`stdout:code-conductor: ${NOTICES.already}`);
   });
@@ -97,7 +97,7 @@ describe('the Codex offers through run() [FEAT-087]', () => {
     }],
   ])('discloses everything in the Codex question when the user %s', (_name, prepare) => {
     prepare();
-    run(['--project', '--codex']);
+    run(['--project', '--codex', '--claude']);
     const questions = asked.filter((q) => q.endsWith(CONSENT_PROMPT));
     expect(questions).toEqual([CODEX_DISCLOSURE + CONSENT_PROMPT]);
     for (const { pin } of FRONTEND_SKILLS) expect(questions[0]).toContain(pin);
@@ -106,18 +106,85 @@ describe('the Codex offers through run() [FEAT-087]', () => {
     }
   });
   it('offers no Codex frontend skills on a backend project', () => {
-    run(['--project', '--codex'], { type: 'backend', isInteractive: false });
+    run(['--project', '--codex', '--claude'], { type: 'backend', isInteractive: false });
     expect(frontendSpawns).toEqual([]);
     expect(logs.some((l) => l.includes('for Codex not installed'))).toBe(false);
     expect(logs).toContain(`stderr:code-conductor: ${codexSkippedLine('non-interactive run; pass --with-plugins to install it')}`);
   });
   it('reports a classification failure for Codex too', () => {
-    run(['--project', '--codex'], { isInteractive: false, classify: () => ({ error: 'detector exit 3' }) });
+    run(['--project', '--codex', '--claude'], { isInteractive: false, classify: () => ({ error: 'detector exit 3' }) });
     expect(logs).toContain('stderr:code-conductor: could not classify the project (detector exit 3); frontend design skills for Codex not offered');
   });
   it('leaves a Claude Code install unchanged: no Codex offer and the Claude Code prompts', () => {
     run(['--project'], { answers: { frontend: 'n', plugins: 'n' } });
     expect(asked).toEqual([DISCLOSURE + CONSENT_PROMPT, PLUGIN_PROMPT]);
     expect(logs.some((l) => l.includes('Codex'))).toBe(false);
+  });
+});
+
+// FEAT-085: --codex alone asks Codex's own questions and leaves Claude Code's places alone.
+describe('the Codex offers on a Codex-only install [FEAT-085]', () => {
+  it("says in every superpowers question that covers Codex that it writes to Codex's home folder", () => {
+    for (const prompt of [CODEX_CONSENT_PROMPT, BOTH_CONSENT_PROMPT]) expect(prompt).toContain("writes to Codex's home folder ($CODEX_HOME, by default ~/.codex)");
+    expect(PLUGIN_PROMPT).not.toContain('Codex');
+  });
+  const record = () => JSON.parse(readFileSync(join(cwd, '.codex', 'frontend-skills.json'), 'utf8'));
+  const noClaude = () => {
+    expect(existsSync(join(cwd, '.claude'))).toBe(false);
+    expect(readdirSync(home)).toEqual([]);
+  };
+
+  it('asks only the Codex questions and installs only for Codex on yes', () => {
+    expect(run(['--project', '--codex'], { answers: { frontend: 'y', plugins: 'y' } })).toBe(0);
+    expect(asked).toEqual([CODEX_DISCLOSURE + CONSENT_PROMPT, CODEX_CONSENT_PROMPT]);
+    expect(frontendSpawns).toHaveLength(3);
+    expect(frontendSpawns.every((a) => a.includes('codex') || a.includes('--providers=codex'))).toBe(true);
+    expect(pluginSpawns.map(argvOf)).toEqual([['plugin', 'add', CODEX_SUPERPOWERS_PLUGIN]]);
+    expect(record().choice).toBe('accepted');
+    noClaude();
+  });
+  it('installs without asking with both flags in a non-interactive run', () => {
+    run(['--project', '--codex', '--with-plugins', '--with-frontend-skills'], { isInteractive: false });
+    expect(asked).toEqual([]);
+    expect(frontendSpawns).toHaveLength(3);
+    expect(pluginSpawns).toHaveLength(1);
+    expect(logs.some((l) => l.includes('not applied'))).toBe(false);
+    noClaude();
+  });
+  it('remembers a declined frontend offer in .codex/frontend-skills.json', () => {
+    run(['--project', '--codex']);
+    expect(record().choice).toBe('declined');
+    asked = [];
+    run(['--project', '--codex']);
+    expect(asked).toEqual([CODEX_CONSENT_PROMPT]);
+    noClaude();
+  });
+  it('keeps the design hook Impeccable added to .codex/hooks.json on a re-run', () => {
+    run(['--project', '--codex'], { type: 'backend' });
+    const file = join(cwd, '.codex', 'hooks.json');
+    const hooks = JSON.parse(readFileSync(file, 'utf8'));
+    expect(Object.keys(hooks.hooks).sort()).toEqual(['PostCompact', 'PreToolUse', 'UserPromptSubmit']);
+    hooks.hooks.PostToolUse = [{ hooks: [{ type: 'command', command: 'node .agents/skills/impeccable/hook.mjs' }] }];
+    writeFileSync(file, JSON.stringify(hooks, null, 2));
+    run(['--project', '--codex'], { type: 'backend' });
+    expect(JSON.parse(readFileSync(file, 'utf8'))).toEqual(hooks);
+  });
+  it.each([
+    ['.agents/skills', ['.agents', 'skills']],
+    ...FRONTEND_SKILLS.map(({ name }) => [`.agents/skills/${name}`, ['.agents', 'skills', name]]),
+    ['skills-lock.json', ['skills-lock.json']],
+    ['.codex', ['.codex']],
+  ])('does not offer the design skills through a linked %s', (linked, parts) => {
+    const outside = mkdtempSync(join(tmpdir(), 'cc-cx-o-'));
+    try {
+      mkdirSync(join(cwd, ...parts.slice(0, -1)), { recursive: true });
+      symlinkSync(outside, join(cwd, ...parts), 'junction');
+      run(['--project', '--codex', '--with-frontend-skills'], { isInteractive: false });
+      expect(frontendSpawns).toEqual([]);
+      expect(readdirSync(outside)).toEqual([]);
+      expect(logs).toContain(`stderr:code-conductor: ${linked} is a symlink; frontend design skills for Codex not offered`);
+    } finally {
+      rmSync(outside, { recursive: true, force: true });
+    }
   });
 });

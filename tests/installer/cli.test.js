@@ -5,6 +5,7 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { run as runCli } from '../../bin/code-conductor.mjs';
 import { fallbackLine } from '../../lib/installer/plugins.mjs';
+import { toCodexPaths } from '../../lib/installer/codex-runtime.mjs';
 import { PROJECT_HOST_OWNED, hostOwnedFilter } from '../../lib/installer/host-owned.mjs';
 
 const binPath = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'bin', 'code-conductor.mjs');
@@ -267,6 +268,34 @@ describe('run', () => {
     run(['--help'], { HOME: home }, { cwd, log });
     expect(logs.some(l => l.startsWith('stdout:') && l.includes('[--codex]'))).toBe(true);
   });
+  it('writes nothing under .claude/ in the project or the home folder with --project --codex alone (FEAT-085)', () => {
+    expect(run(['--project', '--codex'], { HOME: home }, { cwd, log })).toBe(0);
+    expect(existsSync(join(cwd, '.claude'))).toBe(false);
+    expect(readdirSync(home)).toEqual([]);
+    expect(existsSync(join(cwd, '.codex', 'hooks', 'pre-tool-use.mjs'))).toBe(true);
+    expect(existsSync(join(cwd, '.conductor', 'memory', 'project.md'))).toBe(true);
+    expect(logs.some(l => l.includes('claude plugin install') || l.includes('/plugin install'))).toBe(false);
+  });
+  it('says that a Codex-only install does not apply --verbosity (FEAT-085)', () => {
+    expect(run(['--project', '--codex', '--verbosity', 'INFO'], { HOME: home }, { cwd, log })).toBe(0);
+    expect(readdirSync(home)).toEqual([]);
+    expect(logs).toContain('stderr:code-conductor: a Codex-only install writes nothing to ~/.claude, so --verbosity was not applied; add --claude to install Claude Code too');
+  });
+  it('uses --profile for the project text but writes no .claude/conductor.json on a Codex-only install (FEAT-085)', () => {
+    expect(run(['--project', '--codex', '--profile', 'lean'], { HOME: home }, { cwd, log })).toBe(0);
+    expect(existsSync(join(cwd, '.claude'))).toBe(false);
+    expect(readdirSync(home)).toEqual([]);
+    expect(logs).toContain('stderr:code-conductor: a Codex-only install used the lean profile for the project text but did not record it, since the record lives in .claude/conductor.json');
+  });
+  it('keeps the Claude Code install with --project --codex --claude and lists --claude in --help (FEAT-085)', () => {
+    expect(run(['--project', '--codex', '--claude'], { HOME: home }, { cwd, log })).toBe(0);
+    expect(existsSync(join(cwd, '.claude', 'hooks', 'pre-tool-use.mjs'))).toBe(true);
+    expect(existsSync(join(home, '.claude', 'CLAUDE.md'))).toBe(true);
+    expect(existsSync(join(cwd, '.codex', 'hooks.json'))).toBe(true);
+    expect(logs.some(l => /unrecognized/.test(l))).toBe(false);
+    run(['--help'], { HOME: home }, { cwd, log });
+    expect(logs.some(l => l.startsWith('stdout:') && l.includes('[--claude]'))).toBe(true);
+  });
   it("installs the band agents as Codex agents next to the host's own with --project --codex (FEAT-089, AC3)", () => {
     const agents = join(cwd, '.codex', 'agents');
     const own = 'name = "mine"\n';
@@ -277,7 +306,8 @@ describe('run', () => {
     const shipped = readdirSync(templateAgents).sort();
     expect(shipped).toHaveLength(13);
     expect(readdirSync(agents).sort()).toEqual([...shipped, 'mine.toml'].sort());
-    for (const name of shipped) expect(readFileSync(join(agents, name), 'utf8'), name).toBe(readFileSync(join(templateAgents, name), 'utf8'));
+    // FEAT-085: --codex alone renders them to the Codex-only layout.
+    for (const name of shipped) expect(readFileSync(join(agents, name), 'utf8'), name).toBe(toCodexPaths(readFileSync(join(templateAgents, name), 'utf8')));
     expect(readFileSync(join(agents, 'mine.toml'), 'utf8')).toBe(own);
     const fresh = mkdtempSync(join(tmpdir(), 'cc-run-fresh-'));
     try {
@@ -542,10 +572,11 @@ describe('--profile [FEAT-084]', () => {
     expect(run(['--project', flag, '--profile', 'lean'], { HOME: home }, { cwd, log })).toBe(0);
     expect(said()).not.toContain(LEAN);
   });
+  // FEAT-085: the record lives in .claude/, so only an install that keeps that folder has one.
   it('a re-install that keeps a recorded lean prints it again (BUG-120)', () => {
-    run(['--project', '--codex', '--profile', 'lean'], { HOME: home }, { cwd, log });
+    run(['--project', '--codex', '--claude', '--profile', 'lean'], { HOME: home }, { cwd, log });
     logs = [];
-    expect(run(['--project', '--codex'], { HOME: home }, { cwd, log })).toBe(0);
+    expect(run(['--project', '--codex', '--claude'], { HOME: home }, { cwd, log })).toBe(0);
     expect(said()).toContain(LEAN);
   });
   it('a second --codex install asks for no re-trust (BUG-120, AC13)', () => {
