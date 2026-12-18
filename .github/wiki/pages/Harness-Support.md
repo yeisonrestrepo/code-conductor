@@ -58,7 +58,7 @@ The adapter needs `node` on `PATH`. If the guard cannot run, crashes or prints s
 npx @yeison.restrepo.r/code-conductor@latest --project --codex
 ```
 
-**Then approve the hooks by hand.** Open `codex` in the project, trust the project if it asks, run `/hooks` and approve them. Until you do, no guard runs. On Windows, Codex may also need a [sandbox setting](#windows) before it can run commands. Codex asks again after every change to `.codex/hooks.json`, and the installer tells you when it changed that file. The hooks need `node` on `PATH`, and bash (on Windows, Git for Windows) for the context lines.
+**Then approve the hooks by hand.** Open `codex` in the project, trust the project when it asks, run `/hooks` and approve them. Until you do, no guard runs. In a project you do not trust, Codex also finds no band agents. On Windows, Codex may also need a [sandbox setting](#windows) before it can run commands. Codex asks again after every change to `.codex/hooks.json`, and the installer tells you when it changed that file. The hooks need `node` on `PATH`, and bash (on Windows, Git for Windows) for the context lines.
 
 **What the installer asks.** Two offers of third-party code. When you install both agents, one answer covers both:
 
@@ -100,7 +100,7 @@ The guards and the context lines need the hooks approved first.
 | Guards 5, 6 and 7 (band roles, orchestrator run) | `spawn_agent` and Codex's message tools are judged as `Agent` and `SendMessage`. Only a `conductor-<role>` agent is a band role to the guard; an agent of your own named `docs` or `qa` is not |
 | `cc-*` commands | All 18, as skills: ask Codex to use `cc-spec`, `cc-plan` and so on. `cc-metrics` reads Codex's own session files and reports only the sessions started inside the project |
 | `cc-orchestrate` | Installed (`[FEAT-088]`). See [Running cc-orchestrate on Codex](#running-cc-orchestrate-on-codex) |
-| Band agents | Installed with no model of their own, so each one uses the session's model. `cc-spec`, `cc-plan --delegate`, `cc-review --spec --plan`, `cc-test`, `cc-docs --release`, `cc-release <version>` and `cc-orchestrate` dispatch them with `spawn_agent` |
+| Band agents | Installed with no model of their own, so each one uses the session's model. `cc-spec`, `cc-plan --delegate`, `cc-review --spec --plan`, `cc-test`, `cc-docs --release`, `cc-release <version>` and `cc-orchestrate` dispatch them by name with `spawn_agent`, so these steps need a trusted project. A band agent also receives the project's `AGENTS.md` |
 | Skills | `conductor-critical-review` and `conductor-code-simplifier`. The other three bundled skills are not installed for Codex |
 | Context lines | The verbosity line and the turn warning are added to your prompts. If bash is missing or a hook fails, nothing is added and the prompt goes on |
 | Turn counter | Reset after Codex compacts the conversation (`PostCompact`, `[FEAT-087]`) |
@@ -116,6 +116,8 @@ If the guard cannot run or its answer cannot be read, the call is blocked. Codex
 
 ### Running cc-orchestrate on Codex
 
+- The project must be trusted: without trust Codex offers no band agents to dispatch.
+- The sandbox must let commands write to the temp folder. If your Codex config excludes it, `start` fails with `ORCH_TEST_COMMAND_UNRESOLVED` (`EPERM`).
 - A run belongs to the Codex session that started it (`CODEX_SESSION_ID`). That id wins over a `CLAUDE_CODE_SESSION_ID` inherited from a Claude Code terminal. If you start Claude Code from a Codex shell, unset `CODEX_SESSION_ID` there first; `start` warns when both ids are set and differ.
 - No step of a run commits. A commit you ask for, `--ticket` and the ticket write-back need your approval in the default sandbox, where `.git` is read-only and the network is off. If approvals are off or you refuse, the skill stops there.
 - `start` records the dependency scan as not covered when Codex reports that the network is off.
@@ -143,12 +145,15 @@ Codex runs PowerShell on Windows, so the guards judge PowerShell commands there.
   exclude_slash_tmp = true
   ```
 
+  This also takes the temp folder away from `cc-orchestrate`, whose `start` then fails. Use it only if you need it.
+
 `unelevated` is the only Windows sandbox tried here. [Codex's Windows guide](https://developers.openai.com/codex/windows) prefers `mxc` or `elevated` where your machine allows them, because `unelevated` isolates the network less.
 
 ### What has been checked
 
-- **In the real Codex CLI.** The `Codex live` workflow runs on Ubuntu and Windows, with Codex pinned at 0.178.0 and a weekly run on the latest version. It installs the packed code-conductor, and a scripted stand-in plays the model. Its last run before this page was written (2026-12-18) tested the shared `.claude/` layout, not the Codex-only one. It checks that `cat *.log` is denied from the root and from a subfolder, that `echo ok` runs, that the verbosity line reaches the model, that a patch applies, and that a subagent's call reaches the hook. It skips the `/hooks` approval with a Codex flag, on its own temporary project only.
-- **With sample calls through the real guard, not in a live session.** The rest of the guard behavior above, the limits of the band agents, and the start of a `cc-orchestrate` run.
+- **In the real Codex CLI.** The `Codex live` workflow runs on Ubuntu and Windows, with Codex pinned at 0.178.0 and a weekly run on the latest version. It installs the packed code-conductor, and a scripted stand-in plays the model. Its last run before this page was written (2026-12-18) tested the shared `.claude/` layout, not the Codex-only one. It checks that `cat *.log` is denied from the root and from a subfolder, that `echo ok` runs, that the verbosity line reaches the model, that a patch applies, and that a subagent's call reaches the hook. It also dispatches `conductor-audit` by name, and checks that the agent gets its own instructions and that Guard 7 denies it a shell command. It skips the `/hooks` approval with a Codex flag, on its own temporary project only.
+- **By hand in the real Codex CLI** (0.178.0, inside the `workspace-write` sandbox, on Windows and on Linux in WSL2). `cc-orchestrate`'s `start`, the install of one role, its dispatch, its hand-back and `end --abandon` succeeded. The model was scripted, so this proves the mechanics, not a full run by a real model.
+- **With sample calls through the real guard, not in a live session.** The rest of the guard behavior above and the other limits of the band agents.
 
 ### Known limits on Codex
 
@@ -165,7 +170,7 @@ Limits that come from Codex. Its documentation was read again on 2026-12-18, whe
 
 Limits of this project's support:
 
-- **Not run in a live Codex session yet:** the Codex-only layout, a band agent dispatched by a `cc-*` skill, a whole `cc-orchestrate` run, the counter reset after a real compaction, and denials by any guard other than Guard 3. macOS has not been measured.
+- **Not run in a live Codex session yet:** the Codex-only layout, a whole `cc-orchestrate` run by a real model, the counter reset after a real compaction, and denials by Guards 1, 2, 4, 5 and 6. macOS has not been measured.
 - **Guard warnings are not tested.** The adapter passes a warning on to Codex, except for a patch of several files; whether Codex shows it has not been checked.
 - **MCP tools in the main session are not inspected.** They pass; for a band agent they are blocked.
 - **With `--claude`, the guard sits in `.claude/`**, a folder the agent can edit. On a Codex-only install it sits in `.codex/`, which Codex's sandbox protects by default ([openai/codex#19846](https://github.com/openai/codex/pull/19846)); this was not tested here.
