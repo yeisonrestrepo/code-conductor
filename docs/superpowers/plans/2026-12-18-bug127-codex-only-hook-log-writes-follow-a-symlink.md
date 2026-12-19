@@ -233,8 +233,8 @@ Per CI leg (keys in `tools/skip-baseline.json` unchanged):
 - Test: `tests/installer/codex-hook-links.test.js`
 - Test: `tests/installer/codex-only-install.test.js`
 
-- [ ] [T-001] Task 1: the BUG-127 tests
-  - [ ] [T-001-A] Modify `tests/installer/codex-runtime.test.js`, in `describe('toCodexPaths: the rule table')`.
+- [X] [T-001] Task 1: the BUG-127 tests
+  - [X] [T-001-A] Modify `tests/installer/codex-runtime.test.js`, in `describe('toCodexPaths: the rule table')`.
     Change the rows (spec AC1, AC9):
     - `['.claude/.flow-events.jsonl', '.conductor/.flow-events.jsonl']` expects `.codex/logs/.flow-events.jsonl`;
     - the `join(payload.cwd, ...)` row becomes source `"const path = join(payload.cwd, '.claude', '.flow-events.jsonl');"`
@@ -250,10 +250,10 @@ Per CI leg (keys in `tools/skip-baseline.json` unchanged):
     to `'if _linked; then\n    echo "[verbosity-remind] not logging through a link in .codex/logs/" >&2\nelif [ -e "$_logdir" ] && [ ! -d "$_logdir" ]; then'`;
     the `EVENTS_REL` line; `readTail(join(workingDir(session), ...EVENTS_REL))`; the two import lines; and
     `'.claude/.flow-events.*'` to `'.codex/logs/'`. Depends on nothing.
-  - [ ] [T-001-B] Same file: the `re-includes .conductor/memory/ ...` test expects the LF tail `.codex/logs/\n` in
+  - [X] [T-001-B] Same file: the `re-includes .conductor/memory/ ...` test expects the LF tail `.codex/logs/\n` in
     place of `.conductor/.flow-events.*\n`; `renders the shipped gitignore ...` adds
     `expect(lines).toContain('.codex/logs/')`. Depends on T-001-A.
-  - [ ] [T-001-C] Same file: append `describe('the Codex-only logs live in .codex/logs/ (BUG-127)')` with N1 to N4,
+  - [X] [T-001-C] Same file: append `describe('the Codex-only logs live in .codex/logs/ (BUG-127)')` with N1 to N4,
     using the file's `render(rel)` helper:
     - N1, `render('project-template/.claude/hooks/pre-tool-use.mjs')`: contains
       `import { fileURLToPath } from 'node:url';` and the Decision 3 path line; does not contain `payload.cwd, '.`,
@@ -271,10 +271,10 @@ Per CI leg (keys in `tools/skip-baseline.json` unchanged):
       `.codex/logs/.flow-events.jsonl` and not `.conductor/.flow-events`.
 
     Depends on T-001-B.
-  - [ ] [T-001-D] Modify `tests/installer/codex-hook-links.test.js`: the helpers of Decision 6; a
+  - [X] [T-001-D] Modify `tests/installer/codex-hook-links.test.js`: the helpers of Decision 6; a
     `logs = (...parts) => join(project, '.codex', 'logs', ...parts)` helper; the header comment says the logs are in
     `.codex/logs/` and the turn counter is still in `.conductor/memory/`. Depends on nothing.
-  - [ ] [T-001-E] Same file, the existing describe:
+  - [X] [T-001-E] Same file, the existing describe:
     - E1: the fence marker and the flow log are read from `logs(...)`; add
       `expect(existsSync(conductor('logs'))).toBe(false)` and
       `expect(existsSync(conductor('.flow-events.jsonl'))).toBe(false)`.
@@ -292,7 +292,7 @@ Per CI leg (keys in `tools/skip-baseline.json` unchanged):
       as it was.
 
     Depends on T-001-D.
-  - [ ] [T-001-F] Same file: append `describe('Codex-only logs found from the hook files (BUG-127)')`, with no
+  - [X] [T-001-F] Same file: append `describe('Codex-only logs found from the hook files (BUG-127)')`, with no
     `skipIf` (no bash needed):
     - N5: make `sub/` in the project, two outside folders each with `sentinel` and a planted
       `logs/.flow-events.jsonl` (`a`) and `.flow-events.jsonl` (`b`) holding one event whose target is
@@ -309,7 +309,7 @@ Per CI leg (keys in `tools/skip-baseline.json` unchanged):
       `JSON.parse(stdout).hookSpecificOutput?.permissionDecisionReason`, empty stdout meaning allowed.
 
     Depends on T-001-E.
-  - [ ] [T-001-G] Modify `tests/installer/codex-only-install.test.js`:
+  - [X] [T-001-G] Modify `tests/installer/codex-only-install.test.js`:
     - I1: add `expect(lstatSync(join(project, '.codex', 'logs')).isDirectory()).toBe(true)`.
     - I2: add `expect(lines).toContain('.codex/logs/')`, and after `git init` that `.codex/logs/verbosity-hook.log`
       is ignored and `.codex/hooks/pre-tool-use.mjs` is not.
@@ -322,12 +322,12 @@ Per CI leg (keys in `tools/skip-baseline.json` unchanged):
       `.conductor/.flow-events.jsonl` (`{"old":1}\n`); deploy again; both files keep their bytes.
 
     Depends on nothing.
-  - [ ] [T-001-H] Red run: the three commands of "Test predictions"; each exits 1 with exactly the predicted
+  - [X] [T-001-H] Red run: the three commands of "Test predictions"; each exits 1 with exactly the predicted
     failures. A mismatch stops the build. Depends on T-001-C, T-001-F, T-001-G.
-  - [ ] [T-001-I] `git add -u tests/installer/codex-runtime.test.js tests/installer/codex-hook-links.test.js
+  - [X] [T-001-I] `git add -u tests/installer/codex-runtime.test.js tests/installer/codex-hook-links.test.js
     tests/installer/codex-only-install.test.js docs/superpowers/plans/2026-12-18-bug127-codex-only-hook-log-writes-follow-a-symlink.md`.
     Depends on T-001-H.
-  - [ ] [T-001-J] Commit (runner): `test: pin Codex-only hook logs in .codex/logs [BUG-127]`. Depends on T-001-I.
+  - [X] [T-001-J] Commit (runner): `test: pin Codex-only hook logs in .codex/logs [BUG-127]`. Depends on T-001-I.
 
 ### Task 2: the renderer and the installer
 
@@ -335,25 +335,25 @@ Per CI leg (keys in `tools/skip-baseline.json` unchanged):
 - Modify: `lib/installer/codex-runtime.mjs`
 - Test: `tests/installer/codex-layout-parity.test.js`
 
-- [ ] [T-002] Task 2: render the logs to .codex/logs/
-  - [ ] [T-002-A] Modify `lib/installer/codex-runtime.mjs`: the `RUN_SURFACE` comment (Decision 4), `SH_LINKED`
+- [X] [T-002] Task 2: render the logs to .codex/logs/
+  - [X] [T-002-A] Modify `lib/installer/codex-runtime.mjs`: the `RUN_SURFACE` comment (Decision 4), `SH_LINKED`
     and its comment (Decision 2), the `SH_LOGDIR` constant after `JS_LINKED_FLOW` (Decision 1). Depends on Task 1.
-  - [ ] [T-002-B] Same file: the rule table changes of Decision 3, in the stated order. Depends on T-002-A.
-  - [ ] [T-002-C] Same file: `makeCodexLogDir` under `writeNoFollow`, and the call
+  - [X] [T-002-B] Same file: the rule table changes of Decision 3, in the stated order. Depends on T-002-A.
+  - [X] [T-002-C] Same file: `makeCodexLogDir` under `writeNoFollow`, and the call
     `makeCodexLogDir(cwd, warn);` as the last line of `deployCodexRuntime` (Decision 5). Depends on T-002-B.
-  - [ ] [T-002-D] Modify `tests/installer/codex-layout-parity.test.js:27`: the row becomes
+  - [X] [T-002-D] Modify `tests/installer/codex-layout-parity.test.js:27`: the row becomes
     `['.claude/.flow-events.jsonl', '.codex/logs/.flow-events.jsonl']`. `.codex/**` is control plane in the Codex
     render and `.codex/logs/` is git-ignored as `.claude/.flow-events.*` is, so the three comparisons keep their
     shape. Depends on T-002-C.
-  - [ ] [T-002-E] Dependency check: `grep -rn "conductor/logs\|conductor/\.flow-events\|'\.conductor', '\.flow-events" lib tests`
+  - [X] [T-002-E] Dependency check: `grep -rn "conductor/logs\|conductor/\.flow-events\|'\.conductor', '\.flow-events" lib tests`
     lists only the old-log lines kept on purpose (I3, I5, E1's absence checks, N7b, the `OLD_BLOCK` text and the
     Guard 6 `hook.log` row at `codex-only-install.test.js:611`). Depends on T-002-D.
-  - [ ] [T-002-F] Green run: `npx vitest run tests/installer/codex-runtime.test.js tests/installer/codex-hook-links.test.js
+  - [X] [T-002-F] Green run: `npx vitest run tests/installer/codex-runtime.test.js tests/installer/codex-hook-links.test.js
     tests/installer/codex-only-install.test.js tests/installer/codex-layout-parity.test.js` exits 0, E3 passing on
     Linux. Depends on T-002-E.
-  - [ ] [T-002-G] `git add -u lib/installer/codex-runtime.mjs tests/installer/codex-layout-parity.test.js
+  - [X] [T-002-G] `git add -u lib/installer/codex-runtime.mjs tests/installer/codex-layout-parity.test.js
     docs/superpowers/plans/2026-12-18-bug127-codex-only-hook-log-writes-follow-a-symlink.md`. Depends on T-002-F.
-  - [ ] [T-002-H] Commit (runner): `fix: keep Codex-only hook logs in .codex/logs, found from the hook files [BUG-127]`.
+  - [X] [T-002-H] Commit (runner): `fix: keep Codex-only hook logs in .codex/logs, found from the hook files [BUG-127]`.
     Depends on T-002-G.
 
 ### Task 3: the wiki
@@ -361,8 +361,8 @@ Per CI leg (keys in `tools/skip-baseline.json` unchanged):
 **Files:**
 - Modify: `.github/wiki/pages/Harness-Support.md`
 
-- [ ] [T-003] Task 3: document the log folder and its limit
-  - [ ] [T-003-A] Modify `.github/wiki/pages/Harness-Support.md` (spec AC10):
+- [X] [T-003] Task 3: document the log folder and its limit
+  - [X] [T-003-A] Modify `.github/wiki/pages/Harness-Support.md` (spec AC10):
     - "Where the files live" table, after the "Project memory, run files" row:
       ``| Hook logs (the hook log, the flow log) | `.codex/logs/` | `~/.claude/logs/`, `.claude/.flow-events.jsonl` |``;
     - the paragraph under the table: the installer's `.gitignore` block also keeps `.codex/logs/` out of git;
@@ -376,28 +376,28 @@ Per CI leg (keys in `tools/skip-baseline.json` unchanged):
       them again.
 
     Depends on Task 2.
-  - [ ] [T-003-B] `git add -u .github/wiki/pages/Harness-Support.md
+  - [X] [T-003-B] `git add -u .github/wiki/pages/Harness-Support.md
     docs/superpowers/plans/2026-12-18-bug127-codex-only-hook-log-writes-follow-a-symlink.md`. Depends on T-003-A.
-  - [ ] [T-003-C] Commit (runner): `docs: Codex-only hook logs and their sandbox limit in the wiki [BUG-127]`.
+  - [X] [T-003-C] Commit (runner): `docs: Codex-only hook logs and their sandbox limit in the wiki [BUG-127]`.
     Depends on T-003-B.
 
 ### Task 4: closeout
 
-- [ ] [T-004] Task 4: full suite and closeout
-  - [ ] [T-004-A] `npm test` exits 0; `git diff --stat origin/main -- tools/skip-baseline.json project-template`
+- [X] [T-004] Task 4: full suite and closeout
+  - [X] [T-004-A] `npm test` exits 0; `git diff --stat origin/main -- tools/skip-baseline.json project-template`
     is empty (AC5, AC6). Depends on Task 3.
-  - [ ] [T-004-B] `git add -u docs/superpowers/plans/2026-12-18-bug127-codex-only-hook-log-writes-follow-a-symlink.md`.
+  - [X] [T-004-B] `git add -u docs/superpowers/plans/2026-12-18-bug127-codex-only-hook-log-writes-follow-a-symlink.md`.
     Depends on T-004-A.
-  - [ ] [T-004-C] Commit (runner): `docs: tick the BUG-127 plan's closeout [BUG-127]`. Depends on T-004-B.
+  - [X] [T-004-C] Commit (runner): `docs: tick the BUG-127 plan's closeout [BUG-127]`. Depends on T-004-B.
 
 ## Test list
 
-- [ ] [T-101] `tests/installer/codex-runtime.test.js` (Task 1): the changed and new rule rows, the `.gitignore`
+- [X] [T-101] `tests/installer/codex-runtime.test.js` (Task 1): the changed and new rule rows, the `.gitignore`
   block tail, N1 to N4.
-- [ ] [T-102] `tests/installer/codex-hook-links.test.js` (Task 1): E1 to E4 at the new paths with sentinels and
+- [X] [T-102] `tests/installer/codex-hook-links.test.js` (Task 1): E1 to E4 at the new paths with sentinels and
   mtimes, N5 and N6 (subfolder links), N7a to N7c (Guard 4).
-- [ ] [T-103] `tests/installer/codex-only-install.test.js` (Task 1): I1 to I5.
-- [ ] [T-104] `tests/installer/codex-layout-parity.test.js` (Task 2): the flow log's protected row.
+- [X] [T-103] `tests/installer/codex-only-install.test.js` (Task 1): I1 to I5.
+- [X] [T-104] `tests/installer/codex-layout-parity.test.js` (Task 2): the flow log's protected row.
 
 ## Commit order
 
