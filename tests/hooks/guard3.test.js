@@ -3,7 +3,7 @@ import { spawnSync } from 'child_process'
 import { fileURLToPath } from 'url'
 import { dirname, join, resolve } from 'path'
 import fs from 'fs'
-import { CORPUS, DIALECT } from '../fixtures/guard3-corpus.js'
+import { CORPUS, DIALECT, PREFIXED } from '../fixtures/guard3-corpus.js'
 import { BASH } from '../helpers/bash.js'
 
 const __filename = fileURLToPath(import.meta.url)
@@ -93,8 +93,9 @@ describe.skipIf(!BASH)('guard3 - pre-tool-use.sh', () => {
   // they belong in the shared corpus rather than in a divergence list. Later items
   // grew the table to 155; [BUG-045] added the 12 quoted-path rows, for 167;
   // issue #454 added the 2 maxdepth-0 rows, for 169; [BUG-115] added the 36 reader-scope rows, for 205; the review of its PR added the case-pattern row, for 206.
-  it('the corpus table carries exactly 206 rows', () => {
-    expect(CORPUS).toHaveLength(206)
+  // [BUG-130] moved the 4 KNOWN-GAP rows to PREFIXED, for 202.
+  it('the corpus table carries exactly 202 rows', () => {
+    expect(CORPUS).toHaveLength(202)
   })
 
   it.each(CORPUS.map(r => [r.label, r]))('%s', (_label, row) => {
@@ -107,6 +108,12 @@ describe.skipIf(!BASH)('guard3 - pre-tool-use.sh', () => {
     const status = runRow(row)
     if (row.verdict === 'deny') expect(status).not.toBe(0)
     else expect(status).toBe(0)
+  })
+
+  // [BUG-130] The hook denies these and the frozen reference does not. If the reference ever learns the
+  // prefixes, this goes red and the rows go back to CORPUS.
+  it.each(PREFIXED.filter(r => r.reference).map(r => [r.command, r]))('known difference with the hook: %s', (_command, row) => {
+    expect(runRow(row)).toBe(0)
   })
 
   // This is where the no-progress risk actually lives. The corrected walk advances by

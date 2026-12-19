@@ -1006,6 +1006,104 @@ function g3IsSeparator(s, i) {
   return false;
 }
 
+// [BUG-130] P4 and P7 judge the reader the shell really runs. g3BareReaders returns the mask, same length, with
+// what may stand before a command written as spaces (if, an assignment, a redirection, a wrapper such as nice
+// with its options) and a quoted or escaped name written plain, so the walks below need no new pattern.
+// Per wrapper: the short options that take a value, and how many operands come before the command.
+const G3_WRAPPERS = {
+  sudo: ['CDghpRrTtUu', 0], doas: ['Cu', 0], nice: ['n', 0], ionice: ['cnpP', 0], chrt: ['DPT', 1], taskset: ['', 1],
+  timeout: ['ks', 1], gtimeout: ['ks', 1], stdbuf: ['ioe', 0], setsid: ['', 0], busybox: ['', 0], winpty: ['', 0],
+};
+// Their long options that take the next word as a value. By name, because others take none (--foreground).
+const G3_LONG_VALUED = {
+  sudo: ['user', 'group', 'other-user', 'host', 'prompt', 'chdir', 'chroot', 'close-from', 'role', 'type', 'command-timeout'],
+  nice: ['adjustment'], ionice: ['class', 'classdata', 'pid', 'pgid', 'uid'], chrt: ['sched-runtime', 'sched-deadline', 'sched-period'],
+  timeout: ['signal', 'kill-after'], gtimeout: ['signal', 'kill-after'], stdbuf: ['input', 'output', 'error'],
+};
+// The words G3_MOD already knows: they are read past, not blanked, so every verdict they give today stays.
+const G3_KNOWN_MODS = ['env', 'exec', 'time', 'nohup', 'coproc', 'command', 'builtin'];
+const reG3Start = new RegExp('[|;{([!&`]|(then|else|elif|do)' + SP, 'g');
+const reG3Assign = /^[A-Za-z_][A-Za-z0-9_]*(\[[^\]]*\])?\+?=/;
+const reG3Redirect = /(&>>|&>|[0-9]*(>>|>&|>\||<&|<>|>|<))/y;
+const reG3Blank = /[ \t\n\r\f\v]*/y;
+
+function g3SkipBlank(s, i) {
+  reG3Blank.lastIndex = i;
+  reG3Blank.exec(s);
+  return reG3Blank.lastIndex;
+}
+
+// The end of the word at i. A substitution is part of its word; any other separator ends it.
+function g3WordEnd(s, i) {
+  for (let depth = 0; i < s.length; i++) {
+    const c = s[i];
+    if (c === '\\') { i++; continue; }
+    if (c === '(' && (depth > 0 || s[i - 1] === '$')) depth++;
+    else if (c === ')' && depth > 0) depth--;
+    else if (depth === 0 && /[ \t\n\r\f\v;|&()<>`]/.test(c)) return i;
+  }
+  return s.length;
+}
+
+const g3Plain = (word) => word.replace(/\$(?=['"])/g, '').replace(/['"\\]/g, '');
+
+// Whether the option takes the next word. A long option may be shortened, as getopt allows.
+function g3TakesValue(option, wrapper) {
+  if (/^-[A-Za-z]+$/.test(option)) return G3_WRAPPERS[wrapper][0].includes(option[option.length - 1]);
+  return /^--[a-z-]+$/.test(option) && (G3_LONG_VALUED[wrapper] ?? []).some((name) => name.startsWith(option.slice(2)));
+}
+
+// The index after a wrapper's options and operands.
+function g3WrapperEnd(s, i, wrapper) {
+  let left = G3_WRAPPERS[wrapper][1];
+  for (;;) {
+    const end = g3WordEnd(s, i);
+    const word = s.slice(i, end);
+    const option = /^-./.test(word);
+    if (!option && left === 0) return i;
+    if (!option) left -= 1;
+    i = g3SkipBlank(s, end);
+    if (option && g3TakesValue(word, wrapper)) i = g3SkipBlank(s, g3WordEnd(s, i));
+    if (i >= s.length) return i;
+  }
+}
+
+// One thing that may stand before the command at i: the index after it, and whether it is blanked; or null.
+function g3PrefixAt(s, pre, i) {
+  reG3Redirect.lastIndex = i;
+  if (reG3Redirect.test(s)) {
+    const from = g3SkipBlank(s, reG3Redirect.lastIndex);
+    const end = g3WordEnd(s, from);
+    return end === from ? null : { next: g3SkipBlank(s, end), blank: true };
+  }
+  const end = g3WordEnd(s, i);
+  const next = g3SkipBlank(s, end);
+  if (end === i || next === end) return null;
+  if (reG3Assign.test(s.slice(i, end)) || s.slice(i, end) === 'if') return { next, blank: true };
+  const name = g3Plain(pre.slice(i, end)).split('/').pop();
+  if (G3_KNOWN_MODS.includes(name)) return { next, blank: false };
+  return Object.hasOwn(G3_WRAPPERS, name) ? { next: g3WrapperEnd(s, next, name), blank: true } : null;
+}
+
+function g3BareReaders(masked, pre) {
+  let out = masked;
+  const write = (from, to, text) => { out = out.slice(0, from) + text.padEnd(to - from) + out.slice(to); };
+  // The & and | of a redirection start no command.
+  const starts = [...masked.matchAll(reG3Start)].filter((m) => !/[&|]/.test(m[0]) || g3IsSeparator(masked, m.index));
+  for (const start of [0, ...starts.map((m) => m.index + m[0].length)]) {
+    let i = g3SkipBlank(masked, start);
+    for (let step = g3PrefixAt(masked, pre, i); step && step.next > i; step = g3PrefixAt(masked, pre, i)) {
+      if (step.blank) write(i, step.next, '');
+      i = step.next;
+    }
+    const end = g3WordEnd(masked, i);
+    const word = pre.slice(i, end);
+    const plain = g3Plain(word);
+    if (plain !== word && /^[A-Za-z0-9_.\/@%-]+$/.test(plain)) write(i, end, plain);
+  }
+  return out;
+}
+
 function g3GlobWalk(s, re) {
   let rest = s;
   for (;;) {
@@ -1396,9 +1494,12 @@ function guard3BashScan(input, payload) {
   const chomped = g3Chomp(scan.result);
   const pre = chomped.split('\n').join(';');
   const masked = g3Scan('mask', chomped, shell).result.split('\n').join(';');
+  const bare = g3BareReaders(masked, pre);
   const UNMASKED_CHECKS = new Set(['P6', 'P12']);
+  const BARE_CHECKS = new Set(['P4', 'P7']);
   const ids = [];
-  for (const { id, check } of G3_CHECKS) if (check(UNMASKED_CHECKS.has(id) ? pre : masked)) ids.push(id);
+  // The copy without prefixes only adds denials: a blanked prefix can hold a substitution, as in A=$(cat *.ts) true.
+  for (const { id, check } of G3_CHECKS) if (check(UNMASKED_CHECKS.has(id) ? pre : masked) || (BARE_CHECKS.has(id) && check(bare))) ids.push(id);
   if (shell === 'powershell') ids.push(...g3PsIds(pre, masked));
   if (ids.length === 0) return null;
   if (g3AllowlistCovers(pre, g3ReadAllowlist())) return null;
