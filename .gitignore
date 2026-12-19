@@ -289,6 +289,7 @@ tests/.tmp/
 !/docs/superpowers/plans/2026-12-19-arch011-fitness-functions.md
 !/docs/superpowers/plans/2026-12-19-bug128-guard-3-denies-a-powershell-double-quoted-path.md
 !/docs/superpowers/plans/2026-12-19-bug129-codex-guards-miss-commands-typed-into-a-running.md
+!/docs/superpowers/plans/2026-12-19-bug130-guard3-reader-prefixes.md
 !/docs/superpowers/plans/2026-12-19-feat092-live-codex-rows.md
 !/docs/superpowers/plans/pillar-3/2026-12-07-feat080-orchestration-eval-harness.md
 !/docs/superpowers/specs/2026-06-09-bug001-cc-compact-design.md
@@ -467,6 +468,7 @@ tests/.tmp/
 !/docs/superpowers/specs/2026-12-19-arch011-fitness-functions-design.md
 !/docs/superpowers/specs/2026-12-19-bug128-guard-3-denies-a-powershell-double-quoted-path-design.md
 !/docs/superpowers/specs/2026-12-19-bug129-codex-guards-miss-commands-typed-into-a-running-design.md
+!/docs/superpowers/specs/2026-12-19-bug130-guard3-reader-prefixes-design.md
 !/docs/superpowers/specs/2026-12-19-feat092-live-codex-rows-design.md
 !/docs/superpowers/specs/pillar-3/2026-12-07-feat080-orchestration-eval-harness-design.md
 # --- END tracked-surface block (BUG-042) ---

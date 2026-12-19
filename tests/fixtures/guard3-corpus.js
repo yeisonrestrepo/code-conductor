@@ -447,19 +447,113 @@ export const CORPUS = [
   { label: 'reader scope: ; inside a process substitution before a head glob', command: 'head -5 <(true; echo a) *.md', verdict: 'deny' },
   { label: 'reader scope: case pattern ) inside a process substitution before a cat glob', command: 'cat <(case x in a) true;; esac) *.ts', verdict: 'deny' },
   { label: 'reader scope: ; and a glob inside a process substitution', command: 'head -5 <(ls a; ls *.md)', verdict: 'deny' },
-  // KNOWN-GAP rows. Each asserts the verdict after [BUG-115]. The reader in the second
-  // command sits behind a prefix the position anchor (G3_POS, G3_MOD) does not know, the
-  // gap being any such prefix, so no check matches it. The old scan denied these only
-  // because a pager came first. Each standalone form is allowed today too. An anchor fix
-  // flips these rows to deny, visibly.
-  // Standalone form, allowed: if cat *.ts; then :; fi
-  { label: 'KNOWN-GAP anchor: if cat glob after a chained head', command: 'head -1 f; if cat *.ts; then :; fi', verdict: 'allow' }, // [BUG-115] flipped
-  // Standalone form, allowed: nice head *.log
-  { label: 'KNOWN-GAP anchor: nice head glob after a chained head', command: 'head -1 f && nice head *.log', verdict: 'allow' }, // [BUG-115] flipped
-  // Standalone form, allowed: timeout 5 cat *.ts
-  { label: 'KNOWN-GAP anchor: timeout cat glob after a chained head', command: 'head -1 f && timeout 5 cat *.ts', verdict: 'allow' }, // [BUG-115] flipped
-  // Standalone form, allowed: LC_ALL=C cat *.ts
-  { label: 'KNOWN-GAP anchor: name assignment before a cat glob after a chained head', command: 'head -1 f; LC_ALL=C cat *.ts', verdict: 'allow' }, // [BUG-115] flipped
+];
+
+// A reader behind a word that may stand before a command, or with its name quoted or escaped [BUG-130].
+// The hook alone judges these rows: the frozen reference does not know these prefixes, and changing it
+// needs an owner ruling. So this table, with its expected verdicts, is their authority, as POWERSHELL is
+// for the PowerShell checks. `reference: 'allow'` marks the four rows that were KNOWN-GAP rows of CORPUS.
+export const PREFIXED = [
+  { command: 'head -1 f; if cat *.ts; then :; fi', verdict: 'deny', id: 'P4', reference: 'allow' },
+  { command: 'head -1 f && nice head *.log', verdict: 'deny', id: 'P7', reference: 'allow' },
+  { command: 'head -1 f && timeout 5 cat *.ts', verdict: 'deny', id: 'P4', reference: 'allow' },
+  { command: 'head -1 f; LC_ALL=C cat *.ts', verdict: 'deny', id: 'P4', reference: 'allow' },
+  { command: "LC_ALL=C cat *.ts", verdict: 'deny', id: 'P4' },
+  { command: "FOO=1 head *.md", verdict: 'deny', id: 'P7' },
+  { command: "if cat *.ts; then :; fi", verdict: 'deny', id: 'P4' },
+  { command: "nice cat *.ts", verdict: 'deny', id: 'P4' },
+  { command: "timeout 5 cat *.ts", verdict: 'deny', id: 'P4' },
+  { command: "stdbuf -oL cat *.ts", verdict: 'deny', id: 'P4' },
+  { command: "setsid cat *.ts", verdict: 'deny', id: 'P4' },
+  { command: "doas cat *.ts", verdict: 'deny', id: 'P4' },
+  { command: "busybox cat *.ts", verdict: 'deny', id: 'P4' },
+  { command: "2>/dev/null cat *.ts", verdict: 'deny', id: 'P4' },
+  { command: "\\cat *.ts", verdict: 'deny', id: 'P4' },
+  { command: "'cat' *.ts", verdict: 'deny', id: 'P4' },
+  { command: "\"cat\" *.ts", verdict: 'deny', id: 'P4' },
+  { command: "c\\at *.ts", verdict: 'deny', id: 'P4' },
+  { command: "ca't' *.ts", verdict: 'deny', id: 'P4' },
+  { command: "'/bin/cat' *.ts", verdict: 'deny', id: 'P4' },
+  { command: "$'cat' *.ts", verdict: 'deny', id: 'P4' },
+  { command: "A=1 B=\"x y\" cat *.ts", verdict: 'deny', id: 'P4' },
+  { command: "A=$(date +%s) cat *.ts", verdict: 'deny', id: 'P4' },
+  { command: "PATH+=:x cat *.ts", verdict: 'deny', id: 'P4' },
+  { command: "nice -n 5 cat *.ts", verdict: 'deny', id: 'P4' },
+  { command: "nice -5 cat *.ts", verdict: 'deny', id: 'P4' },
+  { command: "timeout -s KILL 5 tail *.log", verdict: 'deny', id: 'P7' },
+  { command: "timeout --signal=KILL 5s head *.log", verdict: 'deny', id: 'P7' },
+  { command: "sudo -u root cat *.ts", verdict: 'deny', id: 'P4' },
+  { command: "/usr/bin/nice cat *.ts", verdict: 'deny', id: 'P4' },
+  { command: "nice /bin/cat *.ts", verdict: 'deny', id: 'P4' },
+  { command: "ionice -c 2 -n 7 cat *.ts", verdict: 'deny', id: 'P4' },
+  { command: "taskset 0x3 cat *.ts", verdict: 'deny', id: 'P4' },
+  { command: "if ! cat *.ts; then :; fi", verdict: 'deny', id: 'P4' },
+  { command: "if LC_ALL=C nice cat *.ts; then :; fi", verdict: 'deny', id: 'P4' },
+  { command: "env LC_ALL=C nice cat *.ts", verdict: 'deny', id: 'P4' },
+  { command: "env 'cat' *.ts", verdict: 'deny', id: 'P4' },
+  { command: "command \\cat *.ts", verdict: 'deny', id: 'P4' },
+  { command: "LC_ALL=C env A=1 cat *.ts", verdict: 'deny', id: 'P4' },
+  { command: "> out.txt cat *.ts", verdict: 'deny', id: 'P4' },
+  { command: "2>&1 cat *.ts", verdict: 'deny', id: 'P4' },
+  { command: "</dev/null head *.ts", verdict: 'deny', id: 'P7' },
+  { command: "(LC_ALL=C cat *.ts)", verdict: 'deny', id: 'P4' },
+  { command: "echo a | LC_ALL=C cat *.ts", verdict: 'deny', id: 'P4' },
+  { command: "echo a\nLC_ALL=C cat *.ts", verdict: 'deny', id: 'P4' },
+  { command: "LC_ALL=C \\\ncat *.ts", verdict: 'deny', id: 'P4' },
+  { command: "LC_ALL=C sed -n 1p *.ts", verdict: 'deny', id: 'P7' },
+  { command: "cat *.ts", verdict: 'deny', id: 'P4' },
+  { command: "sudo cat *.ts", verdict: 'deny', id: 'P4' },
+  { command: "env A=1 cat *.ts", verdict: 'deny', id: 'P4' },
+  { command: "time cat *.ts", verdict: 'deny', id: 'P4' },
+  { command: "command cat *.ts", verdict: 'deny', id: 'P4' },
+  { command: "exec cat *.ts", verdict: 'deny', id: 'P4' },
+  // a reader in a substitution inside the prefix
+  { command: "A=$(cat *.ts) true", verdict: 'deny', id: 'P4' },
+  { command: "2>$(cat *.ts) true", verdict: 'deny', id: 'P4' },
+  { command: "timeout $(head *.log) true", verdict: 'deny', id: 'P7' },
+  { command: "sudo -u $(cat *.ts) id", verdict: 'deny', id: 'P4' },
+  // a wrapper's long options, with and without a value
+  { command: "sudo --user root cat *.ts", verdict: 'deny', id: 'P4' },
+  { command: "nice --adjustment 5 cat *.ts", verdict: 'deny', id: 'P4' },
+  { command: "timeout --signal KILL 5 head *.log", verdict: 'deny', id: 'P7' },
+  { command: "nice -n5 cat *.ts", verdict: 'deny', id: 'P4' },
+  { command: "timeout --kill-after 1 --foreground 5 cat *.ts", verdict: 'deny', id: 'P4' },
+  { command: "timeout --sig KILL 5 cat *.ts", verdict: 'deny', id: 'P4' },
+  { command: "sudo --non-interactive cat *.ts", verdict: 'deny', id: 'P4' },
+  { command: "stdbuf --output L tail *.log", verdict: 'deny', id: 'P7' },
+  { command: "ionice --class 2 cat *.ts", verdict: 'deny', id: 'P4' },
+  // a command that only mentions a reader, or a reader with no glob of its own
+  { command: "sudo --user root grep cat *.ts", verdict: 'allow' },
+  { command: "timeout --foreground 5 grep cat *.ts", verdict: 'allow' },
+  { command: "echo nice cat", verdict: 'allow' },
+  { command: "grep -n cat *.ts", verdict: 'allow' },
+  { command: "echo nice cat *.ts", verdict: 'allow' },
+  { command: "nice grep -n cat *.ts", verdict: 'allow' },
+  { command: "nice grep -n 'cat' *.ts", verdict: 'allow' },
+  { command: "LC_ALL=C grep -n head *.ts", verdict: 'allow' },
+  { command: "timeout 5 grep cat *.ts", verdict: 'allow' },
+  { command: "grep 'cat' *.ts", verdict: 'allow' },
+  { command: "time grep -n 'head' *.ts", verdict: 'allow' },
+  { command: "LC_ALL=C cat file.ts", verdict: 'allow' },
+  { command: "LC_ALL=C ls *.ts", verdict: 'allow' },
+  { command: "'cat' file.ts", verdict: 'allow' },
+  { command: "'cat' '*.ts'", verdict: 'allow' },
+  { command: "LC_ALL=C cat '*.ts'", verdict: 'allow' },
+  { command: "if grep -q x a.txt; then y=$(date); fi", verdict: 'allow' },
+  { command: "LC_ALL=C sort *.ts", verdict: 'allow' },
+  { command: "A=1; ls *.ts", verdict: 'allow' },
+  { command: "nice", verdict: 'allow' },
+  { command: "if", verdict: 'allow' },
+  { command: "timeout 5", verdict: 'allow' },
+  { command: "echo '; LC_ALL=C cat *.ts'", verdict: 'allow' },
+  { command: "LC_ALL=C cat a.txt && ls *.ts", verdict: 'allow' },
+  { command: "NODE_ENV=test npm test", verdict: 'allow' },
+  { command: "echo \"nice cat *.ts\"", verdict: 'allow' },
+  { command: "if [ -f a.txt ]; then cat a.txt; fi", verdict: 'allow' },
+  { command: "git commit -m 'x' -- *.ts", verdict: 'allow' },
+  { command: "grep '\\cat' *.ts", verdict: 'allow' },
+  { command: "echo x > cat *.ts", verdict: 'allow' },
+  { command: "timeout -k 5 10 npm test -- cat *.ts", verdict: 'allow' },
 ];
 
 // Rows that exist because the translation could have gone wrong in a specific way.
