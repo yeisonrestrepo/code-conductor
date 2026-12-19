@@ -1,7 +1,7 @@
 // Shared fixture of the orchestrate.mjs suites (FEAT-076): split out of tests/scripts/orchestrate.test.js
 // so its describes run as several files, in parallel. Importing it registers the per-test root.
 import { describe, it, expect, beforeEach, afterEach, afterAll } from 'vitest';
-import { spawnSync } from 'node:child_process';
+import { spawnWatched } from './spawn-watch.js';
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, readlinkSync, realpathSync, renameSync, rmSync, statSync, symlinkSync, truncateSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, relative, resolve, dirname } from 'node:path';
@@ -39,10 +39,18 @@ beforeEach(() => {
   mkdirSync(join(root, '.claude', 'memory'), { recursive: true });
   writeFileSync(join(root, 'package.json'), PKG);
 });
+// After a hang Windows can still hold a folder; a removal error here would fail the test and, as its last error,
+// block the rerun (BUG-125). A folder left behind sits in the OS temp directory.
+const RM = { recursive: true, force: true, maxRetries: 5, retryDelay: 200 };
+function removeOrLeave(dir) {
+  try { rmSync(dir, RM); } catch { /* left for the OS temp cleanup */ }
+}
 afterEach(() => {
-  rmSync(root, { recursive: true, force: true });
-  rmSync(home, { recursive: true, force: true });
+  removeOrLeave(root);
+  removeOrLeave(home);
 });
+// Below the 30 s test limit, so a hung CLI or git ends with its report; the test is rerun, not the call (BUG-125).
+const ORCH_ATTEMPT_MS = 25000;
 
 // Through the CLI's real contract: verb on argv, hand-back on stdin, this session's id in env.
 export function orch(args, { input = '', sid = 'sess-1', env: extra = {} } = {}) {
@@ -51,7 +59,7 @@ export function orch(args, { input = '', sid = 'sess-1', env: extra = {} } = {})
   delete env.CODEX_SESSION_ID;
   if (sid !== null) env.CLAUDE_CODE_SESSION_ID = sid;
   Object.assign(env, extra);
-  const r = spawnSync(process.execPath, [script, ...args], { cwd: root, env, input, encoding: 'utf8', timeout: 30000 });
+  const r = spawnWatched(process.execPath, [script, ...args], { cwd: root, env, input, encoding: 'utf8', attemptMs: ORCH_ATTEMPT_MS });
   if (r.error) throw new Error(`orchestrate spawn failed: ${r.error.message}`);
   return { status: r.status, out: r.stdout.trim(), err: r.stderr.trim() };
 }
@@ -109,8 +117,8 @@ export function memoState(key, build) {
 }
 // The fixture-repository helper of the security tests: identity and signing pinned, GIT_* scrubbed (BUG-053).
 export function fixtureGit(...args) {
-  return spawnSync('git', ['-c', 'core.autocrlf=false', '-c', 'user.name=t', '-c', 'user.email=t@example.com', '-c', 'commit.gpgsign=false', ...args],
-    { cwd: root, env: cleanGitEnv(), encoding: 'utf8' });
+  return spawnWatched('git', ['-c', 'core.autocrlf=false', '-c', 'user.name=t', '-c', 'user.email=t@example.com', '-c', 'commit.gpgsign=false', ...args],
+    { cwd: root, env: cleanGitEnv(), encoding: 'utf8', attemptMs: ORCH_ATTEMPT_MS });
 }
 export const fixtureCommit = () => { fixtureGit('add', '-A'); fixtureGit('commit', '-qm', 'base'); };
 export const runFile = () => JSON.parse(readFileSync(join(root, RUN_FILE), 'utf8'));
