@@ -39,6 +39,11 @@ export const waitAgentCall = (callId, timeoutMs = 60000) => ({
   type: 'function_call', id: `fc_${callId}`, call_id: callId, namespace: 'collaboration', name: 'wait_agent', arguments: JSON.stringify({ timeout_ms: timeoutMs }),
 });
 
+// Any other function tool, under the namespace Codex offers it in.
+export const toolCall = (callId, name, args, namespace) => ({
+  type: 'function_call', id: `fc_${callId}`, call_id: callId, ...(namespace ? { namespace } : {}), name, arguments: JSON.stringify(args),
+});
+
 // Code mode: JavaScript that reaches the shell through the nested tools object.
 export const codeModeCall = (callId, cmd) => ({
   type: 'custom_tool_call', id: `ctc_${callId}`, call_id: callId, name: 'exec', input: `text(await tools.exec_command({ cmd: ${JSON.stringify(cmd)} }))`,
@@ -58,9 +63,10 @@ export function sseFor(item, responseId) {
 
 // `script` is an array whose entries are items or functions (body, index) => item; past its
 // end every turn ends the run with a final message. A function lets one entry react to what
-// Codex sent, which is how a subagent's own turns get their scripted calls.
+// Codex sent, which is how a subagent's own turns get their scripted calls. A script that is
+// itself a function answers every turn, for a run whose number of turns is not known.
 export function nextItem(script, body, index) {
-  const entry = script[index];
+  const entry = typeof script === 'function' ? script : script[index];
   if (entry === undefined) return finalMessage();
   return typeof entry === 'function' ? entry(body, index) ?? finalMessage() : entry;
 }
@@ -110,6 +116,12 @@ export function offeredTool(body, name) {
     return undefined;
   };
   return find(body.tools) ?? find((Array.isArray(body.input) ? body.input : []).flatMap((item) => item?.tools ?? []));
+}
+
+// The exit code and the text of one finished shell command; undefined for any other output.
+export function shellResult(output) {
+  const m = /Process exited with code (-?\d+)\n(?:.*\n)*?Output:\n([\s\S]*)$/.exec(output ?? '');
+  return m ? { code: Number(m[1]), text: m[2] } : undefined;
 }
 
 // What Codex sent back for one call: the output item with that call_id in any later request.
