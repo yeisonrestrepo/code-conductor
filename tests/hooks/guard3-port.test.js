@@ -118,7 +118,7 @@ describe('Guard 3 port', () => {
   it('builds the mask from the stripped string, before the newline join', () => {
     const src = readFileSync(HOOK, 'utf8');
     expect(src).toContain('const chomped = g3Chomp(scan.result);');
-    expect(src).toContain("const masked = g3Scan('mask', chomped).result.split('\\n').join(';');");
+    expect(src).toContain("const masked = g3Scan('mask', chomped, shell).result.split('\\n').join(';');");
   });
 
   // AC8 has NO behavioral discriminator: a variant emitting one character per escaped

@@ -802,8 +802,12 @@ function g3JoinContinuations(input) {
 // meaning an unclosed quote). "glob" reports whether an unquoted glob character
 // appears, and treats malformed input as a glob, which is the authority's
 // fail-closed choice. HEREDOC blanks a heredoc body, added under [BUG-047].
-function g3Scan(mode, input) {
+// Under conductor_shell "powershell" the backtick is the escape, "\" is a literal and "$'" opens no special
+// string, so a call's shell picks the reading; strip and mask must agree on where strings end. [BUG-128]
+function g3Scan(mode, input, shell) {
   const emit = mode === 'strip' || mode === 'mask';
+  const ps = shell === 'powershell';
+  const esc = ps ? '`' : '\\';
   let state = 'UNQUOTED';
   let result = '';
   let i = 0;
@@ -815,9 +819,9 @@ function g3Scan(mode, input) {
     const ch = input[i];
     const two = input.slice(i, i + 2);
     if (state === 'UNQUOTED') {
-      if (two === "$'") { if (emit) result += two; i += 2; state = 'ANSI_C_QUOTED'; }
-      else if (two === '$"') { if (emit) result += two; i += 2; state = 'LOCALE_QUOTED'; }
-      else if (ch === '\\') { if (emit) result += input.slice(i, i + 2); i += 2; }
+      if (!ps && two === "$'") { if (emit) result += two; i += 2; state = 'ANSI_C_QUOTED'; }
+      else if (!ps && two === '$"') { if (emit) result += two; i += 2; state = 'LOCALE_QUOTED'; }
+      else if (ch === esc) { if (emit) result += input.slice(i, i + 2); i += 2; }
       else if (ch === "'") { if (emit) result += ch; i += 1; state = 'SINGLE_QUOTED'; }
       else if (ch === '"') { if (emit) result += ch; i += 1; state = 'DOUBLE_QUOTED'; }
       else if (two === '<<' && input[i + 2] !== '<') {
@@ -891,7 +895,7 @@ function g3Scan(mode, input) {
       if (ch === "'") state = 'UNQUOTED';
       i += 1;
     } else if (state === 'DOUBLE_QUOTED' || state === 'LOCALE_QUOTED') {
-      if (ch === '\\') { if (mode === 'strip') result += input.slice(i, i + 2); else if (mode === 'mask') result += 'xx'; i += 2; }
+      if (ch === esc) { if (mode === 'strip') result += input.slice(i, i + 2); else if (mode === 'mask') result += 'xx'; i += 2; }
       else if (ch === '"') { if (emit) result += ch; i += 1; state = 'UNQUOTED'; }
       else { if (mode === 'strip') result += ch; else if (mode === 'mask') result += 'x'; i += 1; }
     } else {
@@ -1207,7 +1211,7 @@ function g3PsNested(pre, masked) {
   if (!m) return false;
   let inner = pre.slice(m.index + m[0].length).trim();
   if (inner.length > 1 && /^['"]/.test(inner) && inner.endsWith(inner[0])) inner = inner.slice(1, -1);
-  const scan = g3Scan('mask', inner);
+  const scan = g3Scan('mask', inner, 'powershell');
   const innerMasked = scan.malformed ? inner : scan.result.split('\n').join(';');
   return G3_PS_CHECKS.slice(0, 3).some(({ check }) => check(inner, innerMasked));
 }
@@ -1368,7 +1372,8 @@ function guard3BashScan(input, payload) {
   if (command.length > G3_MAX_LEN) {
     return g3Blocked(payload, `The command string exceeds the maximum scan length (${G3_MAX_LEN} chars).`, 'MAX_LENGTH');
   }
-  const scan = g3Scan('strip', g3Chomp(g3JoinContinuations(command)));
+  const shell = conductorShell(payload);
+  const scan = g3Scan('strip', g3Chomp(g3JoinContinuations(command)), shell);
   if (scan.malformed) {
     return g3Blocked(payload, 'Malformed shell syntax (unclosed quote), blocked as a precaution.', 'MALFORMED');
   }
@@ -1382,11 +1387,11 @@ function guard3BashScan(input, payload) {
   // allowlist reads the unmasked string. [BUG-043].
   const chomped = g3Chomp(scan.result);
   const pre = chomped.split('\n').join(';');
-  const masked = g3Scan('mask', chomped).result.split('\n').join(';');
+  const masked = g3Scan('mask', chomped, shell).result.split('\n').join(';');
   const UNMASKED_CHECKS = new Set(['P6', 'P12']);
   const ids = [];
   for (const { id, check } of G3_CHECKS) if (check(UNMASKED_CHECKS.has(id) ? pre : masked)) ids.push(id);
-  if (conductorShell(payload) === 'powershell') ids.push(...g3PsIds(pre, masked));
+  if (shell === 'powershell') ids.push(...g3PsIds(pre, masked));
   if (ids.length === 0) return null;
   if (g3AllowlistCovers(pre, g3ReadAllowlist())) return null;
   return g3PatternDenial(payload, ids);
