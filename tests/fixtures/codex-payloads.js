@@ -34,8 +34,12 @@ function writeUnder(dir, rel, body) {
   writeFileSync(file, typeof body === 'string' ? body : JSON.stringify(body));
 }
 
-export function writeEnvelope(dir, role, scope) {
-  writeUnder(dir, ['.claude', 'memory', 'band-envelope.json'], {
+// Where a layout keeps the run files, and the session a run belongs to. The default is the adapter
+// tests'; the live suite passes the Codex-only folder and the id of its real session [FEAT-092].
+const ADAPTER_PLACE = { memory: ['.claude', 'memory'], session: ROOT_SESSION };
+
+export function writeEnvelope(dir, role, scope, place = ADAPTER_PLACE) {
+  writeUnder(dir, [...place.memory, 'band-envelope.json'], {
     v: 3,
     sys: { ph: 'impl', c: 'abc1234', s: 'bug120', role, tk: 'RW' },
     ops: { n: [], f: [], scope, gate: 'define_approved' },
@@ -43,8 +47,8 @@ export function writeEnvelope(dir, role, scope) {
   });
 }
 
-export function writeRunFile(dir, sessionId, testCommand = 'npm test') {
-  writeUnder(dir, ['.claude', 'memory', 'orchestrator-run.json'], {
+export function writeRunFile(dir, sessionId, testCommand = 'npm test', place = ADAPTER_PLACE) {
+  writeUnder(dir, [...place.memory, 'orchestrator-run.json'], {
     v: 1,
     session_id: sessionId,
     item: 'BUG-120',
@@ -54,6 +58,9 @@ export function writeRunFile(dir, sessionId, testCommand = 'npm test') {
     test_surface: ['tests/**'],
   });
 }
+
+// A live run of the row's own session.
+const withRun = (dir, place = ADAPTER_PLACE) => writeRunFile(dir, place.session, undefined, place);
 
 // The profile resolver is a sibling of the guard in a real install; copy it so lean is read.
 export function writeProfile(dir, profile) {
@@ -78,7 +85,7 @@ export const ROWS = [
   {
     id: 'R2',
     title: 'a conductor-docs subagent patches outside its scope',
-    setup: (dir) => writeEnvelope(dir, 'docs', ['docs/**']),
+    setup: (dir, place) => writeEnvelope(dir, 'docs', ['docs/**'], place),
     payload: (dir) => asSubagent(applyPatch(dir, patchText('*** Add File: src/evil.js', '+x')), 'conductor-docs'),
     expect: 'ROLE_TOOL_DENIED',
     asks: false,
@@ -86,7 +93,7 @@ export const ROWS = [
   {
     id: 'R3',
     title: 'a conductor-audit subagent dispatches during a run',
-    setup: (dir) => writeRunFile(dir, ROOT_SESSION),
+    setup: withRun,
     payload: (dir) => asSubagent(
       codexCall(dir, 'collaborationspawn_agent', { agent_type: 'conductor-code', task_name: 'nested', message: 'go' }),
       'conductor-audit',
@@ -181,7 +188,6 @@ const patchRow = (id, title, ...lines) => ({
   id, title, role: 'audit', expect: 'ROLE_TOOL_DENIED', payload: audit('apply_patch', { command: patchText(...lines) }),
 });
 const denied = (id, title, tool, input, setup) => ({ id, title, role: 'audit', expect: 'ROLE_TOOL_DENIED', setup, payload: audit(tool, input) });
-const withRun = (dir) => writeRunFile(dir, ROOT_SESSION);
 
 export const ONLY_READ_ROWS = [
   ...['npm test', 'ls', 'grep x a.txt', 'less a.txt', 'git status'].map((command, i) => ({

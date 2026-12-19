@@ -4,6 +4,7 @@
 import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
+import { createInterface } from 'node:readline';
 import { join, resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -13,6 +14,8 @@ const IS_WINDOWS = process.platform === 'win32';
 // The flags that exist on main today. Extend this list, and only this list, when the
 // Codex-only install (#485) lands; every assertion runs against whatever it installs.
 export const INSTALL_FLAGS = ['--project', '--codex', '--no-deps'];
+// The layout shared with Claude Code, the only one whose guard reads the lean profile.
+export const SHARED_INSTALL_FLAGS = [...INSTALL_FLAGS, '--claude'];
 
 // The model name is arbitrary: the mock provider answers for any.
 export const MOCK_MODEL = 'gpt-6.2-sol';
@@ -38,7 +41,7 @@ const tomlString = (s) => JSON.stringify(s);
 // That sandbox refuses to run when the writable roots form split sets ("cannot enforce
 // split writable root sets directly", windows-latest runner, PR #511), so on Windows the
 // project is the only writable root: /tmp and $TMPDIR are left out. Narrower, not weaker.
-export function codexConfigToml({ baseUrl, projectDir, model = MOCK_MODEL, platform = process.platform }) {
+export function codexConfigToml({ baseUrl, projectDir, model = MOCK_MODEL, platform = process.platform, mcpServer }) {
   const windows = platform === 'win32'
     ? ['[windows]', 'sandbox = "unelevated"', '', '[sandbox_workspace_write]', 'exclude_tmpdir_env_var = true', 'exclude_slash_tmp = true', '']
     : [];
@@ -57,6 +60,7 @@ export function codexConfigToml({ baseUrl, projectDir, model = MOCK_MODEL, platf
     'trust_level = "trusted"',
     '',
     ...windows,
+    ...(mcpServer ? ['[mcp_servers.docs]', 'command = "node"', `args = [${tomlString(mcpServer)}]`, 'default_tools_approval_mode = "approve"', ''] : []),
   ].join('\n');
 }
 
@@ -73,6 +77,8 @@ export function makeTempDirs(prefix = 'cc-codex-live-') {
 export function isolatedEnv({ home, codexHome }, base = process.env) {
   const env = { ...base };
   for (const k of ['CLAUDE_PROJECT_DIR', 'CC_HOOK_ALLOW', 'CC_GUARD3_WARN', 'CC_HOOK_DEBUG', 'CC_PROFILE', 'OPENAI_API_KEY', 'CODEX_API_KEY']) delete env[k];
+  // The session the suite is started from: orchestrate.mjs refuses an id that is not Codex's own.
+  for (const k of ['CLAUDE_CODE_SESSION_ID', 'CODEX_SESSION_ID']) delete env[k];
   return { ...env, HOME: home, USERPROFILE: home, CODEX_HOME: codexHome, CC_FLOW_OFF: '1' };
 }
 
@@ -113,6 +119,25 @@ export function readPayloads(outFile) {
 }
 
 export const CODEX_EXEC_ARGS = ['exec', '--skip-git-repo-check', '--dangerously-bypass-hook-trust', '-'];
+
+// The hooks Codex found in a project, each with the hash its trust is bound to (`currentHash`),
+// asked of `codex app-server` over stdio.
+export function listHooks({ cwd, env, bin = process.env.CODEX_BIN || 'codex', timeout = 60000 }) {
+  return new Promise((resolve, reject) => {
+    const child = spawn(bin, ['app-server'], { cwd, env, windowsHide: true, shell: IS_WINDOWS });
+    const timer = setTimeout(() => settle(reject, new Error('codex app-server did not answer hooks/list')), timeout);
+    // Closing stdin ends the server; killing the Windows shell around it would leave it running.
+    function settle(fn, value) { clearTimeout(timer); child.stdin.end(); child.on('close', () => fn(value)); }
+    const send = (message) => child.stdin.write(`${JSON.stringify(message)}\n`);
+    createInterface({ input: child.stdout }).on('line', (line) => {
+      const { id, result, error } = JSON.parse(line);
+      if (id === 1) { send({ method: 'initialized' }); send({ id: 2, method: 'hooks/list', params: { cwds: [cwd] } }); }
+      if (id === 2) (error ? settle(reject, new Error(error.message)) : settle(resolve, result.data.flatMap((d) => d.hooks)));
+    });
+    child.on('error', reject);
+    send({ id: 1, method: 'initialize', params: { clientInfo: { name: 'cc-live', version: '1.0.0' } } });
+  });
+}
 
 // Asynchronous on purpose: the mock provider answers from this same process, so a
 // spawnSync here would block the server and the run would hang until its timeout.
