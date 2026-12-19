@@ -521,10 +521,17 @@ describe('the workflow', () => {
     for (const value of uses) expect(testUses.has(value)).toBe(true);
   });
 
-  it('checks out the merge ref at depth 2, reads contents only, and exempts the owner and release-App release and records PRs', () => {
+  // actions/checkout refuses a fork's code under pull_request_target, so a ref here fails every fork PR. (#572)
+  it('checks out the base branch and fetches the merge commit as data', () => {
     const text = workflow('records-guard.yml');
-    expect(text).toContain('ref: refs/pull/${{ github.event.pull_request.number }}/merge');
-    expect(text).toContain('fetch-depth: 2');
+    expect(text).not.toMatch(/^\s+(ref|repository|allow-unsafe-pr-checkout):/m);
+    expect(text.match(/git fetch/g)).toHaveLength(1);
+    expect(text).toMatch(/PR_NUMBER: \$\{\{ github\.event\.pull_request\.number \}\}\n\s+run: git fetch --no-tags --depth=2 origin "\+refs\/pull\/\$PR_NUMBER\/merge:refs\/pr\/merge"\n/);
+    expect(text).not.toMatch(/git (checkout|switch|restore|worktree|reset|merge|pull)\b/);
+  });
+
+  it('reads contents only, and exempts the owner and release-App release and records PRs', () => {
+    const text = workflow('records-guard.yml');
     expect(text).toContain('persist-credentials: false');
     expect(text).toMatch(/^permissions:\n  contents: read$/m);
     expect(text).toContain('github.event.pull_request.user.login != github.repository_owner');
@@ -534,7 +541,7 @@ describe('the workflow', () => {
   it('fails unless the merge ref is built on the PR head, with the SHA passed through env', () => {
     const text = workflow('records-guard.yml');
     expect(text).toMatch(/env:\n\s+HEAD_SHA: \$\{\{ github\.event\.pull_request\.head\.sha \}\}/);
-    expect(text).toContain('test "$(git rev-parse HEAD^2)" = "$HEAD_SHA"');
+    expect(text).toContain('test "$(git rev-parse refs/pr/merge^2)" = "$HEAD_SHA"');
     const runLines = text.split('\n').filter((l) => /^\s+run:/.test(l));
     expect(runLines.length).toBeGreaterThan(0);
     for (const l of runLines) expect(l).not.toContain('${{');
@@ -556,8 +563,8 @@ describe('the workflow', () => {
 
   it('runs only the base copy of the checker against the merge commit first parent', () => {
     const text = workflow('records-guard.yml');
-    expect(text).toContain('git show HEAD^1:tools/records-guard.mjs > "$RUNNER_TEMP/records-guard.mjs"');
-    expect(text).toContain('node "$RUNNER_TEMP/records-guard.mjs" --base HEAD^1 --head HEAD');
+    expect(text).toContain('git show refs/pr/merge^1:tools/records-guard.mjs > "$RUNNER_TEMP/records-guard.mjs"');
+    expect(text).toContain('node "$RUNNER_TEMP/records-guard.mjs" --base refs/pr/merge^1 --head refs/pr/merge');
     expect(text).not.toContain('node tools/');
     expect(text).not.toMatch(/\bnpm\b/);
   });
