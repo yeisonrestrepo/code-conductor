@@ -804,6 +804,8 @@ function g3JoinContinuations(input) {
 // fail-closed choice. HEREDOC blanks a heredoc body, added under [BUG-047].
 // Under conductor_shell "powershell" the backtick is the escape, "\" is a literal and "$'" opens no special
 // string, so a call's shell picks the reading; strip and mask must agree on where strings end. [BUG-128]
+// Strip and mask also return spans at the input's offsets: the inside of each double-quoted string, and each heredoc's
+// body with its terminator line, with whether the shell expands a substitution there. Only [BUG-129] reads them.
 function g3Scan(mode, input, shell) {
   const emit = mode === 'strip' || mode === 'mask';
   const ps = shell === 'powershell';
@@ -814,16 +816,19 @@ function g3Scan(mode, input, shell) {
   let hdPending = null;   // delimiter recorded at the introducer
   let hdDelim = null;     // delimiter in force while state === 'HEREDOC'
   let hdDash = false;
+  let hdQuoted = false;   // [BUG-129] step 2b reads which heredoc bodies the shell expands
+  let spanStart = 0;
+  const spans = [];
   const len = input.length;
   while (i < len) {
     const ch = input[i];
     const two = input.slice(i, i + 2);
     if (state === 'UNQUOTED') {
       if (!ps && two === "$'") { if (emit) result += two; i += 2; state = 'ANSI_C_QUOTED'; }
-      else if (!ps && two === '$"') { if (emit) result += two; i += 2; state = 'LOCALE_QUOTED'; }
+      else if (!ps && two === '$"') { if (emit) result += two; i += 2; state = 'LOCALE_QUOTED'; spanStart = i; }
       else if (ch === esc) { if (emit) result += input.slice(i, i + 2); i += 2; }
       else if (ch === "'") { if (emit) result += ch; i += 1; state = 'SINGLE_QUOTED'; }
-      else if (ch === '"') { if (emit) result += ch; i += 1; state = 'DOUBLE_QUOTED'; }
+      else if (ch === '"') { if (emit) result += ch; i += 1; state = 'DOUBLE_QUOTED'; spanStart = i; }
       else if (two === '<<' && input[i + 2] !== '<') {
         // Heredoc introducer. `<<<` is a HERE-STRING, not a heredoc, and excluding it
         // is load-bearing: `cat <<< [x]` denies P4 today and must keep denying. The
@@ -842,6 +847,7 @@ function g3Scan(mode, input, shell) {
           // Delimiter quoting is recorded and then IGNORED: this scanner performs no
           // expansion, so <<'EOF' and <<EOF are the same to it. [BUG-047]
           hdPending = w;
+          hdQuoted = q !== '';
           if (emit) result += input.slice(i, j);
           i = j;
         } else {
@@ -854,7 +860,7 @@ function g3Scan(mode, input, shell) {
         if (mode === 'glob' && (ch === '*' || ch === '?' || ch === '{' || ch === '[')) return { glob: true };
         if (emit) result += ch;
         i += 1;
-        if (ch === '\n' && hdPending !== null) { hdDelim = hdPending; hdPending = null; state = 'HEREDOC'; }
+        if (ch === '\n' && hdPending !== null) { hdDelim = hdPending; hdPending = null; state = 'HEREDOC'; spanStart = i; }
       }
     } else if (state === 'HEREDOC') {
       // One line at a time. Every non-newline body character is blanked to 'x',
@@ -881,6 +887,7 @@ function g3Scan(mode, input, shell) {
       // genuine dump following a heredoc silently ceasing to deny. Body lines carry no
       // such requirement, because nothing downstream needs to find them again.
       if (cmp === hdDelim) {
+        spans.push({ start: spanStart, end: eol, heredoc: true, expands: !hdQuoted });
         if (emit) result += line;
         state = 'UNQUOTED'; hdDelim = null; hdDash = false;
       } else if (emit) {
@@ -896,7 +903,7 @@ function g3Scan(mode, input, shell) {
       i += 1;
     } else if (state === 'DOUBLE_QUOTED' || state === 'LOCALE_QUOTED') {
       if (ch === esc) { if (mode === 'strip') result += input.slice(i, i + 2); else if (mode === 'mask') result += 'xx'; i += 2; }
-      else if (ch === '"') { if (emit) result += ch; i += 1; state = 'UNQUOTED'; }
+      else if (ch === '"') { spans.push({ start: spanStart, end: i, heredoc: false, expands: true }); if (emit) result += ch; i += 1; state = 'UNQUOTED'; }
       else { if (mode === 'strip') result += ch; else if (mode === 'mask') result += 'x'; i += 1; }
     } else {
       if (ch === '\\') { if (mode === 'strip') result += input.slice(i, i + 2); else if (mode === 'mask') result += 'xx'; i += 2; }
@@ -915,7 +922,8 @@ function g3Scan(mode, input, shell) {
   // delimiter line has not arrived yet, which is [BUG-047]'s own defect in a new
   // state. The departure is correct BECAUSE the rule's premise does not apply.
   if (state !== 'UNQUOTED' && state !== 'HEREDOC') return emit ? { result, malformed: true } : { glob: true };
-  return emit ? { result, malformed: false } : { glob: false };
+  if (state === 'HEREDOC') spans.push({ start: spanStart, end: len, heredoc: true, expands: !hdQuoted });
+  return emit ? { result, malformed: false, spans } : { glob: false };
 }
 
 // Each check returns true when it FIRES (the authority's shell functions returned 1).
@@ -1403,6 +1411,487 @@ function g3PatternDenial(payload, ids) {
   return g3Blocked(payload, detail, ids.join(' '), { allowlistApplies: true });
 }
 
+// ── Guard 3 on Codex: interactive shells and interpreters (BUG-129) ─────────────
+// Codex sends text typed into a running command (its write_stdin tool) to no hook, so a shell or
+// interpreter that would take its commands from later input runs them where no guard looks. The
+// check reads the command on Guard 3's mask, so quoted text and heredoc bodies are never commands.
+const INTERACTIVE_REMEDY = "Pass a script or an inline command (for example bash script.sh, bash -c '…', " +
+  'python -m pytest), or give it its input in the same command with a pipe, a file or a heredoc.';
+
+function guard3InteractiveShell(input, payload) {
+  const shell = conductorShell(payload);
+  const command = input.command;
+  if (!shell || typeof command !== 'string' || command.length > G3_MAX_LEN) return null;
+  const name = interactiveName(shell === 'posix' ? g3JoinContinuations(command) : command, shell);
+  if (!name) return null;
+  return deny(`Guard 3: INTERACTIVE_SHELL: ${name} would read its commands from later input, which no guard ` +
+    `sees on Codex. ${INTERACTIVE_REMEDY}`, 'INTERACTIVE_SHELL');
+}
+
+// The first interpreter that would read later input, or ''. A substitution the shell still runs inside
+// double quotes or an unquoted-delimiter heredoc is judged as a command of its own (spec D8).
+function interactiveName(text, shell) {
+  const scan = g3Scan('mask', text, shell);
+  // An unclosed quote is Guard 3's MALFORMED denial to give; an uneven mask has no offsets to share.
+  if (scan.malformed || scan.result.length !== text.length) return '';
+  for (const segment of shellSegments(text, scan.result, shell, scan.spans)) {
+    const name = segment.skip ? '' : segmentInterpreter(segment, shell);
+    if (name) return name;
+  }
+  for (const body of expandingBodies(text, scan.spans, shell)) {
+    const name = interactiveName(body, shell);
+    if (name) return name;
+  }
+  return '';
+}
+
+// ── Step 2: simple commands, read on the mask at the original's offsets ──
+const SEG_BLANKS = ' \t\r';
+const POSIX_REDIRECTS = ['<<<', '<<-', '&>>', '<<', '<>', '<&', '>>', '>|', '>&', '&>', '<', '>'];
+const POWERSHELL_REDIRECTS = ['>>', '>&', '>', '<'];
+const REDIRECT_FD = { posix: /^([0-9]+|\{[A-Za-z_][A-Za-z0-9_]*\})$/, powershell: /^[0-9*]$/ };
+const CASE_PATTERN_SEPS = new Set([';;', ';&', ';;&']);
+const ARRAY_OPEN = /^[A-Za-z_][A-Za-z0-9_]*\+?=$/;
+
+// A heredoc's body and terminator line are text, never commands, quoted delimiter or not.
+function shellSegments(text, mask, shell, spans) {
+  const heredocs = new Map(spans.filter((s) => s.heredoc).map((s) => [s.start, s.end]));
+  const st = { text, mask, shell, esc: shell === 'powershell' ? '`' : '\\', i: 0, out: [], heredocs };
+  readList(st, '', false, 0);
+  return st.out;
+}
+
+const newSegment = (piped, depth) => ({ words: [], redirs: [], piped, skip: false, depth });
+
+function readList(st, closer, piped, depth) {
+  const ctx = { seg: newSegment(piped, depth), ws: -1, redir: null, sep: '', pipeline: [], depth };
+  let closed = false;
+  while (st.i < st.mask.length && !closed) {
+    if (st.heredocs.has(st.i)) { st.i = st.heredocs.get(st.i); continue; }
+    const ch = st.mask[st.i];
+    if (ch === st.esc) { readEscape(st, ctx); continue; }
+    if (ch === closer) { closed = true; break; }
+    if (ch === ')') { closePattern(st, ctx); continue; }
+    if (startsComment(st, ctx)) { skipComment(st); continue; }
+    if (readRedirect(st, ctx) || readSeparator(st, ctx) || readOpener(st, ctx)) continue;
+    if (SEG_BLANKS.includes(ch)) { endWord(st, ctx); st.i += 1; continue; }
+    if (ctx.ws === -1) ctx.ws = st.i;
+    st.i += ch === "'" || ch === '"' ? quotedLength(st.mask, st.i) : 1;
+  }
+  endSegment(st, ctx, false);
+  if (closed) st.i += 1;
+}
+
+// The mask keeps every quote mark and turns what is between into x, so a region ends at the next same mark.
+function quotedLength(mask, i) {
+  const end = mask.indexOf(mask[i], i + 1);
+  return end === -1 ? mask.length - i : end + 1 - i;
+}
+
+// A PowerShell backtick before a newline continues the line; any other escape keeps two characters in the word.
+function readEscape(st, ctx) {
+  if (st.shell === 'powershell' && st.mask[st.i + 1] === '\n') { endWord(st, ctx); st.i += 2; return; }
+  if (ctx.ws === -1) ctx.ws = st.i;
+  st.i += 2;
+}
+
+function startsComment(st, ctx) {
+  if (ctx.ws !== -1) return false;
+  return st.mask[st.i] === '#' || (st.shell === 'powershell' && st.mask.startsWith('<#', st.i));
+}
+
+function skipComment(st) {
+  const block = st.mask.startsWith('<#', st.i);
+  const end = block ? st.mask.indexOf('#>', st.i + 2) : st.mask.indexOf('\n', st.i);
+  if (end === -1) st.i = st.mask.length;
+  else st.i = block ? end + 2 : end;
+}
+
+function readSeparator(st, ctx) {
+  const { mask, i } = st;
+  const sep = [';;&', ';;', ';&', '&&', '||', '|&', ';', '|', '&', '\n'].find((s) => mask.startsWith(s, i));
+  if (!sep) return false;
+  const piped = sep === '|' || sep === '|&';
+  endSegment(st, ctx, piped);
+  st.i += sep.length;
+  if (!piped) { ctx.pipeline = []; ctx.sep = sep; }
+  return true;
+}
+
+// Spec 2a: a redirection is never a word. A descriptor counts only when it is the whole word before the operator.
+function readRedirect(st, ctx) {
+  const { mask, i, shell } = st;
+  if (shell === 'posix' && (mask.startsWith('<(', i) || mask.startsWith('>(', i))) return false;
+  const op = (shell === 'powershell' ? POWERSHELL_REDIRECTS : POSIX_REDIRECTS).find((o) => mask.startsWith(o, i));
+  if (!op) return false;
+  const before = ctx.ws === -1 ? '' : mask.slice(ctx.ws, i);
+  const fd = REDIRECT_FD[shell].test(before) ? before : '';
+  if (fd) ctx.ws = -1;
+  else endWord(st, ctx);
+  if (ctx.redir) ctx.seg.redirs.push(ctx.redir);
+  ctx.redir = { fd, op, target: '' };
+  st.i += op.length;
+  return true;
+}
+
+function readOpener(st, ctx) {
+  const { mask, i, shell } = st;
+  const sub = mask.startsWith('$(', i) || (shell === 'posix' && (mask.startsWith('<(', i) || mask.startsWith('>(', i)));
+  if (sub || (shell === 'posix' && mask[i] === '`')) {
+    if (ctx.ws === -1) ctx.ws = i;
+    st.i += sub ? 2 : 1;
+    readList(st, sub ? ')' : '`', false, ctx.depth + 1);
+    return true;
+  }
+  if (mask[i] !== '(') return false;
+  readParen(st, ctx);
+  return true;
+}
+
+// Spec 2c: an array's words and a function's name are not commands; a case pattern opened by "(" is not either.
+function readParen(st, ctx) {
+  const before = ctx.ws === -1 ? '' : st.mask.slice(ctx.ws, st.i);
+  if (ARRAY_OPEN.test(before)) { st.i += 1; readArray(st, ctx); return; }
+  if (definesFunction(st, ctx)) {
+    endWord(st, ctx);
+    ctx.seg.skip = true;
+    st.i = st.mask.indexOf(')', st.i) + 1;
+    return endSegment(st, ctx, false);
+  }
+  const pattern = opensPattern(ctx);
+  const atStart = ctx.ws === -1 && ctx.seg.words.length === 0;
+  const from = st.out.length;
+  st.i += 1;
+  readList(st, ')', atStart && ctx.seg.piped, ctx.depth + 1);
+  if (!pattern) return;
+  for (const seg of st.out.slice(from)) if (seg.depth === ctx.depth + 1) seg.skip = true;
+  ctx.seg.skip = true;
+  endSegment(st, ctx, false);
+}
+
+function readArray(st, ctx) {
+  while (st.i < st.mask.length && st.mask[st.i] !== ')') {
+    const ch = st.mask[st.i];
+    if (ch === st.esc) st.i += 2;
+    else if (ch === "'" || ch === '"') st.i += quotedLength(st.mask, st.i);
+    else if (!readOpener(st, ctx)) st.i += 1;
+  }
+  st.i += 1;
+}
+
+function definesFunction(st, ctx) {
+  const named = ctx.ws === -1 ? ctx.seg.words.length === 1 : ctx.seg.words.length === 0;
+  return named && /^\([ \t]*\)/.test(st.mask.slice(st.i));
+}
+
+function opensPattern(ctx) {
+  if (ctx.ws !== -1) return false;
+  const w = ctx.seg.words.map((x) => x.masked);
+  if (w.length === 0) return CASE_PATTERN_SEPS.has(ctx.sep);
+  return w.length === 3 && w[0] === 'case' && w[2] === 'in';
+}
+
+// A ")" no "(" opened closes a case pattern: the words since the last command separator are its alternatives.
+function closePattern(st, ctx) {
+  endWord(st, ctx);
+  for (const seg of [...ctx.pipeline, ctx.seg]) seg.skip = true;
+  st.i += 1;
+  endSegment(st, ctx, false);
+  ctx.pipeline = [];
+}
+
+function endWord(st, ctx) {
+  if (ctx.ws === -1) return;
+  const word = { raw: st.text.slice(ctx.ws, st.i), masked: st.mask.slice(ctx.ws, st.i) };
+  ctx.ws = -1;
+  if (ctx.redir) { ctx.redir.target = unquotedWord(word.raw, st.shell); ctx.seg.redirs.push(ctx.redir); ctx.redir = null; return; }
+  if (word.masked === '{' || word.masked === '}') return endSegment(st, ctx, false);
+  ctx.seg.words.push(word);
+}
+
+// An empty segment hands its pipe on: in `echo ls | { sh; }` the group's first command reads the pipe.
+function endSegment(st, ctx, piped) {
+  endWord(st, ctx);
+  if (ctx.redir) { ctx.seg.redirs.push(ctx.redir); ctx.redir = null; }
+  const seg = ctx.seg;
+  const empty = seg.words.length === 0 && seg.redirs.length === 0;
+  if (!empty) { st.out.push(seg); ctx.pipeline.push(seg); }
+  ctx.seg = newSegment(piped || (empty && seg.piped), ctx.depth);
+}
+
+// ── Step 2b: substitutions inside double quotes and unquoted-delimiter heredocs ──
+function expandingBodies(text, spans, shell) {
+  const esc = shell === 'powershell' ? '`' : '\\';
+  const bodies = [];
+  for (const { start, end } of spans.filter((s) => s.expands)) {
+    for (let i = start; i < end; i += 1) {
+      if (text[i] === esc) { i += 1; continue; }
+      const open = text.startsWith('$(', i) ? 2 : shell === 'posix' && text[i] === '`' ? 1 : 0;
+      if (!open) continue;
+      const close = substitutionEnd(text, i + open, open === 2 ? ')' : '`', esc);
+      if (close === -1) continue;
+      bodies.push(text.slice(i + open, close));
+      i = close;
+    }
+  }
+  return bodies;
+}
+
+function substitutionEnd(text, from, closer, esc) {
+  let depth = 0;
+  let quote = '';
+  for (let i = from; i < text.length; i += 1) {
+    const ch = text[i];
+    if (quote === "'") { if (ch === "'") quote = ''; continue; }
+    if (ch === esc) { i += 1; continue; }
+    if (closer === '`') { if (ch === '`') return i; continue; }
+    if (quote === '"') { if (ch === '"') quote = ''; continue; }
+    if (ch === "'" || ch === '"') quote = ch;
+    else if (ch === '(') depth += 1;
+    else if (ch === ')') { if (depth === 0) return i; depth -= 1; }
+  }
+  return -1;
+}
+
+// ── Steps 3 to 5: the command word, its family's grammar, its own input ──
+// `time` is read as a wrapper, so its -p is skipped too.
+const RESERVED_LEADS = new Set(['if', 'then', 'elif', 'else', 'while', 'until', 'do', '!']);
+const ASSIGNMENT_WORD = /^[A-Za-z_][A-Za-z0-9_]*\+?=/;
+const SUDO_VALUES = ['-u', '--user', '-g', '--group', '-C', '--close-from', '-D', '--chdir', '-R', '--chroot',
+  '-T', '--command-timeout', '-U', '--other-user', '-p', '--prompt', '-r', '--role', '-t', '--type'];
+const SHELL_WRAPPERS = {
+  env: { values: ['-u', '--unset', '-C', '--chdir'], assignments: true },
+  exec: { values: ['-a'] },
+  command: { values: [], printers: ['-v', '-V'] },
+  builtin: { values: [] },
+  nohup: { values: [] },
+  time: { values: [] },
+  nice: { values: ['-n', '--adjustment'] },
+  timeout: { values: ['-s', '--signal', '-k', '--kill-after'], operand: true },
+  sudo: { values: SUDO_VALUES },
+};
+
+function segmentInterpreter(segment, shell) {
+  const found = commandWord(segment.words, shell);
+  const family = found && interpreterFamily(found.name);
+  if (!family) return '';
+  const args = found.args.map((w) => unquotedWord(w.raw, shell));
+  if (!opensInterpreter(family, args)) return '';
+  return hasOwnInput(segment, shell) ? '' : found.name;
+}
+
+function commandWord(words, shell) {
+  let rest = words;
+  while (rest.length > 0) {
+    const [first] = rest;
+    const lead = RESERVED_LEADS.has(first.masked) || (shell === 'powershell' && first.masked === '.');
+    if (lead || ASSIGNMENT_WORD.test(first.masked)) { rest = rest.slice(1); continue; }
+    const name = commandName(first.raw, shell);
+    if (!Object.hasOwn(SHELL_WRAPPERS, name)) return { name, args: rest.slice(1) };
+    rest = afterWrapper(rest.slice(1), SHELL_WRAPPERS[name], shell);
+    if (!rest) return null;
+  }
+  return null;
+}
+
+// The words after a wrapper's own options and operands; null when the wrapper only prints (`command -v`).
+function afterWrapper(words, wrapper, shell) {
+  let rest = words;
+  while (rest.length > 0) {
+    const opt = unquotedWord(rest[0].raw, shell);
+    if (opt === '--') return wrapperOperands(rest.slice(1), wrapper);
+    if (!opt.startsWith('-')) break;
+    if (wrapper.printers?.includes(opt)) return null;
+    const split = splitString(opt, rest[1], shell);
+    if (wrapper.assignments && split) { rest = [...split.words, ...rest.slice(split.used)]; continue; }
+    rest = rest.slice(wrapper.values.includes(opt) ? 2 : 1);
+  }
+  return wrapperOperands(rest, wrapper);
+}
+
+function wrapperOperands(words, wrapper) {
+  let rest = words;
+  if (wrapper.assignments) while (rest.length > 0 && ASSIGNMENT_WORD.test(rest[0].masked)) rest = rest.slice(1);
+  return wrapper.operand ? rest.slice(1) : rest;
+}
+
+// env -S: the value, after quote removal, is split at blanks and its words stand in front of the rest.
+function splitString(opt, next, shell) {
+  let value = null;
+  let used = 1;
+  if (opt === '-S' || opt === '--split-string') { value = next ? unquotedWord(next.raw, shell) : ''; used = 2; }
+  else if (opt.startsWith('--split-string=')) value = opt.slice('--split-string='.length);
+  else if (/^-S./.test(opt)) value = opt.slice(2);
+  if (value === null) return null;
+  const words = value.split(/[ \t]+/).filter(Boolean).map((w) => ({ raw: w, masked: w }));
+  return { words, used };
+}
+
+// Quotes and the call's own shell escape removed: `\` under posix, the backtick under powershell.
+function unquotedWord(raw, shell) {
+  const esc = shell === 'powershell' ? '`' : '\\';
+  let out = '';
+  let quote = '';
+  for (let i = 0; i < raw.length; i += 1) {
+    const ch = raw[i];
+    if (quote === "'") { if (ch === "'") quote = ''; else out += ch; continue; }
+    if (ch === esc && i + 1 < raw.length) { out += raw[i + 1]; i += 1; continue; }
+    if (quote === '"') { if (ch === '"') quote = ''; else out += ch; continue; }
+    if (ch === "'" || ch === '"') quote = ch;
+    else if (!(shell === 'posix' && ch === '$' && (raw[i + 1] === "'" || raw[i + 1] === '"'))) out += ch;
+  }
+  return out;
+}
+
+function commandName(raw, shell) {
+  const base = unquotedWord(raw, shell).split(/[\\/]/).pop().toLowerCase();
+  return base.endsWith('.exe') ? base.slice(0, -4) : base;
+}
+
+// Step 5: a pipe into it, or (posix) an input redirect on descriptor 0 that does not hand the terminal back.
+const TERMINAL_INPUT = /^(\/dev\/(tty|stdin|fd\/0|pts\/.*)|\/proc\/self\/fd\/0)$/;
+function hasOwnInput(segment, shell) {
+  if (segment.piped) return true;
+  if (shell === 'powershell') return false;
+  return segment.redirs.some(({ fd, op, target }) => {
+    if (fd !== '' && fd !== '0') return false;
+    if (op === '<&') return target === '-';
+    if (op === '<<' || op === '<<-' || op === '<<<') return true;
+    return (op === '<' || op === '<>') && !TERMINAL_INPUT.test(target);
+  });
+}
+
+// ── The families (spec step 5 table) ──
+const POSIX_SHELL_NAMES = ['sh', 'bash', 'dash', 'zsh', 'ksh', 'mksh', 'ash', 'fish', 'csh', 'tcsh'];
+// python with no suffix, 2, 3 or 3.N, written as a pattern: the repository names that interpreter command
+// literally in two files only (FEAT-021, tests/tools/repo-invariants.test.js).
+const PYTHON_NAME = /^(python([23]|3\.[0-9]+)?|py|pypy3?|ipython)$/;
+const INFO_OPTIONS = ['-v', '--version', '-h', '--help'];
+const INLINE_VALUE_LETTERS = { perl: '0CdDiImMVx', ruby: '0CEFiIKrTWx', lua: '' };
+
+const posixShellFamily = (name) => ({
+  isOption: (a) => a.length > 1 && /^[-+]/.test(a),
+  command: (a) => /^-[A-Za-z]*c[A-Za-z]*$/.test(a) || ['--command', '--version', '--help'].includes(a) || a.startsWith('--command='),
+  stay: (a) => /^-[A-Za-z]*[is][A-Za-z]*$/.test(a) || a === '--interactive' ||
+    (name === 'fish' && (a === '-C' || a === '--init-command' || a.startsWith('--init-command='))),
+  takesValue: (a) => ['--rcfile', '--init-file'].includes(a) || /^[-+][A-Za-z]*[oO]$/.test(a),
+  stayYieldsToCommand: true,
+});
+
+const pythonFamily = (name) => ({
+  isOption: (a) => a.length > 1 && a.startsWith('-'),
+  command: (a) => /^-[cm]/.test(a) || ['-V', '-VV', '--version', '-h', '--help'].includes(a) ||
+    (name === 'py' && ['-0', '-0p', '--list', '--list-paths'].includes(a)),
+  stay: (a) => a === '-i',
+  takesValue: (a) => ['-W', '-X', '--check-hash-based-pycs'].includes(a),
+});
+
+const NODE_VALUES = ['-r', '--require', '--import', '--loader', '--experimental-loader', '--env-file'];
+const nodeFamily = () => ({
+  isOption: (a) => a.length > 1 && a.startsWith('-'),
+  command: (a) => ['-e', '--eval', '-p', '--print', '--test', '--run', ...INFO_OPTIONS].includes(a) ||
+    /^--(eval|print|run)=/.test(a) || /^-[a-z]*[ep][a-z]*$/.test(a),
+  stay: (a) => a === '-i' || a === '--interactive',
+  takesValue: (a) => NODE_VALUES.includes(a),
+});
+
+const replFamily = (noOperandOpens, info) => ({
+  isOption: (a) => a.startsWith('-'),
+  command: (a) => info.includes(a),
+  stay: () => false,
+  takesValue: () => false,
+  operandOpens: (s) => s === 'repl',
+  noOperandOpens,
+});
+
+function inlineCode(a, name) {
+  if (!/^-[^-]/.test(a)) return false;
+  for (const ch of a.slice(1)) {
+    if (ch === 'e' || (name === 'perl' && ch === 'E')) return true;
+    if (INLINE_VALUE_LETTERS[name].includes(ch)) return false;
+  }
+  return false;
+}
+
+const inlineFamily = (name) => ({
+  isOption: (a) => a.length > 1 && a.startsWith('-'),
+  command: (a) => INFO_OPTIONS.includes(a) || (name === 'perl' && a.startsWith('-V')) || inlineCode(a, name),
+  stay: (a) => name === 'lua' && a === '-i',
+  takesValue: () => false,
+});
+
+const phpFamily = () => ({
+  isOption: (a) => a.length > 1 && a.startsWith('-'),
+  command: (a) => ['-r', '-m', '-i', '--ini', ...INFO_OPTIONS].includes(a),
+  stay: (a) => a === '-a',
+  takesValue: () => false,
+});
+
+const irbFamily = () => ({
+  isOption: (a) => a.startsWith('-'),
+  command: (a) => ['-v', '--version', '--help'].includes(a),
+  stay: () => false,
+  takesValue: () => false,
+  operandOpens: () => true,
+});
+
+const cmdFamily = () => ({
+  isOption: (a) => a.startsWith('/'),
+  command: (a) => /^\/c/i.test(a) || a === '/?',
+  stay: (a) => /^\/k/i.test(a),
+  takesValue: () => false,
+});
+
+// PowerShell takes a parameter by any unambiguous prefix, case-insensitively.
+const PWSH_VALUES = ['executionpolicy', 'workingdirectory', 'windowstyle', 'inputformat', 'outputformat',
+  'configurationname', 'configurationfile', 'settingsfile', 'custompipename'];
+const PWSH_VALUE_ALIASES = ['ep', 'ex', 'wd', 'w', 'if', 'of', 'o'];
+const pwshParam = (a) => (/^-[A-Za-z]/.test(a) ? a.slice(1).toLowerCase() : '');
+const pwshPrefix = (p, full, min) => p.length >= min && full.startsWith(p);
+const pwshRuns = (p) => p === 'c' || pwshPrefix(p, 'command', 3) || p === 'f' || pwshPrefix(p, 'file', 2) ||
+  p === 'e' || p === 'ec' || pwshPrefix(p, 'encodedcommand', 2);
+const pwshFamily = () => ({
+  isOption: (a) => a.startsWith('-') || a === '/?',
+  command: (a, next) => a === '/?' || a === '-?' || pwshPrefix(pwshParam(a), 'version', 1) ||
+    pwshPrefix(pwshParam(a), 'help', 1) || (pwshRuns(pwshParam(a)) && next !== '-'),
+  stay: (a, next) => pwshPrefix(pwshParam(a), 'noexit', 3) || (pwshRuns(pwshParam(a)) && next === '-'),
+  takesValue: (a) => pwshRuns(pwshParam(a)) || PWSH_VALUE_ALIASES.includes(pwshParam(a)) ||
+    PWSH_VALUES.some((full) => pwshPrefix(pwshParam(a), full, 3)),
+});
+
+function interpreterFamily(name) {
+  if (POSIX_SHELL_NAMES.includes(name)) return posixShellFamily(name);
+  if (PYTHON_NAME.test(name)) return pythonFamily(name);
+  if (name === 'node' || name === 'nodejs') return nodeFamily();
+  if (name === 'deno') return replFamily(true, ['--version', '-V', '--help', '-h']);
+  if (name === 'bun') return replFamily(false, []);
+  if (name === 'perl' || name === 'ruby' || name === 'lua') return inlineFamily(name);
+  if (name === 'php') return phpFamily();
+  if (name === 'irb') return irbFamily();
+  if (name === 'pwsh' || name === 'powershell') return pwshFamily();
+  if (name === 'cmd') return cmdFamily();
+  return null;
+}
+
+// Options are read up to the first command or info option, the first operand, or `--`.
+function opensInterpreter(family, args) {
+  let stay = false;
+  let ran = false;
+  let operand = null;
+  for (let i = 0; i < args.length; i += 1) {
+    const a = args[i];
+    if (a === '--') { operand = args[i + 1] ?? null; break; }
+    if (!family.isOption(a)) { operand = a; break; }
+    if (family.command(a, args[i + 1])) { ran = true; break; }
+    if (family.stay(a, args[i + 1])) stay = true;
+    if (family.takesValue(a)) i += 1;
+  }
+  if (stay && !(ran && family.stayYieldsToCommand)) return true;
+  if (ran) return false;
+  if (operand === null) return family.noOperandOpens ?? true;
+  return (family.operandOpens ?? ((s) => s === '-'))(operand);
+}
+
 const DISPATCH = {
   Read: [guard4BlockedRead, guard1LargeRead],
   Write: [guard2DuplicateWrite],
@@ -1422,16 +1911,20 @@ DISPATCH.Bash.unshift(guard7RoleShell);
 
 // FEAT-089: for a conductor role on Codex the mask runs first, for every tool, so a tool with no guard of its own
 // (an MCP tool, view_image) is denied too. Without the field the table is read exactly as before.
+// BUG-129: a Bash call from Codex also gets the interactive-shell check, after Guard 7 and before Guard 3's scan.
+// Only there, so the other harnesses' table, and the guards their flow events list as passed, stay as they were.
+const CODEX_BASH = [guard7RoleShell, guard3InteractiveShell, guard3BashScan];
 function guardsFor(name, payload) {
-  if (!codexRole(payload)) return DISPATCH[name];
-  return [guard7ToolMask, ...(Object.hasOwn(DISPATCH, name) ? DISPATCH[name] : [])];
+  const table = name === 'Bash' && conductorShell(payload) ? CODEX_BASH : DISPATCH[name];
+  if (!codexRole(payload)) return table;
+  return [guard7ToolMask, ...(Object.hasOwn(DISPATCH, name) ? table : [])];
 }
 
 // ── Flow events (FEAT-044) ────────────────────────────────────────────────────
 // The guard numbers the flow log records. flow-status.mjs carries the same numbers in its
 // lane table, and tests/installer/flow-status.test.js fails when the two drift.
 const GUARD_NUMBER = new Map([
-  [guard1LargeRead, 1], [guard2DuplicateWrite, 2], [guard3BashScan, 3], [guard4BlockedRead, 4],
+  [guard1LargeRead, 1], [guard2DuplicateWrite, 2], [guard3BashScan, 3], [guard3InteractiveShell, 3], [guard4BlockedRead, 4],
   [guard5BandScope, 5], [guard6OrchestratorRun, 6], [guard7RoleShell, 7], [guard7ToolMask, 7],
 ]);
 // About 500 events at the capped line length (D7). Size rather than a line count, because
