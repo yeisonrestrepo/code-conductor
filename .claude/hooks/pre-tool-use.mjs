@@ -1011,8 +1011,14 @@ function g3IsSeparator(s, i) {
 // with its options) and a quoted or escaped name written plain, so the walks below need no new pattern.
 // Per wrapper: the short options that take a value, and how many operands come before the command.
 const G3_WRAPPERS = {
-  sudo: ['CDghpRrTtUu', 0], doas: ['Cu', 0], nice: ['n', 0], ionice: ['cnpP', 0], chrt: ['', 1], taskset: ['', 1],
+  sudo: ['CDghpRrTtUu', 0], doas: ['Cu', 0], nice: ['n', 0], ionice: ['cnpP', 0], chrt: ['DPT', 1], taskset: ['', 1],
   timeout: ['ks', 1], gtimeout: ['ks', 1], stdbuf: ['ioe', 0], setsid: ['', 0], busybox: ['', 0], winpty: ['', 0],
+};
+// Their long options that take the next word as a value. By name, because others take none (--foreground).
+const G3_LONG_VALUED = {
+  sudo: ['user', 'group', 'other-user', 'host', 'prompt', 'chdir', 'chroot', 'close-from', 'role', 'type', 'command-timeout'],
+  nice: ['adjustment'], ionice: ['class', 'classdata', 'pid', 'pgid', 'uid'], chrt: ['sched-runtime', 'sched-deadline', 'sched-period'],
+  timeout: ['signal', 'kill-after'], gtimeout: ['signal', 'kill-after'], stdbuf: ['input', 'output', 'error'],
 };
 // The words G3_MOD already knows: they are read past, not blanked, so every verdict they give today stays.
 const G3_KNOWN_MODS = ['env', 'exec', 'time', 'nohup', 'coproc', 'command', 'builtin'];
@@ -1041,9 +1047,15 @@ function g3WordEnd(s, i) {
 
 const g3Plain = (word) => word.replace(/\$(?=['"])/g, '').replace(/['"\\]/g, '');
 
+// Whether the option takes the next word. A long option may be shortened, as getopt allows.
+function g3TakesValue(option, wrapper) {
+  if (/^-[A-Za-z]+$/.test(option)) return G3_WRAPPERS[wrapper][0].includes(option[option.length - 1]);
+  return /^--[a-z-]+$/.test(option) && (G3_LONG_VALUED[wrapper] ?? []).some((name) => name.startsWith(option.slice(2)));
+}
+
 // The index after a wrapper's options and operands.
-function g3WrapperEnd(s, i, [valued, operands]) {
-  let left = operands;
+function g3WrapperEnd(s, i, wrapper) {
+  let left = G3_WRAPPERS[wrapper][1];
   for (;;) {
     const end = g3WordEnd(s, i);
     const word = s.slice(i, end);
@@ -1051,7 +1063,7 @@ function g3WrapperEnd(s, i, [valued, operands]) {
     if (!option && left === 0) return i;
     if (!option) left -= 1;
     i = g3SkipBlank(s, end);
-    if (option && /^-[A-Za-z]+$/.test(word) && valued.includes(word[word.length - 1])) i = g3SkipBlank(s, g3WordEnd(s, i));
+    if (option && g3TakesValue(word, wrapper)) i = g3SkipBlank(s, g3WordEnd(s, i));
     if (i >= s.length) return i;
   }
 }
@@ -1070,7 +1082,7 @@ function g3PrefixAt(s, pre, i) {
   if (reG3Assign.test(s.slice(i, end)) || s.slice(i, end) === 'if') return { next, blank: true };
   const name = g3Plain(pre.slice(i, end)).split('/').pop();
   if (G3_KNOWN_MODS.includes(name)) return { next, blank: false };
-  return Object.hasOwn(G3_WRAPPERS, name) ? { next: g3WrapperEnd(s, next, G3_WRAPPERS[name]), blank: true } : null;
+  return Object.hasOwn(G3_WRAPPERS, name) ? { next: g3WrapperEnd(s, next, name), blank: true } : null;
 }
 
 function g3BareReaders(masked, pre) {
