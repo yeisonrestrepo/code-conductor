@@ -33,8 +33,11 @@ pipe, a file or a heredoc; a redirect from the terminal or from the inherited st
 check runs only when the payload carries `conductor_shell`, which the Codex adapter alone adds
 and always overwrites (`project-template/.codex/hooks/conductor-guard.mjs:301-303`), so Claude
 Code, OpenCode and Antigravity are unchanged by construction. It reads the command on Guard 3's
-own mask (`g3Scan('mask', …, shell)`), so quoted text and heredoc bodies are never mistaken for
-commands, in either shell. The deny names what to do instead. The wiki's Harness-Support and
+own mask (`g3Scan('mask', …, shell)`), so literal quoted text and heredoc bodies are never
+mistaken for commands, in either shell, while a command substitution the shell still runs inside
+double quotes or an unquoted-delimiter heredoc is checked as a command of its own (D8).
+Redirections are recognised as such in every position, so they are never read as a command word,
+an option or a script (D9). The deny names what to do instead. The wiki's Harness-Support and
 Guards-Reference pages say what is now blocked and keep saying that programs with their own way
 to run commands still accept later input.
 
@@ -80,6 +83,23 @@ Each choice the entry or the issue leaves open, with the reason for the one take
   shell loses the same gap.
 - **D7. A closed list of interpreters and a fixed grammar per family** (Behavior below). An
   unlisted program is allowed, which is the documented limit the entry asks to keep.
+- **D8. Substitutions inside expanding text are checked, not declared a limit.** The mask turns
+  every double-quoted string and every heredoc body into `x`, but the shell still runs a `$(…)`
+  or a backtick substitution inside double quotes and inside a heredoc whose delimiter is
+  unquoted, and PowerShell runs a `$(…)` inside a double-quoted string. Declaring that a limit
+  would leave a bypass exactly as cheap as the gap this item narrows (`: "$(sh)"` beside a denied
+  `x=$(sh)`), so the check reads those substitutions from the step-1 string, as
+  `flowCommandWord` already reads `"$(…)"` from the original rather than from the mask, and judges
+  each body as a command of its own (step 2b). Text the shell does not expand (single quotes,
+  `$'…'`, a quoted heredoc delimiter, an escaped `\$(`, PowerShell's `'…'` and `@'…'@`) stays
+  literal and is never judged.
+- **D9. Redirections are their own kind of word, in every position.** A redirection is never the
+  command word, never an option and never a script operand, wherever it sits: before the command
+  word (`2>/dev/null bash`), between wrappers, among the options, or after them (`bash 2>&1`,
+  `python >log`). Reading a redirection as a script would allow every interactive shell with an
+  output redirect, and reading it as the command word would allow every one with a leading
+  redirect; both are one-word bypasses. Only an input redirect on descriptor 0 can give the
+  interpreter input of its own (step 5).
 
 ## Behavior
 
@@ -94,14 +114,58 @@ The check runs for `tool_name` `Bash` when `conductor_shell` is `posix` or `powe
    and on its mask at the same offsets, never on the unjoined original.
 2. Split the masked command into simple commands at every unquoted, unescaped `;`, `&`, `&&`,
    `||`, `|`, `|&`, newline, `(`, `)`, `$(`, backtick (under `posix`) and the words `{` and `}`.
-   Under `powershell` a newline escaped by a backtick is a continuation and does not split. Drop
+   Under `powershell` a newline escaped by a backtick is a continuation and does not split. A `&`
+   or `|` that belongs to a redirection operator (`2>&1`, `>&`, `<&`, `&>`, `&>>`, `>|`, and under
+   `powershell` `2>&1`, `*>&1`) is part of that operator and does not split. Drop
    leading reserved words
    (`if`, `then`, `elif`, `else`, `while`, `until`, `do`, `!`, `time`) and, under
    `powershell`, a leading call operator `&` or `.`.
-3. In each simple command, skip leading `NAME=value` words and the wrappers `env` (with its
-   `NAME=value` words and options), `exec`, `command`, `builtin`, `nohup`, `time`, `nice` (with
-   `-n N`), `timeout` (with its options and the duration) and `sudo` (with its options). The next
-   word is the command word.
+
+   **2a. Redirections (D9).** In each simple command, a redirection starts at every unquoted,
+   unescaped redirection operator of the mask, even one glued to the word before it, since the
+   shell splits words there (`bash>log` is `bash` and `>log`; `sh<&0` is `sh` and `<&0`). Its
+   descriptor counts only when it starts a word (`2>&1`, but `x2>y` is `x2` and `>y`). It is an
+   optional descriptor and an operator:
+   - under `posix`: an optional descriptor (digits, or `{NAME}`), then `<`, `>`, `>>`, `>|`, `>&`,
+     `<&`, `<>`, `<<`, `<<-` or `<<<`; or `&>` or `&>>` with no descriptor;
+   - under `powershell`: an optional descriptor (a digit or `*`), then `>`, `>>` or `>&1`; a `<`
+     word is a redirection too (PowerShell rejects it as reserved, step 5).
+
+   When the operator is the whole word (`> out.log`, `2> err`, `< /dev/tty`), the next word is its
+   target and belongs to it; otherwise the target is the rest of the word (`>out.log`,
+   `2>/dev/null`, `2>&1`). A heredoc's target is its delimiter word. Every redirection, with its
+   target, is set aside before steps 3 to 5 read the words, in any position: it is never the
+   command word, never a wrapper's or an interpreter's option or option value, and never a script
+   operand. Step 5 alone reads the set-aside input redirects.
+
+   **2b. Substitutions in expanding text (D8).** Walk the step-1 string with Guard 3's scanner
+   states. Under `posix`, inside a double-quoted string (`"…"`, `$"…"`) and inside the body of a
+   heredoc whose delimiter word holds no quote and no `\`, every `$(` and every backtick not
+   escaped by `\` opens a command substitution. Under `powershell`, every `$(` inside a
+   double-quoted string (an expandable here-string `@"…"@` included) opens one. The body is read
+   from the step-1 string: for `$(`, up to its matching `)`, where a parenthesis inside quotes,
+   escaped, or inside a nested substitution's body does not count; for a backtick, up to the next
+   backtick not escaped by `\`. Each body is checked as a command of its own, through steps 2 to 6
+   in the call's shell, so a substitution nested in it is found too. An opener with no end is
+   skipped: the shell rejects that command before running anything. Unquoted `$(` and backticks
+   need no such walk: step 2 already splits at them.
+3. In each simple command, skip leading `NAME=value` words and the wrappers below, each with its
+   options; an option listed with a value takes the next word (or its glued `=value` or attached
+   value). The next word is the command word.
+
+   | Wrapper | Options that take a value | Other words it consumes |
+   |---|---|---|
+   | `env` | `-u`, `--unset`, `-C`, `--chdir` | its `NAME=value` words; `-S`/`--split-string`: the value, after quote removal, is split at blanks and its words stand in front of the remaining ones, so `env -S 'bash -i'` reads `bash -i` |
+   | `exec` | `-a` | none |
+   | `command` | none | with `-v` or `-V` it only prints, so the simple command has no command word and passes (`command -v bash` is allowed) |
+   | `builtin`, `nohup` | none | none |
+   | `time` | none (`-p` is a flag) | none |
+   | `nice` | `-n`, `--adjustment` | a `-N` word (`nice -10 bash`) |
+   | `timeout` | `-s`, `--signal`, `-k`, `--kill-after` | the duration operand |
+   | `sudo` | `-u`, `--user`, `-g`, `--group`, `-C`, `--close-from`, `-D`, `--chdir`, `-R`, `--chroot`, `-T`, `--command-timeout`, `-U`, `--other-user`, `-p`, `--prompt`, `-r`, `--role`, `-t`, `--type` | none (`-h` is read as a flag, so `sudo -h bash` still reaches `bash`) |
+
+   Wrappers stack (`sudo -u x env FOO=1 nice -n 5 bash`), and the set-aside redirections of step
+   2a never count as their words.
 4. The command word's text is taken from the step-1 string at the same offsets, with quotes and
    the call's own shell escape removed: `\` under `posix`, the backtick under `powershell`, where
    `\` stays a literal. So `"bash"`, `'py'thon` and `\bash` are recognised under `posix`, and
@@ -114,9 +178,11 @@ The check runs for `tool_name` `Bash` when `conductor_shell` is `posix` or `powe
    - no command option, no info option and no script operand is present, or the script operand
      is `-`;
    and it has no input of its own: it is not the receiving end of a `|` or `|&`, and holds no
-   unquoted input redirect that gives it one. Under `posix` an input redirect is `<`, `0<`,
-   `<>`, `<<`, `<<-` or `<<<` (a `<(` process substitution alone is not one), and it gives the
-   command input of its own unless it hands the inherited input back:
+   unquoted input redirect that gives it one. Under `posix` an input redirect is a step-2a
+   redirection whose operator is `<`, `<>`, `<<`, `<<-` or `<<<` and whose descriptor is absent or
+   `0` (`bash 3<file` gives descriptor 3, not stdin, and is denied; a `<(` process substitution
+   alone is not one), and it gives the command input of its own unless it hands the inherited
+   input back:
    - a target of `/dev/tty`, `/dev/stdin`, `/dev/fd/0`, `/proc/self/fd/0` or any `/dev/pts/…`
      (after the step-4 quote removal) is not input of its own, so `sh < /dev/tty`,
      `bash < /dev/stdin` and `sh 0</dev/fd/0` are denied;
@@ -141,7 +207,9 @@ The check runs for `tool_name` `Bash` when `conductor_shell` is `posix` or `powe
 | PowerShell | `pwsh`, `powershell` | `-Command`, `-File`, `-EncodedCommand` (case-insensitive, by unambiguous prefix: `-c`, `-f`, `-e`, `-ec`), a bare first operand (run as a file), `-Version`, `-Help`, `-?`, `/?` | `-NoExit` (`-noe`); a `-Command -` or `-File -` (stdin) | `-ExecutionPolicy` (`-ep`), `-WorkingDirectory` (`-wd`), `-WindowStyle`, `-InputFormat`, `-OutputFormat`, `-ConfigurationName`, `-ConfigurationFile`, `-SettingsFile`, `-CustomPipeName` |
 | cmd | `cmd` | `/c` (also glued: `/c"dir"`), `/?`, case-insensitive (`/C dir` is allowed) | `/k`, case-insensitive (`/K`) | none |
 
-Options are read up to `--` (after it every word is an operand). A script operand is the first
+Options are read up to `--` (after it every word is an operand). The words read here are those
+left after step 2a set the redirections aside, so `2>&1`, `>out.log` or `&>log` is never an
+option nor a script. A script operand is the first
 word that does not start with `-` (or `+`, for the POSIX shells; or `/`, for `cmd`) and is not
 the value of an option in the last column. An option not in the table is a flag without a value.
 For the POSIX shells a short cluster whose last letter is `o` or `O` (`-eo`, `-euo`, `+eO`)
@@ -169,9 +237,18 @@ shell; a cluster holding `c` is a command option wherever the `c` sits.
   `if true; then node; fi` are denied; `bash -c 'sh'` is allowed here (the inner text is a quoted
   inline command, judged as `bash -c`).
 - **Wrappers:** `env FOO=1 bash`, `exec sh`, `nohup python &`, `timeout 60 node`,
-  `sudo -u x bash` are denied; `env FOO=1 bash x.sh` is allowed.
-- **Heredoc bodies and quoted text** never count as commands: `cat <<EOF` with a body line `bash`,
-  and `echo "python"`, are allowed.
+  `timeout -s KILL 60 node`, `sudo -u x bash`, `nice -n 5 sh`, `env -u HOME bash` and
+  `env -S 'bash -i'` are denied; `env FOO=1 bash x.sh` and `command -v bash` are allowed.
+- **Redirections, in any position (D9):** `bash 2>&1`, `sh > out.log`, `python >log`,
+  `node &>log`, `2>/dev/null sh`, `>x sh`, `bash 3<file` are denied; `bash build.sh 2>&1`,
+  `< script.sh sh` and `sh 0< script.sh` are allowed. Under `powershell`, `pwsh 2>&1` and
+  `pwsh *> log` are denied; `pwsh -File x.ps1 2>&1` is allowed.
+- **Substitutions inside expanding text (D8):** `x="$(bash)"`, `: "$(sh)"`, `` echo "`python`" ``,
+  `echo "${X:-$(sh)}"` and `cat <<EOF` with a body line `$(bash)` are denied; under `powershell`,
+  `"$(pwsh)"` is denied.
+- **Literal text** never counts as a command: `cat <<EOF` with a body line `bash`, `cat <<'EOF'`
+  with a body line `$(bash)`, `echo "python"`, `echo '$(sh)'`, `echo "\$(sh)"`,
+  `echo "$(date)"` and, under `powershell`, `'$(pwsh)'` are allowed.
 - **PowerShell on Windows:** `pwsh`, `powershell -NoLogo`, `cmd`, `cmd /K dir`, `& python`,
   `python.exe`, `C:\Tools\node.exe` and `& 'C:\Program Files\nodejs\node.exe'` are denied;
   `pwsh -File x.ps1`, `cmd /c ver`, `cmd /C ver` and `C:\Tools\node.exe app.js` are allowed. A
@@ -185,7 +262,11 @@ shell; a cluster holding `c` is a command option wherever the `c` sits.
 - **Unclosed quote or a command over Guard 3's length limit:** the check passes and leaves the
   call to `guard3BashScan`, which already denies both (`Malformed shell syntax`, `MAX_LENGTH`).
 - **A command word or redirect target built from an expansion** (`$SHELL`, `"$(which bash)"`, a
-  glob, `sh < "$TTY"`): not resolved; the check passes it. Documented as a limit.
+  glob, `sh < "$TTY"`): not resolved; the check passes it. Documented as a limit. The body of
+  such a substitution is still judged (step 2b), so `"$(which bash)"` passes only because `which`
+  is not an interpreter.
+- **A substitution opener with no end inside expanding text** (`echo "$(sh"`): skipped, since the
+  shell rejects the command before running anything.
 - **`tool_input.command` absent or not a string:** the check passes; the guard's existing handling
   of a malformed `Bash` payload applies unchanged.
 - **A throw inside the check:** the guard process exits non-zero and the adapter denies the call
@@ -204,13 +285,20 @@ shell; a cluster holding `c` is a command option wherever the `c` sits.
 - [ ] AC3. `bash build.sh`, `bash -c '…'`, `node app.js`, `python -m pytest`, `cmd /C dir`,
   `C:\Tools\node.exe app.js`, `bun`, and every row in Alternative paths' "Allowed" and "Input in
   the same command" lists, reach Guard 3's scan and get the verdict they get today.
-- [ ] AC4. Chains, groups, substitutions and wrappers listed in Alternative paths are denied, and a
-  heredoc body or quoted text naming an interpreter is not. Every row of "Input handed back from
-  the terminal" is denied; every row of the pipe-source known limit is allowed, pinning the limit
-  the documentation states.
-- [ ] AC5. Each option in the table's last column has a row showing its value is not taken for a
-  script (`bash -o posix` denied, `python -W ignore` denied), and so does a POSIX cluster ending
-  in `o` or `O` (`bash -eo pipefail` and `sh -euo posix` denied; `bash -eo pipefail build.sh`
+- [ ] AC4. Chains, groups, substitutions and wrappers listed in Alternative paths are denied, and
+  every row of "Literal text" is allowed. Every row of "Input handed back from the terminal" is
+  denied; every row of the pipe-source known limit is allowed, pinning the limit the
+  documentation states. Every row of "Redirections, in any position" and of "Substitutions inside
+  expanding text" gets the verdict listed there, in its shell: at least `bash 2>&1`,
+  `2>/dev/null sh`, `python >log`, `bash 3<file`, `pwsh 2>&1`, `x="$(bash)"`, `: "$(sh)"`,
+  `` echo "`python`" `` and the unquoted-delimiter heredoc with `$(bash)` denied; `bash build.sh 2>&1`,
+  `< script.sh sh`, `pwsh -File x.ps1 2>&1` and the quoted-delimiter heredoc with `$(bash)`
+  allowed.
+- [ ] AC5. Each option in the table's last column, and each wrapper option with a value in step
+  3's table, has a row showing its value is not taken for a script or a command word
+  (`bash -o posix` denied, `python -W ignore` denied, `sudo -u x bash` denied,
+  `timeout -k 5 60 node` denied, `env -C /tmp sh` denied), and so does a POSIX cluster ending in
+  `o` or `O` (`bash -eo pipefail` and `sh -euo posix` denied; `bash -eo pipefail build.sh`
   allowed).
 - [ ] AC6. The same commands with no `conductor_shell`, and through the OpenCode and Antigravity
   adapters, get exactly today's verdicts (`sh` allowed).
@@ -222,9 +310,16 @@ shell; a cluster holding `c` is a command option wherever the `c` sits.
 - [ ] AC10. `.claude/hooks/pre-tool-use.mjs` and `project-template/.claude/hooks/pre-tool-use.mjs`
   stay byte-identical; `tests/fixtures/guard3-reference.sh` and the Guard 3 corpus are unchanged.
 - [ ] AC11. The denied rows of AC1, AC2 and AC4 are appended to the existing `SHELL_ROWS` table
-  of `tests/fixtures/codex-payloads.js`, each with its `shell` (`posix` or `powershell`) and
+  of `tests/fixtures/codex-payloads.js`, each with every field the table's consumers read: a
+  unique `id` and a `title` (`rows.mjs:40` builds the live title from both), a `setup`
+  (`codex-guard.test.js:581` calls `row.setup(dir)` unconditionally; the existing
+  `writeShellFiles` serves), its `shell` (`posix` or `powershell`) and
   `expect: 'INTERACTIVE_SHELL'`. That table holds only denials (`codex-guard.test.js` runs each as
-  "is denied naming its text"), and `liveRows` (`tests/live/codex/rows.mjs:48-59`) already imports
+  "is denied naming its text"). The shared test also asserts each row's read alternative
+  (`Select-String`, `ls ` or `sed -n`, `codex-guard.test.js:586-587`), which an
+  `INTERACTIVE_SHELL` deny does not carry: that assertion applies to the existing rows only, and an
+  `INTERACTIVE_SHELL` row instead asserts the deny's remedy text (`Pass a script or an inline
+  command`). `liveRows` (`tests/live/codex/rows.mjs:48-59`) already imports
   it and keeps each row on the leg its `shell` names, so the live Codex suite runs them with
   `rows.mjs` unchanged. The allowed rows stay in the adapter test's own describe block, never in
   the live table, so the live suite does not run them for real. No workflow file changes.
@@ -253,10 +348,13 @@ shell; a cluster holding `c` is a command option wherever the `c` sits.
 
 - `.claude/hooks/pre-tool-use.mjs` and `project-template/.claude/hooks/pre-tool-use.mjs`
   (protected surface: hooks): the new check, its `DISPATCH.Bash` slot after Guard 7 and its
-  `GUARD_NUMBER` entry. Reuses `conductorShell`, `g3JoinContinuations`, `g3Scan` and `deny`.
+  `GUARD_NUMBER` entry, with the redirection reading of step 2a and the substitution walk of
+  step 2b. Reuses `conductorShell`, `g3JoinContinuations`, `g3Scan` and `deny`.
 - `project-template/.codex/hooks/conductor-guard.mjs`: unchanged; it already sends
   `conductor_shell` and turns a deny into Codex's shape.
-- `tests/hooks/codex-guard.test.js`: a new describe block for AC1 to AC10, through the adapter.
+- `tests/hooks/codex-guard.test.js`: a new describe block for AC1 to AC10, through the adapter;
+  the shared `SHELL_ROWS` test keeps its read-alternative assertion for the existing rows and
+  asserts the remedy text for `INTERACTIVE_SHELL` rows (AC11).
 - `tests/fixtures/codex-payloads.js`: the denied rows appended to `SHELL_ROWS` (AC11).
   `tests/live/codex/rows.mjs` is unchanged: it already reads `SHELL_ROWS` by `shell`, and
   `tests/unit/codex-live-harness.test.js` counts the rows from the tables, so it needs no edit.
@@ -267,7 +365,8 @@ shell; a cluster holding `c` is a command option wherever the `c` sits.
 
 ### Files Requiring Full Read (deferred to /cc-plan)
 
-- `.claude/hooks/pre-tool-use.mjs`: `g3Scan`'s mask output (length preservation, heredoc state),
+- `.claude/hooks/pre-tool-use.mjs`: `g3Scan`'s mask output and states (length preservation,
+  heredoc state, the delimiter quoting it records and ignores, which step 2b must read),
   `flowCommandWord` (the word-finding precedent), `guardsFor` and `DISPATCH`, the profile-driven
   `deny`/`ask` helper.
 - `project-template/.codex/hooks/conductor-guard.mjs`: `outputFor`, `judge`, `blockedAnswer`.
