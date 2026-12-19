@@ -9,7 +9,7 @@ import { toCodexPaths, isCodexOnly, codexRuntimeFiles } from '../../lib/installe
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 
 // The text codex-runtime.mjs adds around the guard's flow-log write, and the shell hook's log folder, written out.
-const JS_LINKED_FLOW = "if ([dirname(path), path, `${path}.tmp`].some((p) => lstatSync(p, { throwIfNoEntry: false })?.isSymbolicLink())) return;";
+const JS_LINKED_FLOW = "if ([dirname(path), path, `${path}.tmp`, join(dirname(path), '.flow-events.lock')].some((p) => lstatSync(p, { throwIfNoEntry: false })?.isSymbolicLink())) return;";
 const SH_LOGDIR = [
   'case "${BASH_SOURCE[0]}" in',
   '    */*|*\\\\*) _logdir="${BASH_SOURCE[0]%[/\\\\]*}/../logs" ;;',
