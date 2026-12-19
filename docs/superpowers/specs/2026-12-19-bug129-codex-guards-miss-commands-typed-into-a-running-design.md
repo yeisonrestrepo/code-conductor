@@ -100,6 +100,40 @@ Each choice the entry or the issue leaves open, with the reason for the one take
   output redirect, and reading it as the command word would allow every one with a leading
   redirect; both are one-word bypasses. Only an input redirect on descriptor 0 can give the
   interpreter input of its own (step 5).
+- **D10. When in doubt, allow.** Where the check cannot tell whether a word is a command, the call
+  passes. A false block of an ordinary command costs every user; a missed form only leaves a known
+  limit as open as today.
+
+## Maintainer decisions
+
+The maintainer decided the points this spec left open:
+
+- **The deny's posture (D1, D4) stands as written.** The deny is not softened by the `lean` profile
+  or by `CC_GUARD3_WARN`, and the operator's Guard 3 allowlist does not exempt it.
+- **Scope is closed.** This check narrows the gap; it is not a boundary. The forms this spec denies
+  are the final list. A further way to open an interpreter, found later, is added to the known
+  limits here and on the wiki's Harness-Support page; it is not a reason to widen the check.
+- **When in doubt, allow** (D10): if the check cannot tell whether a word is a command, the call
+  passes.
+- **Info options print and exit, so they are allowed:** `deno --version`, `-V`, `--help`, `-h`;
+  `php -m`, `-i`, `--ini`; `python -VV`; `perl -V` and `-V:name`; `irb -v`, `--version`, `--help`;
+  `py -0`, `-0p`, `--list`, `--list-paths` (table in step 5).
+- **Inline code for `perl`, `ruby` and `lua`:** `-e` also counts when its code is glued to it
+  (`perl -MJSON::PP -e1`) or when it sits inside a short cluster (`perl -ne`) (step 5).
+- **Words that are not commands:** a case pattern, the words of an array and the name of a
+  function definition (step 2c). A command substitution inside an array is still judged.
+- **New rows:** `deno --version`, `php -m`, `python3 -VV`, `perl -MJSON::PP -e1`,
+  `case "$x" in bash) echo a;; zsh) echo b;; esac`, `shells=(bash)` and
+  `python() { python3 "$@"; }` are allowed; `(cd app && bash)` and `x=($(sh))` are denied.
+
+Decided by the maintainer's delegate:
+
+- **Wrapper words are normalized like the command word.** Step 3 tests a word as a wrapper name
+  only after step 4's normalization, so a wrapper given by path, in quotes or escaped
+  (`/usr/bin/env bash`, `"env" bash`, `\exec sh`, `/usr/bin/nohup python`) is still read as a
+  wrapper followed by an interpreter. Without it, the wrapper itself became the command word, its
+  base name is not an interpreter, and the call passed: a one-word bypass of the kind D8 and D9
+  refuse, and a contradiction of this spec's own denial of `env FOO=1 bash` and `exec sh`.
 
 ## Behavior
 
@@ -149,9 +183,24 @@ The check runs for `tool_name` `Bash` when `conductor_shell` is `posix` or `powe
    in the call's shell, so a substitution nested in it is found too. An opener with no end is
    skipped: the shell rejects that command before running anything. Unquoted `$(` and backticks
    need no such walk: step 2 already splits at them.
+
+   **2c. Words that are not commands (D10).** These hold no command word and are never judged:
+   - a case pattern: a segment closed by a `)` that no `(` opened (`bash` and `zsh` in
+     `case "$x" in bash) echo a;; zsh) echo b;; esac`); a `(` written before a pattern, which the
+     shell allows right after a `case` command's `in` or after a `;;`, `;&` or `;;&` inside it,
+     opens that pattern, not a subshell (`case "$x" in (bash) echo a;; esac`);
+   - the words of an array, from a `(` glued to a `NAME=` or `NAME+=` word to its matching `)`
+     (`shells=(bash)`, `list+=(sh zsh)`); a `$(…)` or a backtick inside the array still splits and
+     its body is still judged, so `x=($(sh))` is denied;
+   - the name in a function definition: a word followed by `(` and `)` with only blanks between
+     (`python() { python3 "$@"; }`); the function's body is judged as usual.
 3. In each simple command, skip leading `NAME=value` words and the wrappers below, each with its
    options; an option listed with a value takes the next word (or its glued `=value` or attached
-   value). The next word is the command word.
+   value). The next word is the command word. A word is tested as a wrapper name only after the
+   normalization of step 4 (text from the step-1 string, quotes and the call's own shell escape
+   removed, last path segment cut at `/` and `\`, lower-cased, a trailing `.exe` removed): steps 3
+   and 4 use that one rule, so `/usr/bin/env bash`, `"env" bash`, `\exec sh` and
+   `/usr/bin/nohup python` are read as a wrapper followed by an interpreter.
 
    | Wrapper | Options that take a value | Other words it consumes |
    |---|---|---|
@@ -199,11 +248,13 @@ The check runs for `tool_name` `Bash` when `conductor_shell` is `posix` or `powe
 | Family | Names | Command or info options (allow) | Stay-interactive (deny) | Options that take a value |
 |---|---|---|---|---|
 | POSIX shells | `sh`, `bash`, `dash`, `zsh`, `ksh`, `mksh`, `ash`, `fish`, `csh`, `tcsh` | a short cluster holding `c` (`-c`, `-lc`, `-ec`), `--command`, `--version`, `--help` | a short cluster holding `i` or `s`, `--interactive`, fish's `-C`/`--init-command`, each only without a command option (`bash -ic 'make'` runs the command and exits, so it is allowed) | `-o`, `+o`, `-O`, `+O`, `--rcfile`, `--init-file` |
-| Python | `python`, `python2`, `python3`, `python3.N`, `py`, `pypy`, `pypy3`, `ipython` | `-c`, `-m` (also glued: `-mpytest`), `-V`, `--version`, `-h`, `--help` | `-i` | `-W`, `-X`, `--check-hash-based-pycs` |
+| Python | `python`, `python2`, `python3`, `python3.N`, `py`, `pypy`, `pypy3`, `ipython` | `-c`, `-m` (also glued: `-mpytest`), `-V`, `-VV`, `--version`, `-h`, `--help`; for `py` also `-0`, `-0p`, `--list`, `--list-paths` | `-i` | `-W`, `-X`, `--check-hash-based-pycs` |
 | JavaScript | `node`, `nodejs` | `-e`, `--eval`, `-p`, `--print`, `--test`, `--run`, `-v`, `--version`, `-h`, `--help` | `-i`, `--interactive` | `-r`, `--require`, `--import`, `--loader`, `--experimental-loader`, `--env-file` |
-| Deno | `deno` | any subcommand operand but `repl` | the operand `repl` | none |
+| Deno | `deno` | any subcommand operand but `repl`; `--version`, `-V`, `--help`, `-h` | the operand `repl` | none |
 | Bun | `bun` | anything but the operand `repl`, including no operand (bare `bun` prints its help and exits; it opens no REPL) | the operand `repl` | none |
-| Other interpreters | `ruby` (`-e`), `perl` (`-e`, `-E`), `php` (`-r`), `lua` (`-e`), with `-v`, `--version`, `-h`, `--help` | as listed | `irb` always, `php -a`, `lua -i` | none |
+| Perl, Ruby, Lua | `perl`, `ruby`, `lua` | inline code (below): `-e` for all three, also `-E` for `perl`; `-v`, `--version`, `-h`, `--help`; for `perl` also `-V` and `-V:name` | `lua -i` | none |
+| PHP | `php` | `-r`, `-m`, `-i`, `--ini`, `-v`, `--version`, `-h`, `--help` | `-a` | none |
+| irb | `irb` | `-v`, `--version`, `--help` | every other form | none |
 | PowerShell | `pwsh`, `powershell` | `-Command`, `-File`, `-EncodedCommand` (case-insensitive, by unambiguous prefix: `-c`, `-f`, `-e`, `-ec`), a bare first operand (run as a file), `-Version`, `-Help`, `-?`, `/?` | `-NoExit` (`-noe`); a `-Command -` or `-File -` (stdin) | `-ExecutionPolicy` (`-ep`), `-WorkingDirectory` (`-wd`), `-WindowStyle`, `-InputFormat`, `-OutputFormat`, `-ConfigurationName`, `-ConfigurationFile`, `-SettingsFile`, `-CustomPipeName` |
 | cmd | `cmd` | `/c` (also glued: `/c"dir"`), `/?`, case-insensitive (`/C dir` is allowed) | `/k`, case-insensitive (`/K`) | none |
 
@@ -216,12 +267,25 @@ For the POSIX shells a short cluster whose last letter is `o` or `O` (`-eo`, `-e
 takes the next word as its value, as `-o` does, so `bash -eo pipefail` opens an interactive
 shell; a cluster holding `c` is a command option wherever the `c` sits.
 
+For `perl`, `ruby` and `lua`, a word is inline code when it starts with a single `-` and its
+letters, read left to right, reach `e` (or `E`, for `perl`) before any letter that takes the rest
+of the word as its value: `perl`'s `0`, `C`, `d`, `D`, `i`, `I`, `m`, `M`, `V`, `x` and `ruby`'s
+`0`, `C`, `E`, `F`, `i`, `I`, `K`, `r`, `T`, `W`, `x`. So `-e`, `-e1` (code glued to it), `-ne`,
+`-lne` and `-pe` are inline code, and `perl -MJSON::PP -e1` is allowed; `-pie` is not (`-i` takes
+`e` as its backup suffix), nor is `-Mfeature`, which names a module. The words after inline code
+are its arguments, never a script.
+
 ### Alternative paths
 
 - **Allowed, as the entry requires:** `bash build.sh`, `bash -c 'make test'`, `sh -ec "…"`,
   `node app.js`, `node --test`, `python -m pytest`, `python3 -c 'print(1)'`,
   `pwsh -NoProfile -Command Get-Date`, `cmd /c dir`, `cmd /C dir`, `python --version`,
   `deno run x.ts`, `bun`, `bun test`.
+- **Info options and inline code:** `deno --version`, `php -m`, `python3 -VV`, `perl -V`,
+  `py --list`, `irb --version`, `perl -MJSON::PP -e1` and `perl -ne 'print' file.txt` are
+  allowed.
+- **Not commands (step 2c):** `case "$x" in bash) echo a;; zsh) echo b;; esac`, `shells=(bash)`
+  and `python() { python3 "$@"; }` are allowed; `x=($(sh))` is denied.
 - **Input in the same command:** `echo ls | sh`, `sh < script.sh`, `python - <<'EOF' … EOF`,
   `bash <<< 'echo hi'`, `bash <&-`, `'1+1' | pwsh -Command -` are allowed: the interpreter's
   input is fixed by the command itself, as text the guard sees or a file it names.
@@ -233,12 +297,19 @@ shell; a cluster holding `c` is a command option wherever the `c` sits.
   passes on what `write_stdin` sends later. Telling such a source from one with fixed output
   would need a judgment of every program on the left of a pipe; the check does not make it, and
   the documentation lists this beside the programs with their own way to run commands.
-- **Chains and groups:** `cd app && bash`, `true; python`, `(sh)`, `{ bash; }`, `x=$(sh)` and
+- **Chains and groups:** `cd app && bash`, `(cd app && bash)`, `true; python`, `(sh)`,
+  `{ bash; }`, `x=$(sh)` and
   `if true; then node; fi` are denied; `bash -c 'sh'` is allowed here (the inner text is a quoted
   inline command, judged as `bash -c`).
 - **Wrappers:** `env FOO=1 bash`, `exec sh`, `nohup python &`, `timeout 60 node`,
   `timeout -s KILL 60 node`, `sudo -u x bash`, `nice -n 5 sh`, `env -u HOME bash` and
-  `env -S 'bash -i'` are denied; `env FOO=1 bash x.sh` and `command -v bash` are allowed.
+  `env -S 'bash -i'` are denied, and so are the same wrappers given by path, in quotes or escaped:
+  `/usr/bin/env bash`, `"exec" sh`, `\exec sh` and `/usr/bin/nohup python`; `env FOO=1 bash x.sh`
+  and `command -v bash` are allowed.
+- **Known limit, wrappers outside step 3's table:** `setsid sh`, `stdbuf -o0 bash`, `busybox sh`,
+  `doas bash` and `xargs` before an interpreter are allowed, as are `sudo -s` and `sudo -i` with no
+  command (no command word follows): each opens a shell that reads later input. The documentation
+  lists them (AC12).
 - **Redirections, in any position (D9):** `bash 2>&1`, `sh > out.log`, `python >log`,
   `node &>log`, `2>/dev/null sh`, `>x sh`, `bash 3<file` are denied; `bash build.sh 2>&1`,
   `< script.sh sh` and `sh 0< script.sh` are allowed. Under `powershell`, `pwsh 2>&1` and
@@ -283,8 +354,11 @@ shell; a cluster holding `c` is a command option wherever the `c` sits.
   `INTERACTIVE_SHELL`; `dir C:\x\` followed by a line `bash` is denied too (no `\` joining under
   `powershell`).
 - [ ] AC3. `bash build.sh`, `bash -c '…'`, `node app.js`, `python -m pytest`, `cmd /C dir`,
-  `C:\Tools\node.exe app.js`, `bun`, and every row in Alternative paths' "Allowed" and "Input in
-  the same command" lists, reach Guard 3's scan and get the verdict they get today.
+  `C:\Tools\node.exe app.js`, `bun`, and every row in Alternative paths' "Allowed", "Info options
+  and inline code" and "Input in the same command" lists and the allowed rows of "Not commands"
+  (at least `deno --version`, `php -m`, `python3 -VV`, `perl -MJSON::PP -e1`,
+  `case "$x" in bash) echo a;; zsh) echo b;; esac`, `shells=(bash)` and
+  `python() { python3 "$@"; }`), reach Guard 3's scan and get the verdict they get today.
 - [ ] AC4. Chains, groups, substitutions and wrappers listed in Alternative paths are denied, and
   every row of "Literal text" is allowed. Every row of "Input handed back from the terminal" is
   denied; every row of the pipe-source known limit is allowed, pinning the limit the
@@ -293,7 +367,10 @@ shell; a cluster holding `c` is a command option wherever the `c` sits.
   `2>/dev/null sh`, `python >log`, `bash 3<file`, `pwsh 2>&1`, `x="$(bash)"`, `: "$(sh)"`,
   `` echo "`python`" `` and the unquoted-delimiter heredoc with `$(bash)` denied; `bash build.sh 2>&1`,
   `< script.sh sh`, `pwsh -File x.ps1 2>&1` and the quoted-delimiter heredoc with `$(bash)`
-  allowed.
+  allowed. Wrappers given by path, in quotes or escaped are denied: at least `/usr/bin/env bash`,
+  `"exec" sh`, `\exec sh` and `/usr/bin/nohup python`. `(cd app && bash)` and `x=($(sh))` are
+  denied. Every row of the wrappers-outside-the-table known limit is allowed, pinning the limit
+  the documentation states.
 - [ ] AC5. Each option in the table's last column, and each wrapper option with a value in step
   3's table, has a row showing its value is not taken for a script or a command word
   (`bash -o posix` denied, `python -W ignore` denied, `sudo -u x bash` denied,
@@ -327,16 +404,20 @@ shell; a cluster holding `c` is a command option wherever the `c` sits.
   shell or interpreter is blocked on Codex; the `write_stdin` known limit says the gap is narrowed,
   not closed, and that programs with their own way to run commands (`psql`, `vim`, a debugger,
   `ssh`, `su`, `script`, `tmux`), a pipe or substitution whose source passes on later input
-  (`cat | sh`), and a command word or redirect target built from an expansion still accept later
-  input. Guards-Reference gains an "On Codex" line for the check with its reason code.
+  (`cat | sh`), a wrapper outside the check's table (`setsid`, `stdbuf`, `busybox`, `doas`,
+  `xargs`), `sudo -s` and `sudo -i` with no command, and a command word or redirect target built
+  from an expansion still accept later input. Guards-Reference gains an "On Codex" line for the check with its reason code.
 - [ ] AC13. `npm test` passes.
 
 ## Out of Scope
 
 - `write_stdin` itself: Codex sends it to no hook, and nothing in this repository can see it.
 - Programs with their own command language (`psql`, `mysql`, `sqlite3`, `vim`, `gdb`, `ssh`,
-  `su`, `sudo -i`, `script`, `tmux`, `docker exec -it`), and interpreters not in the table: they
-  stay allowed, and the documentation says so.
+  `su`, `script`, `tmux`, `docker exec -it`), interpreters not in the table, wrappers not in step
+  3's table, and `sudo -s` or `sudo -i` with no command: they stay allowed, and the documentation
+  says so.
+- Any further way to open an interpreter found later: the forms denied here are the final list,
+  and such a form is added to the known limits (this spec and the wiki), not to the check.
 - Resolving a command word or redirect target that comes from an expansion or an alias.
 - Judging the source of a pipe or a process substitution (`cat | sh`): a documented limit.
 - Any change on Claude Code, OpenCode or Antigravity, to Guard 3's pattern list, its frozen
