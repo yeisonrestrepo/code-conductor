@@ -4,6 +4,33 @@
 
 **Item:** `[BUG-125]` (issue #537). Pillar 5: infrastructure, ecosystem and quality assurance.
 
+## Owner decisions
+
+Decided by the owner on 2026-12-19, on the spec at `174c5dcd`. They resolve the round 3 major
+finding by its way (a) and cut no acceptance criterion. The rest of the spec stands as written.
+
+1. **Test-level retry.** `vitest.config.js` sets, for both projects,
+   `retry: { count: 1, condition: /^(child process hung|in-process verb hung|Test timed out in)/ }`.
+   On vitest 4.1.12 this reruns a test that threw one of those errors or returned after its
+   limit, and does not rerun an assertion failure. Orchestrate tests are safe to rerun because the
+   fixture's `beforeEach` creates a new root and home. This replaces the former choice 4, and
+   `vitest.config.js` leaves AC10's unchanged list (Solution, point 5).
+2. **Scope.** `retryHung: false` stays for the orchestrate calls; their rerun happens at test level
+   on a fresh fixture. `codex-guard` keeps its call-level retry as written.
+3. **Cleanup.** After a hang, the fixture's `afterEach` must not fail the test because Windows
+   still holds the folder: it uses `rmSync` with `maxRetries`, then leaves the folder (Solution,
+   point 6).
+4. **Visibility.** A test that passes on its second run leaves a line in the CI log naming the test
+   and the first error (Solution, point 7).
+5. **Evidence.** The Problem section records what the CI logs of the last 100 `Test` runs show.
+6. **Timing assertion.** `tests/installer/plugins.test.js`, "bounds a hanging CLI by the injected
+   timeout", is in scope: its stub sleeps 30000 ms and the test asserts less than 15000 ms, which
+   still proves the bound (Solution, point 8).
+7. **New acceptance criterion.** A test hung once passes on the rerun, a test hung twice fails,
+   and an assertion failure runs once (AC11).
+8. **Plan detail.** The plan names how the two 100-section tests pass their own `attemptMs` to
+   `decide()`.
+
 ## Problem
 
 The second Windows shard of the `Test` workflow (`windows-latest, 24, ci-windows-node24, 2`)
@@ -15,6 +42,20 @@ every occurrence blocks a PR until someone reruns the job. The three specimens i
 | #528, run 50343301208, attempt 1 | `codex-guard.test.js`, adversarial corpus, `cat ^a.txt` | 60029 ms |
 | #529, earlier run on 2026-12-18 | `codex-guard.test.js`, `define-review Update File docs/a.md` | 60019 ms |
 | `main`, run 50318317458 | `orchestrate-handback.test.js`, `L4 [D4] a base that does not track the scanner` | over 30 s |
+
+The CI logs of the last 100 `Test` runs add:
+
+| Suite | Runs | What happened |
+|---|---|---|
+| `codex-guard.test.js` | 6 | a test stopped at 60 s: a child killed at its bound |
+| orchestrate suites | 3 | a test took 31 to 44 s (2.5 to 4 s when healthy) and ended by itself with `Test timed out` |
+| `codex-metrics.test.js`, `shell-hook.test.js` (shard 1) | 1 each | a test passed 30 s |
+| `tests/installer/plugins.test.js`, "bounds a hanging CLI by the injected timeout" | 2 | 3068 and 3069 ms against a 3000 ms assertion (2.5 to 2.8 s when healthy) |
+
+So there are two shapes. In `codex-guard` a child never finishes. In the orchestrate suites the
+verb is very slow but does finish, and the test returns after its 30 s limit. The `main` specimen
+is the second shape. The `plugins.test.js` failures are a timing assertion with too little room
+for a loaded Windows leg, not a hang.
 
 What the code shows about these failures:
 
@@ -46,22 +87,25 @@ What the code shows about these failures:
    `orchInProcess` call returns it as its own result. One hang can then fail later tests in the
    same file with wrong results that do not look like a timeout.
 
-**The cause is not identified, and this spec does not claim it.** This environment has no
-Windows host and no access to the CI logs. Both `codex-guard` specimens are a child `node` or
-shell process that does not finish (a run of the same command normally takes well under a second,
-and stopping at exactly the 60 s bound shows that it never finished on its own), in a file that
-starts about 1000 such chains in about 210 s, next to other suites that also start many
-processes. Whether the `main` failure is the same thing cannot be decided from the entry: "over
-30 s" fits a hang bounded by the 30 s fixture spawn or the 60 s in-process wait, and it also fits
-a slow verb. The entry's acceptance criteria take this into account: "the cause is identified,
+**The cause is not identified, and this spec does not claim it.** There is no Windows host to
+reproduce on, and the logs show durations, not the hung process. The `codex-guard` failures are a
+child `node` or shell process that does not finish (a run of the same command normally takes well
+under a second, and stopping at exactly the 60 s bound shows that it never finished on its own),
+in a file that starts about 1000 such chains in about 210 s, next to other suites that also start
+many processes. The orchestrate failures, the `main` specimen among them, are a verb 8 to 15 times
+slower than healthy that still finishes. Both shapes fit a loaded Windows runner, but nothing
+shows it. The entry's acceptance criteria take this into account: "the cause is identified,
 **or** the failing test reports which process hung, its exit signal and its stderr". This spec
-takes the second branch and makes every future occurrence produce that report.
+takes the second branch: every future occurrence produces that report, and a single rerun keeps
+it from failing the shard.
 
 ## Solution
 
 One shared test helper starts every child in the two affected areas. It keeps each attempt
 shorter than the test limit, so the report and not vitest's generic timeout is what the CI log
-shows. Where running the child again is safe, it retries one hung attempt.
+shows. Where running the child again is safe, it retries one hung attempt. Above it, vitest reruns
+once a test that failed by a hang or by its own timeout, on a fresh fixture, and the CI log keeps a
+line for every rerun.
 
 1. **`tests/helpers/spawn-watch.js`, `spawnWatched(file, args, options)`.** It calls `spawnSync`
    with the caller's options and a per-attempt limit (`attemptMs`, default `ATTEMPT_MS = 12000`).
@@ -111,11 +155,14 @@ shows. Where running the child again is safe, it retries one hung attempt.
    value (Windows legs are slower) while keeping `2 × attemptMs < 90000`. If no value satisfies
    both, these two calls use `retryHung: false` with `attemptMs` 80000: one attempt still ends,
    with its report, before vitest's 90 s, and a healthy run is never killed by a limit sized for
-   one chain. The plan records the measured duration and the value it chose.
+   one chain. The plan records the measured duration and the value it chose. These tests reach
+   the guard through `decide(dir, call, env)` (line 248), which takes no limit today; the plan
+   names how they pass their own `attemptMs` (and `retryHung`) through `decide()` to the spawn.
 3. **The orchestrate fixtures use it with `retryHung: false`.** `orchestrate-fixture.js` spawns the
    CLI (`orch()`, `timeout: 30000` today) and git (`fixtureGit()`, no limit today) through
    `spawnWatched`, with `attemptMs` 25000. A verb or a git command changes the fixture's state, so
-   running it again is not the same check, and these calls get the report without a retry. In
+   running it again is not the same check, and these calls get the report without a call-level
+   retry. The whole test is rerun instead, on a fresh fixture (point 5). In
    `orch()`, the hang report replaces today's `orchestrate spawn failed: <error message>` for a
    timeout (that line also throws on `ETIMEDOUT` today, with only `spawnSync ... ETIMEDOUT` as its
    text); a spawn error that is not a hang still throws `orchestrate spawn failed: …` as today.
@@ -128,6 +175,48 @@ shows. Where running the child again is safe, it retries one hung attempt.
    terminated`. An in-process verb has no exit signal or stderr of its own. Its child processes
    run inside the worker (through `scripts/child-process.mjs`), so the report names the verb, and
    a hang inside one of its children shows as that verb's hang.
+5. **vitest reruns a test that hung or timed out, once.** `vitest.config.js` sets
+   `retry: { count: 1, condition: /^(child process hung|in-process verb hung|Test timed out in)/ }`
+   for both projects. The regex lives in one test helper module, `tests/helpers/retry-on-hang.js`,
+   that the config and the log hook of point 7 both import, so the two cannot drift. In the
+   installed `@vitest/runner` 4.1.12 (`dist/chunk-artifact.js`, `passesRetryCondition`) the
+   condition is matched against the message of the attempt's **last** error, and a test that
+   passes stops the loop. So:
+   - a test that threw a hang report (points 1 and 4) is rerun;
+   - a test that returned after its limit fails with `Test timed out in <n>ms` and is rerun; this is
+     the orchestrate shape in the logs, a slow verb that still finishes;
+   - an assertion failure, a spawn error or any other error is not rerun and fails as today.
+   Each project's tests are safe to run again: an orchestrate test's `beforeEach`
+   (`orchestrate-fixture.js` lines 35 to 41) makes a new root and home, and a `codex-guard` test
+   builds its projects inside the test. Since vitest applies each attempt's own timeout, the rule
+   `2 × attemptMs < test timeout` of point 2 is per attempt and does not change. A `codex-guard`
+   test whose call hung twice throws both reports and is rerun once more at test level; that is
+   the call-level retry as written plus the test-level one, and a child that hangs every time still
+   fails the test.
+6. **The fixture's cleanup cannot mask the rerun.** After a hang, Windows can still hold the root or
+   home folder (a leftover `node`, or the terminated worker's verb, System Impact). Today
+   `afterEach` (`orchestrate-fixture.js` lines 42 to 45) calls `rmSync(..., { recursive: true,
+   force: true })`, and an `EBUSY` or `EPERM` thrown there becomes the attempt's last error: it
+   fails the test and, because the condition reads the last error, blocks the rerun. Each of the
+   two removals becomes `rmSync` with `maxRetries: 5` and `retryDelay: 200` (Node retries only
+   on `EBUSY`, `EMFILE`, `ENFILE`, `ENOTEMPTY` and `EPERM`), inside a `try` whose `catch` leaves the
+   folder. The folders are under the OS temp directory, so one left behind costs disk space and
+   nothing else.
+7. **A rerun leaves a line in the CI log.** A new setup file, `tests/helpers/retry-log.js`, added to
+   `setupFiles` next to `tests/helpers/gh-guard.js`, registers a global `afterEach`. When the
+   attempt that just ended has failed, its last error matches the condition and a retry is left
+   (`task.result.retryCount` below the count), it writes with `console.warn`:
+   `rerunning after a hang: <file> > <full test name> | <first line of the first error>`. The
+   line is written before the rerun, so it stays in the log whether the rerun passes or fails; the
+   default reporter, which the `Test` workflow uses, prints console output for passing tests. The
+   plan confirms on 4.1.12 that a global `afterEach` sees the attempt's errors before the retry
+   decision (the AC12 test proves it).
+8. **The plugins timing assertion gets room.** `tests/installer/plugins.test.js` line 451 stubs
+   a CLI that sleeps 5000 ms and asserts the install returns in less than 3000 ms with a 300 ms
+   injected timeout. A healthy Windows run already takes 2.5 to 2.8 s, so the margin is 7 to 17 %.
+   The stub now sleeps 30000 ms and the test asserts less than 15000 ms: a broken bound would
+   take at least 30 s and fail, and a healthy run keeps about five times its duration as margin.
+   Its failure is an assertion, so it is never rerun.
 
 Choices the entry leaves open, and the ones taken:
 
@@ -146,17 +235,23 @@ Choices the entry leaves open, and the ones taken:
    the 30 s test limit with 6 s to spare for the test's own work. The value is one named constant.
    It applies to calls that run one chain; a call that runs many in series (the 100-section
    patches) gets a limit sized from its own measured duration (Solution, point 2).
-3. **25 s for the orchestrate paths.** These calls are not retried, so the limit only needs to
-   expire before vitest's 30 s. Any verb that takes 25 to 30 s today would fail the test anyway
-   on Windows' slower legs, so no test that passes today can start failing because of it.
-4. **Not vitest's `retry`.** It runs the whole test again for any failure, including a real
-   regression. It also gives no report, and it would rerun the orchestrate tests, whose fixtures
-   are not built for a second run in the same state.
+3. **25 s for the orchestrate paths.** These calls are not retried at call level, so the limit
+   only needs to expire before vitest's 30 s, which applies to each test attempt. Any verb that
+   takes 25 to 30 s today would fail the test anyway on Windows' slower legs, so no test that
+   passes today can start failing because of it; a test it stops is rerun at test level (point 5).
+4. **vitest's `retry`, narrowed by a condition (owner decision 1).** A plain `retry` would rerun a
+   test for any failure, a real regression included, and give no report. With the condition it
+   reruns only a test whose last error is a hang report or vitest's own timeout, so an assertion
+   failure still fails on its first run. The orchestrate tests can run again because each attempt
+   gets a fresh root and home from the fixture's `beforeEach`; the earlier version of this choice
+   said they could not, and that was wrong. The reports of points 1 and 4 and the line of point 7
+   keep every rerun visible.
 5. **`GUARD_TIMEOUT_MS` stays 60000.** It is the product's bound on the guard inside a real Codex
    hook, not a test limit. The test's own limit, which hides the result, is the one that changes.
    With the guard's bound at 60 s and the test's at 12 s, a hung guard is now reported by the test
    (as a hung shell or `node` chain), never answered with the adapter's deny.
-6. **No change to the workflow or the shard split.** The fix is in the tests and their helpers.
+6. **No change to the workflow or the shard split.** The fix is in the tests, their helpers and
+   the test config.
 
 ## Behavior
 
@@ -179,17 +274,31 @@ Choices the entry leaves open, and the ones taken:
    timeout` holds for each such call.
 4. **Linux and macOS.** The helper behaves the same on every leg. The hang has only been seen on
    Windows, but nothing in the helper depends on the platform.
+5. **One hung or slow orchestrate test.** Its spawned or in-process verb is stopped at 25 s and the
+   test fails with the report, or the verb finishes late and the test fails with `Test timed out
+   in 30000ms`. The log hook writes the rerun line, `afterEach` removes the folders or leaves them,
+   and vitest runs the test again on a fresh root and home. It passes, and the CI log keeps the
+   report and the rerun line.
+6. **A `codex-guard` call that hangs twice.** The test throws both reports, the log hook writes the
+   rerun line, and vitest runs the whole test again. If that run passes, the test passes.
 
 ### Error cases
 
-1. **Both attempts hang (`codex-guard`).** The test fails with an `Error` holding both reports,
-   after about 24 s. vitest reports that error as the test's failure: a synchronous test that
-   throws is rejected with its own error, not with `Test timed out` (Problem, point 2).
-2. **A hung orchestrate spawn or git call.** The test fails at 25 s with one report.
-3. **A hung in-process verb.** The test fails at 25 s with the in-process report. The worker is
-   terminated, and the next call in the file gets a new worker and that worker's answer. The old
-   worker can still touch the first test's fixture until it stops (System Impact, known risks).
-4. **The child cannot start** (`ENOENT`, `EACCES`): the result is returned with its `error`, as
+1. **Both test attempts hang (`codex-guard`).** Each attempt throws an `Error` holding both of its
+   call's reports, after about 24 s. vitest reports the second attempt's error as the test's
+   failure: a synchronous test that throws is rejected with its own error, not with `Test timed
+   out` (Problem, point 2).
+2. **A hung orchestrate spawn or git call, twice.** Each attempt fails at 25 s with one report; the
+   test fails after the second.
+3. **A hung in-process verb.** The attempt fails at 25 s with the in-process report. The worker is
+   terminated, and the next call in the file, the rerun's included, gets a new worker and that
+   worker's answer. The old worker can still touch the first attempt's fixture until it stops
+   (System Impact, known risks); the rerun works on a new one. A second hang fails the test.
+4. **An assertion failure.** The test runs once and fails as today: its last error matches no part
+   of the condition.
+5. **A folder Windows still holds at cleanup.** `rmSync` retries for about a second, then the
+   folder is left in the temp directory. The test's result and its rerun are unaffected.
+6. **The child cannot start** (`ENOENT`, `EACCES`): the result is returned with its `error`, as
    `spawnSync` returns it today. This is not a hang.
 
 ## Acceptance Criteria
@@ -200,8 +309,10 @@ Each criterion is checked by a test in `tests/helpers/spawn-watch.test.js` (AC1 
 process's main thread (`pointHomeAt` in `tests/helpers/orch-inproc.js` throws
 `orchInProcess needs the forks pool`), the `default` project runs in the `threads` pool, and only
 the `orchestrate` project (`tests/scripts/orchestrate*.test.js`, `pool: 'forks'`) runs it on a main
-thread. This needs no change to `vitest.config.js`. The tests run on every leg and skip on none,
-so `tools/skip-baseline.json` does not change.
+thread; placing it there needs no change to the projects' include or pool. AC11 and AC12 are
+checked in each project, by `tests/helpers/retry-on-hang.test.js` (`default`) and
+`tests/scripts/orchestrate-retry.test.js` (`orchestrate`), so the retry is proven for both. The
+tests run on every leg and skip on none, so `tools/skip-baseline.json` does not change.
 
 - [ ] **AC1.** A child that never ends (`node -e "process.stderr.write('started'); setInterval(() => {}, 1000)"`),
   with `attemptMs: 500` and no retry, makes `spawnWatched` throw an `Error` whose message holds
@@ -238,12 +349,29 @@ so `tools/skip-baseline.json` does not change.
   `retryHung` the plan chose from the measured duration (Solution, point 2), and the plan records
   that measurement. Checked in the plan's verification step.
 - [ ] **AC10.** `npm test` passes locally with the same test count plus the new tests, and
-  `GUARD_TIMEOUT_MS`, `scripts/child-process.mjs`, `vitest.config.js` and `.github/` are unchanged
+  `GUARD_TIMEOUT_MS`, `scripts/child-process.mjs` and `.github/` are unchanged
   (`git diff --stat` on the branch).
+- [ ] **AC11.** With the config's own `retry` (no per-test override), in each project: a test that
+  throws `child process hung: …` on its first run and passes on its second passes, run twice; a test
+  that throws a hang report on both runs fails, run twice; a test that returns after its own short
+  timeout (`Test timed out in`) on its first run and passes on its second passes, run twice; a test
+  whose assertion fails runs once. Module-scope counters record the runs, the failing cases are
+  declared with `it.fails` (vitest flips the result after the retry loop), and a last test in the
+  file asserts the counts 2, 2, 2 and 1.
+- [ ] **AC12.** The rerun of AC11's first case leaves one `console.warn` line holding
+  `rerunning after a hang:`, the test's full name and the first line of its first error, and the
+  assertion-failure case leaves none (a `console.warn` spy installed in the file's `beforeAll`,
+  checked by the last test).
+- [ ] **AC13.** `tests/installer/plugins.test.js`, "bounds a hanging CLI by the injected timeout",
+  stubs a CLI that sleeps 30000 ms and asserts the install returns in less than 15000 ms, with the
+  300 ms injected timeout and its other assertions unchanged.
+- [ ] **AC14.** The orchestrate fixture's `afterEach` removes the root and the home each with
+  `rmSync` and `maxRetries`, inside a `try` that leaves the folder on failure, so no removal error
+  reaches the test. Checked in the plan's verification step.
 
 ## Out of Scope
 
-- **Finding the cause on the Windows runner.** It needs a Windows host or the CI logs, and this
+- **Finding the cause on the Windows runner.** It needs a Windows host (the logs give durations only), and this
   item turns each future hang into a report that names the process. If those reports point to a
   cause (one layer, one shell, one suite), fixing it is a new item.
 - **A timeout inside `scripts/child-process.mjs`** (`runChild` passes none). It is product code
@@ -253,23 +381,39 @@ so `tools/skip-baseline.json` does not change.
 - **The workflow, the shard split and vitest's pool or worker count.** A smaller pool might lower
   the load, but nothing shows the load is the cause, and it would slow every leg.
 - **Other suites that start processes with a bare `spawnSync`.** None of them is a specimen. They
-  can adopt the helper when one fails the same way.
+  can adopt the helper when one fails the same way. Until then, the test-level retry already
+  reruns one of their tests that returns after its limit (`Test timed out in`), as the
+  `codex-metrics.test.js` and `shell-hook.test.js` cases in the logs would have been, had they
+  failed.
 
 ## System Impact
 
-- **New:** `tests/helpers/spawn-watch.js`, `tests/helpers/spawn-watch.test.js` (collected by the
-  `default` project, `threads` pool), `tests/scripts/orchestrate-inproc.test.js` (collected by the
-  `orchestrate` project, `forks` pool, and excluded from `default` by its `exclude`). The plan
-  checks both with `npx vitest list --project <name>`.
-- **Changed:** `tests/hooks/codex-guard.test.js` (its spawn sites),
-  `tests/helpers/orchestrate-fixture.js` (its CLI and git spawns), `tests/helpers/orch-inproc.js`
-  (its wait, report and worker reset). For AC5, `orch-inproc.js` takes the worker URL and the wait
-  as internal parameters with today's worker as the default. This is a test helper, not a public
-  surface.
-- **Unchanged:** every product file (hooks, adapter, scripts, installer), `vitest.config.js`,
-  `.github/workflows/`, `tools/skip-baseline.json`, the records.
+- **New:** `tests/helpers/spawn-watch.js`, `tests/helpers/retry-on-hang.js` (the retry condition),
+  `tests/helpers/retry-log.js` (the setup file of Solution point 7),
+  `tests/helpers/spawn-watch.test.js` and `tests/helpers/retry-on-hang.test.js` (collected by the
+  `default` project, `threads` pool), `tests/scripts/orchestrate-inproc.test.js` and
+  `tests/scripts/orchestrate-retry.test.js` (collected by the `orchestrate` project, `forks` pool,
+  and excluded from `default` by its `exclude`). The plan checks them with
+  `npx vitest list --project <name>`.
+- **Changed:** `vitest.config.js` (the `retry` option and the new setup file; include, exclude,
+  pool and `testTimeout` unchanged), `tests/hooks/codex-guard.test.js` (its spawn sites and
+  `decide()`), `tests/helpers/orchestrate-fixture.js` (its CLI and git spawns and its `afterEach`),
+  `tests/helpers/orch-inproc.js` (its wait, report and worker reset),
+  `tests/installer/plugins.test.js` (one test's stub sleep and bound). For AC5, `orch-inproc.js`
+  takes the worker URL and the wait as internal parameters with today's worker as the default.
+  This is a test helper, not a public surface.
+- **Unchanged:** every product file (hooks, adapter, scripts, installer), `.github/workflows/`,
+  `tools/skip-baseline.json`, the records.
 - **Runtime:** a healthy run is unchanged. A hung `codex-guard` child now costs about 12 s instead
-  of 60 s, and a hung orchestrate call 25 s instead of 30 to 60 s.
+  of 60 s, and a hung orchestrate call 25 s instead of 30 to 60 s. A rerun adds one healthy run
+  of the test; a test that fails twice costs two attempts.
+- **Known risk:** a real regression that hangs or slows a test only sometimes would pass on its
+  rerun. It is not hidden: the report and the rerun line stay in the CI log of every run where it
+  happens. A regression that hangs every time still fails.
+- **Known risk:** in the plugins test, a Windows `node` left from the killed `claude.cmd` shim now
+  sleeps up to 30 s instead of 5 s. A healthy run takes 2.5 to 2.8 s against today's 5 s sleep,
+  so nothing waits for that `node`; its stub folder is removed by the file's `afterEach`, which
+  already retries (`RM`, line 14). The plan runs the test and reports its duration.
 - **Known risk:** a retry restores the record file before it runs, for every retried call that runs
   a project's adapter or guard, `forced` included (Solution, point 2), but on Windows a `node` left
   over from the killed attempt (next risk) could still append to it after the restore. It would
@@ -283,9 +427,10 @@ so `tools/skip-baseline.json` does not change.
   (through `scripts/child-process.mjs`) keeps running the old verb on its `cwd` until that child
   returns, so the old verb can still write to the hung test's fixture after the test has failed.
   The next call's result is safe (it comes from a new worker on a new port); the fixture is not.
-  Each orchestrate test builds its own fixture, and the hung test has already failed, so the
-  writes reach no other test's state; a hang that recurs would show up as more reports, not as
-  wrong results elsewhere.
+  Each orchestrate test attempt builds its own fixture (the rerun included), and the hung attempt
+  has already failed, so the writes reach no other attempt's state; a hang that recurs would show
+  up as more reports, not as wrong results elsewhere. A folder the old verb still holds at cleanup
+  is left in the temp directory (Solution, point 6).
 
 ### Files Requiring Full Read (deferred to /cc-plan)
 
@@ -295,7 +440,13 @@ so `tools/skip-baseline.json` does not change.
   (line 112) and their callers' use of `status`, `stdout` and `stderr`.
 - `tests/helpers/orch-inproc.js` and `tests/helpers/orch-inproc-worker.mjs`: the wait, the
   message protocol, the session lifecycle and the forks-pool check (`pointHomeAt`).
-- `vitest.config.js`: the two projects' include, exclude and pool, for where the new tests land.
+- `vitest.config.js`: the two projects' include, exclude and pool, for where the new tests land,
+  and where `retry` and the setup file go so both projects inherit them.
+- `tests/helpers/orchestrate-fixture.js` lines 35 to 45: `beforeEach` and `afterEach`.
+- `tests/installer/plugins.test.js` lines 1 to 50 and 451 to 460: the stub, the cleanup and the
+  timing test.
+- `node_modules/@vitest/runner/dist/chunk-artifact.js`, the retry loop and `passesRetryCondition`:
+  when a global `afterEach` sees the attempt's errors, for the log hook.
 - `tests/scripts/orchestrate-handback.test.js` around line 837 (`L4 [D4]`): which of the three
   paths it drives.
 - `project-template/.codex/hooks/conductor-guard.mjs` lines 25 to 40 and 305 to 320: the guard
@@ -303,5 +454,6 @@ so `tools/skip-baseline.json` does not change.
 
 ## Complexity Estimate
 
-M: one new test helper with two test files and three call sites changed, no product code. The
-care goes into keeping each limit below the test's and into the worker reset.
+M: three new test helpers with four test files, the test config, three call sites and one timing
+test changed, no product code. The care goes into keeping each limit below the test's, into the
+worker reset and into the rerun condition matching only hangs and timeouts.
