@@ -99,6 +99,7 @@ tests/.tmp/
 !/docs/evals/feat084-strict-vs-lean.md
 !/docs/feat-040/after.png
 !/docs/feat-040/before.png
+!/docs/fitness-functions.md
 !/docs/launch/LAUNCH-CHECKLIST.md
 !/docs/launch/RECORDING-SCRIPT.md
 !/docs/launch/SHOW-HN-DRAFT.md
@@ -285,6 +286,7 @@ tests/.tmp/
 !/docs/superpowers/plans/2026-12-18-bug127-codex-only-hook-log-writes-follow-a-symlink.md
 !/docs/superpowers/plans/2026-12-18-feat086-codex-support-docs.md
 !/docs/superpowers/plans/2026-12-18-issue538-session-id-conflict.md
+!/docs/superpowers/plans/2026-12-19-arch011-fitness-functions.md
 !/docs/superpowers/plans/2026-12-19-bug128-guard-3-denies-a-powershell-double-quoted-path.md
 !/docs/superpowers/plans/pillar-3/2026-12-07-feat080-orchestration-eval-harness.md
 !/docs/superpowers/specs/2026-06-09-bug001-cc-compact-design.md
@@ -460,6 +462,7 @@ tests/.tmp/
 !/docs/superpowers/specs/2026-12-18-bug127-codex-only-hook-log-writes-follow-a-symlink-design.md
 !/docs/superpowers/specs/2026-12-18-feat086-codex-support-docs-design.md
 !/docs/superpowers/specs/2026-12-18-issue538-session-id-conflict-design.md
+!/docs/superpowers/specs/2026-12-19-arch011-fitness-functions-design.md
 !/docs/superpowers/specs/2026-12-19-bug128-guard-3-denies-a-powershell-double-quoted-path-design.md
 !/docs/superpowers/specs/pillar-3/2026-12-07-feat080-orchestration-eval-harness-design.md
 # --- END tracked-surface block (BUG-042) ---
