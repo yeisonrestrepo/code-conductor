@@ -1,6 +1,6 @@
 import { describe, it, expect, afterEach } from 'vitest'
 import { spawnSync } from 'child_process'
-import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, chmodSync, rmSync, symlinkSync, lstatSync, readdirSync } from 'fs'
+import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, chmodSync, rmSync, symlinkSync, lstatSync, readdirSync, linkSync } from 'fs'
 import { tmpdir } from 'os'
 import { join, resolve, dirname } from 'path'
 import { fileURLToPath } from 'url'
@@ -154,6 +154,19 @@ describe.skipIf(!BASH_AVAILABLE)('context-guard.sh', () => {
     expect(runPC(d)).toBe(0)
     const left = readdirSync(join(d, '.claude', 'memory')).filter(n => n.startsWith('turn-count.'))
     expect(left).toEqual(['turn-count.txt'])
+  })
+
+  it('context-guard.sh never opens a planted turn-count.txt.tmp (hard link)', () => {
+    const outside = mkOutside()
+    const secret = join(outside, 'secret.txt')
+    writeFileSync(secret, 'secret\n')
+    const d = mkTmp(25, 42)
+    const mem = join(d, '.claude', 'memory')
+    linkSync(secret, join(mem, 'turn-count.txt.tmp'))
+    const r = runHook(d)
+    expect(r.status).toBe(0)
+    expect(readFileSync(secret, 'utf8')).toBe('secret\n')
+    expect(readFileSync(join(mem, 'turn-count.txt'), 'utf8').trim()).toBe('43')
   })
 
   // row 7: corrupt turn-count.txt (non-numeric)
