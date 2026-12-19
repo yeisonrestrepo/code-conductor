@@ -532,3 +532,11 @@ describe('OpenCode plugin: patch tool (AC1, AC7, AC8, AC8b)', () => {
     expect(payloads(dir)).toEqual([]);
   });
 });
+
+// [BUG-129] The interactive-shell check runs only for a payload carrying conductor_shell, which only the Codex adapter adds.
+describe('OpenCode plugin: an interactive shell or interpreter is allowed as before (BUG-129, AC6)', () => {
+  const commands = ['sh', 'bash -i', 'python', 'node', 'pwsh', 'cmd', 'irb', 'cd app && bash', 'x=$(sh)', 'bash 2>&1'];
+  it.each(commands)('%s', async (command) => {
+    expect(await call(project, 'bash', { command, description: 'probe' })).toBe('');
+  });
+});

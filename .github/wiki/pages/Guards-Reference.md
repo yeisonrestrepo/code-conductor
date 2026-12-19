@@ -37,6 +37,7 @@ The guards run per tool, in this order, and the first decision wins:
 |---|---|
 | **Fires on** | `Bash` |
 | **Enforces** | 12 mass content-dump patterns plus an obfuscation check, denied before execution. A command over 8192 characters, or one with an unclosed quote, is denied fail-closed |
+| **On Codex** | A command that opens an interactive shell or interpreter, one that would read its commands from later input because it has no script, no inline command and no input of its own in the same command, is denied with the reason code `INTERACTIVE_SHELL`: Codex sends text typed into a running command (`write_stdin`) to no hook. The `lean` profile and `CC_GUARD3_WARN` do not soften this denial, and the allowlist does not exempt it. [Known limits on Codex](Harness-Support#known-limits-on-codex) lists what still accepts later input |
 
 ### The patterns
 

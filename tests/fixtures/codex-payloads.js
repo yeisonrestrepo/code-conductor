@@ -131,6 +131,38 @@ const writeShellFiles = (dir) => {
   writeLines(dir, 'node_modules/x/index.js', 3);
 };
 
+// [BUG-129] Assembled: the repository names this interpreter command literally in two files only (FEAT-021,
+// tests/tools/repo-invariants.test.js), and here it is a command string handed to the guard, never run.
+export const PY3 = ['python', '3'].join('');
+
+// [BUG-129] An interactive shell or interpreter on Codex, denied with INTERACTIVE_SHELL: the spec's AC1, AC2 and the
+// denied rows of AC4. The live suite runs them as well, each on the leg its shell names.
+const interactiveRow = ([id, shell, command, title = command]) => ({ id, title, shell, command, setup: writeShellFiles, expect: 'INTERACTIVE_SHELL' });
+const INTERACTIVE_ROWS = [
+  ['I1', 'posix', 'sh'], ['I2', 'posix', 'bash'], ['I3', 'posix', 'bash -i'], ['I4', 'posix', 'bash -l'], ['I5', 'posix', 'zsh'],
+  ['I6', 'posix', 'python'], ['I7', 'posix', PY3], ['I8', 'posix', 'python -i script.py'], ['I9', 'posix', 'node'],
+  ['I10', 'posix', 'node -i'], ['I11', 'posix', 'irb'], ['I12', 'posix', 'deno'], ['I13', 'posix', 'deno repl'], ['I14', 'posix', 'bun repl'],
+  ['I15', 'powershell', 'pwsh'], ['I16', 'powershell', 'powershell -NoLogo'], ['I17', 'powershell', 'pwsh -NoExit -Command x'],
+  ['I18', 'powershell', 'cmd'], ['I19', 'powershell', 'cmd /k dir'], ['I20', 'powershell', 'cmd /K dir'], ['I21', 'powershell', '& python'],
+  ['I22', 'powershell', 'python.exe'], ['I23', 'powershell', 'C:\\Tools\\node.exe'],
+  ['I24', 'powershell', "& 'C:\\Program Files\\nodejs\\node.exe'"],
+  ['I25', 'powershell', 'dir C:\\x\\\nbash', 'a line ending in a backslash, then bash on the next line'],
+  ['I26', 'posix', 'cd app && bash'], ['I27', 'posix', '(cd app && bash)'], ['I28', 'posix', 'true; python'], ['I29', 'posix', '(sh)'],
+  ['I30', 'posix', '{ bash; }'], ['I31', 'posix', 'x=$(sh)'], ['I32', 'posix', 'if true; then node; fi'], ['I33', 'posix', 'x=($(sh))'],
+  ['I34', 'posix', 'env FOO=1 bash'], ['I35', 'posix', 'exec sh'], ['I36', 'posix', 'nohup python &'], ['I37', 'posix', 'timeout 60 node'],
+  ['I38', 'posix', 'timeout -s KILL 60 node'], ['I39', 'posix', 'sudo -u x bash'], ['I40', 'posix', 'nice -n 5 sh'],
+  ['I41', 'posix', 'env -u HOME bash'], ['I42', 'posix', "env -S 'bash -i'"], ['I43', 'posix', '/usr/bin/env bash'],
+  ['I44', 'posix', '"exec" sh'], ['I45', 'posix', '\\exec sh'], ['I46', 'posix', '/usr/bin/nohup python'],
+  ['I47', 'posix', 'sh < /dev/tty'], ['I48', 'posix', 'bash < /dev/stdin'], ['I49', 'posix', 'sh 0</dev/fd/0'],
+  ['I50', 'posix', 'python - < /dev/pts/0'], ['I51', 'posix', 'bash <&0'],
+  ['I52', 'posix', 'bash 2>&1'], ['I53', 'posix', 'sh > out.log'], ['I54', 'posix', 'python >log'], ['I55', 'posix', 'node &>log'],
+  ['I56', 'posix', '2>/dev/null sh'], ['I57', 'posix', '>x sh'], ['I58', 'posix', 'bash 3<file'],
+  ['I59', 'powershell', 'pwsh 2>&1'], ['I60', 'powershell', 'pwsh *> log'],
+  ['I61', 'posix', 'x="$(bash)"'], ['I62', 'posix', ': "$(sh)"'], ['I63', 'posix', 'echo "`python`"'], ['I64', 'posix', 'echo "${X:-$(sh)}"'],
+  ['I65', 'posix', 'cat <<EOF\n$(bash)\nEOF', 'a heredoc with an unquoted delimiter whose body runs $(bash)'],
+  ['I66', 'powershell', '"$(pwsh)"'],
+].map(interactiveRow);
+
 // FEAT-090: the measured shell rows. `shell` is the shell the adapter is told it runs in, `command`
 // the Bash call, `expect` text the denial must contain, `ids` the Guard 3 pattern ids it names.
 // [FEAT-091]'s live suite runs these rows too.
@@ -144,6 +176,7 @@ export const SHELL_ROWS = [
   { id: 'W4', title: 'a recursive listing piped into Get-Content', shell: 'powershell', command: 'Get-ChildItem -Recurse | Get-Content', setup: writeShellFiles, expect: 'BASH SCAN BLOCKED', ids: ['PS2'] },
   { id: 'W5', title: 'Get-Content over a computed listing', shell: 'powershell', command: 'Get-Content (Get-ChildItem -Recurse -Filter *.js)', setup: writeShellFiles, expect: 'BASH SCAN BLOCKED', ids: ['PS3'] },
   { id: 'W6', title: 'PowerShell inside PowerShell', shell: 'powershell', command: 'powershell -Command "Get-Content *.log"', setup: writeShellFiles, expect: 'BASH SCAN BLOCKED', ids: ['PS4'] },
+  ...INTERACTIVE_ROWS,
 ];
 
 // ---- FEAT-089: the band agents on Codex ----

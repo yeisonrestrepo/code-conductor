@@ -315,3 +315,11 @@ describe('Antigravity adapter: subagent identity (FEAT-048 slice 9)', () => {
     expect(hook(dir, from(writeFile(dir, 'x.txt'), CHILD, paths.main))).toMatch(/could not identify .*not in its own folder/);
   });
 });
+
+// [BUG-129] The interactive-shell check runs only for a payload carrying conductor_shell, which only the Codex adapter adds.
+describe('Antigravity adapter: an interactive shell or interpreter is allowed as before (BUG-129, AC6)', () => {
+  const commands = ['sh', 'bash -i', 'python', 'node', 'pwsh', 'cmd', 'irb', 'cd app && bash', 'x=$(sh)', 'bash 2>&1'];
+  it.each(commands)('%s', (command) => {
+    expect(hook(project, runCommand(project, { CommandLine: command }))).toBe('');
+  });
+});

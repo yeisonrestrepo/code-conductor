@@ -56,6 +56,9 @@ function runGuard({ command, allowlist, shell, flow = false }) {
 const MALFORMED = 'Malformed shell syntax (unclosed quote)';
 const idsOf = (reason) => (/Pattern ids: ([^.]*)\./.exec(reason)?.[1] ?? '').split(' ').filter(Boolean);
 const unixRows = [...CORPUS, ...DIALECT].filter((r) => (r.toolName ?? 'Bash') === 'Bash');
+// [BUG-129] Allow rows of the Unix corpus that open an interpreter with no input of its own under powershell, where a
+// heredoc is not input (PowerShell has none), so the interactive-shell check denies them there.
+const INTERACTIVE_UNDER_POWERSHELL = ['heredoc: python reader, bracket body'];
 
 describe('Guard 3 PowerShell corpus (FEAT-090, AC7)', () => {
   it.each(POWERSHELL.map((r) => [r.label, r]))('%s', (_label, row) => {
@@ -84,12 +87,22 @@ describe('Guard 3 with conductor_shell over the Unix corpus (FEAT-090, AC8)', ()
   it.each(unixRows.map((r) => [r.label, r]))('powershell: %s', (_label, row) => {
     const { decision } = runGuard({ command: row.command, allowlist: row.allowlist, shell: 'powershell' });
     const flip = POWERSHELL_FLIPS.find((f) => f.label === row.label);
-    if (flip) {
+    if (INTERACTIVE_UNDER_POWERSHELL.includes(row.label)) {
+      expect(decision.permissionDecision).toBe('deny');
+      expect(decision.permissionDecisionReason).toContain('Guard 3: INTERACTIVE_SHELL:');
+    } else if (flip) {
       expect(decision.permissionDecision).toBe('deny');
       if (flip.malformed) expect(decision.permissionDecisionReason).toContain(MALFORMED);
       else expect(idsOf(decision.permissionDecisionReason)).toContain(flip.id);
     } else if (row.verdict === 'allow') expect(decision).toBeNull();
     else expect(decision.permissionDecision).toBe('deny');
+  });
+
+  it('the interactive list names allow rows of the Unix corpus, none of them a flip', () => {
+    for (const label of INTERACTIVE_UNDER_POWERSHELL) {
+      expect(unixRows.filter((r) => r.label === label && r.verdict === 'allow')).toHaveLength(1);
+      expect(POWERSHELL_FLIPS.some((f) => f.label === label)).toBe(false);
+    }
   });
 
   it('the flip table names allow rows of the Unix corpus', () => {

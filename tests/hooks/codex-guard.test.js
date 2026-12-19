@@ -7,7 +7,7 @@ import * as adapter from '../../project-template/.codex/hooks/conductor-guard.mj
 import { CORPUS, DIALECT, POWERSHELL } from '../fixtures/guard3-corpus.js';
 import {
   ROOT_SESSION, CODEX_ASK_LINE, ROWS, SHELL_ROWS, codexCall, asSubagent, applyPatch, patchText, writeRunFile, writeLines, writeProfile,
-  READ_ROWS, ONLY_READ_ROWS, ALLOWANCE_ROWS, MASK_ROWS, PROXY_ROWS, NO_SHELL_TEXT, writeRoleFiles, roleCall, writeEnvelope,
+  READ_ROWS, ONLY_READ_ROWS, ALLOWANCE_ROWS, MASK_ROWS, PROXY_ROWS, NO_SHELL_TEXT, writeRoleFiles, roleCall, writeEnvelope, PY3,
 } from '../fixtures/codex-payloads.js';
 import { spawnWatched } from '../helpers/spawn-watch.js';
 
@@ -583,7 +583,9 @@ describe('Codex adapter: the measured shell rows (FEAT-090, AC1-AC3)', () => {
     expect(res.decision).toBe('deny');
     expect(res.reason).toContain(row.expect);
     for (const id of row.ids ?? []) expect(res.reason).toMatch(idsPattern(id));
-    const form = row.shell === 'powershell' ? 'Bounded alternatives in this shell: 1. Select-String' : row.id === 'S3' ? 'ls ' : 'sed -n';
+    // An INTERACTIVE_SHELL denial names its own remedy, not a read alternative [BUG-129].
+    const form = row.expect === 'INTERACTIVE_SHELL' ? 'Pass a script or an inline command'
+      : row.shell === 'powershell' ? 'Bounded alternatives in this shell: 1. Select-String' : row.id === 'S3' ? 'ls ' : 'sed -n';
     expect(res.reason).toContain(form);
     expect(res.reason).not.toMatch(/Grep|Glob|Read with/);
   });
@@ -900,6 +902,153 @@ describe('Codex adapter: flow log (FEAT-090, AC13)', () => {
     forced(dir, bashCall(dir, 'cat big.txt'), 'linux', { CC_FLOW_OFF: '' });
     const events = readFileSync(join(dir, '.claude', '.flow-events.jsonl'), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
     expect(events[events.length - 1]).toMatchObject({ tool: 'Read', verdict: 'deny', guard: 1, target: 'big.txt' });
+  });
+});
+
+// ---- BUG-129: an interactive shell or interpreter on Codex ----
+// The denied rows of the spec's AC1, AC2 and AC4 are in SHELL_ROWS above. These are the rest: the rows that stay
+// allowed, each with the verdict Guard 3 gives it today; the option and wrapper rows of AC5; and AC6 to AC9.
+const INTERACTIVE = 'INTERACTIVE_SHELL';
+const STILL_ALLOWED = [
+  // Alternative paths, "Allowed" (AC3).
+  ['posix', 'bash build.sh'], ['posix', "bash -c 'make test'"], ['posix', 'sh -ec "make"'], ['posix', 'node app.js'],
+  ['posix', 'node --test'], ['posix', 'python -m pytest'], ['posix', `${PY3} -c 'print(1)'`],
+  ['powershell', 'pwsh -NoProfile -Command Get-Date'], ['powershell', 'cmd /c dir'], ['powershell', 'cmd /C dir'],
+  ['posix', 'python --version'], ['posix', 'deno run x.ts'], ['posix', 'bun'], ['posix', 'bun test'],
+  // Info options and inline code.
+  ['posix', 'deno --version'], ['posix', 'php -m'], ['posix', `${PY3} -VV`], ['posix', 'perl -V'], ['posix', 'py --list'],
+  ['posix', 'irb --version'], ['posix', 'perl -MJSON::PP -e1'], ['posix', "perl -ne 'print' file.txt"], ['posix', 'node -pe 1'],
+  // Not commands (step 2c).
+  ['posix', 'case "$x" in bash) echo a;; zsh) echo b;; esac'], ['posix', 'case "$x" in (bash) echo a;; esac'],
+  ['posix', 'case $x in sh|bash) echo a;; esac'], ['posix', 'shells=(bash)'], ['posix', 'list+=(sh zsh)'],
+  ['posix', `python() { ${PY3} "$@"; }`],
+  // Input in the same command; bash <<< 'echo hi' is Guard 3's MALFORMED denial today, and stays that.
+  ['posix', 'echo ls | sh'], ['posix', 'sh < script.sh'], ['posix', "python - <<'EOF'\nprint(1)\nEOF"],
+  ['posix', "bash <<< 'echo hi'", 'Malformed shell syntax'], ['posix', 'bash <&-'], ['powershell', "'1+1' | pwsh -Command -"],
+  // Known limit: a pipe or substitution whose source reads later input.
+  ['posix', 'cat | sh'], ['posix', 'cat - | python -'], ['posix', 'sh < <(cat)'], ['posix', 'tee /dev/null | bash'],
+  // Chains: the inner text of an inline command is literal.
+  ['posix', "bash -c 'sh'"],
+  // Wrappers, and the known limit of wrappers outside step 3's table.
+  ['posix', 'env FOO=1 bash x.sh'], ['posix', 'command -v bash'], ['posix', 'setsid sh'], ['posix', 'stdbuf -o0 bash'],
+  ['posix', 'busybox sh'], ['posix', 'doas bash'], ['posix', 'xargs -0 python'], ['posix', 'sudo -s'], ['posix', 'sudo -i'],
+  // Redirections.
+  ['posix', 'bash build.sh 2>&1'], ['posix', '< script.sh sh'], ['posix', 'sh 0< script.sh'], ['powershell', 'pwsh -File x.ps1 2>&1'],
+  // Literal text.
+  ['posix', 'cat <<EOF\nbash\nEOF'], ['posix', "cat <<'EOF'\n$(bash)\nEOF"], ['posix', 'echo "python"'], ['posix', "echo '$(sh)'"],
+  ['posix', 'echo "\\$(sh)"'], ['posix', 'echo "$(date)"'], ['powershell', "'$(pwsh)'"],
+  // PowerShell on Windows.
+  ['powershell', 'pwsh -File x.ps1'], ['powershell', 'cmd /c ver'], ['powershell', 'cmd /C ver'], ['powershell', 'C:\\Tools\\node.exe app.js'],
+  // A command word or target built from an expansion; a comment; a substitution inside an argument.
+  ['posix', '$SHELL'], ['posix', '"$(which bash)"'], ['posix', 'sh < "$TTY"'], ['posix', 'echo ok # then; bash'], ['posix', 'echo $(date) node'],
+  // AC5 and the POSIX shells' row: a command option wins over -i, and a script after a value is still a script.
+  ['posix', 'bash -eo pipefail build.sh'], ['posix', "bash -ic 'make'"],
+];
+
+const INTERACTIVE_ALSO = [
+  // AC5: an option's value is not a script, nor a command word.
+  ['posix', 'bash -o posix'], ['posix', 'python -W ignore'], ['posix', 'timeout -k 5 60 node'], ['posix', 'env -C /tmp sh'],
+  ['posix', 'bash -eo pipefail'], ['posix', 'sh -euo posix'], ['posix', 'bash +o posix'], ['posix', 'bash -O extglob'],
+  ['posix', 'bash +O extglob'], ['posix', 'bash --rcfile x'], ['posix', 'bash --init-file x'], ['posix', 'python -X dev'],
+  ['posix', 'python --check-hash-based-pycs always'], ['posix', 'node -r x'], ['posix', 'node --require x'], ['posix', 'node --import x'],
+  ['posix', 'node --loader x'], ['posix', 'node --experimental-loader x'], ['posix', 'node --env-file .env'],
+  ['powershell', 'pwsh -ExecutionPolicy Bypass'], ['powershell', 'pwsh -ep Bypass'], ['powershell', 'pwsh -WorkingDirectory C:\\x'],
+  ['powershell', 'pwsh -wd C:\\x'], ['powershell', 'pwsh -WindowStyle Hidden'], ['powershell', 'pwsh -InputFormat Text'],
+  ['powershell', 'pwsh -OutputFormat Text'], ['powershell', 'pwsh -ConfigurationName x'], ['powershell', 'pwsh -ConfigurationFile x'],
+  ['powershell', 'pwsh -SettingsFile x'], ['powershell', 'pwsh -CustomPipeName x'],
+  ['posix', 'env --unset HOME bash'], ['posix', 'env --chdir /tmp bash'], ['posix', 'exec -a x sh'], ['posix', 'nice --adjustment 5 sh'],
+  ['posix', 'timeout --signal KILL 60 node'], ['posix', 'timeout --kill-after 5 60 node'],
+  ...['--user x', '-g x', '--group x', '-C 3', '--close-from 3', '-D /tmp', '--chdir /tmp', '-R /x', '--chroot /x', '-T 5',
+    '--command-timeout 5', '-U x', '--other-user x', '-p x', '--prompt x', '-r x', '--role x', '-t x', '--type x']
+    .map((opt) => ['posix', `sudo ${opt} bash`]),
+  // Stay-interactive options, families with no operand, wrappers and their forms.
+  ['posix', 'bash -s x'], ['posix', 'fish -C x'], ['posix', 'lua -i'], ['posix', 'php -a'], ['posix', 'irb x.rb'], ['posix', 'perl'],
+  ['posix', 'ruby'], ['posix', 'php'], ['posix', 'lua'], ['posix', 'sudo -h bash'], ['posix', 'nice -10 bash'], ['posix', 'time -p bash'],
+  ['posix', 'command bash'], ['posix', 'builtin exec sh'], ['posix', 'exec -- bash'], ['posix', '/bin/sh -'], ['posix', 'sh 0<>/dev/tty'],
+  ['posix', 'echo <(sh)'], ['posix', 'x=`sh`'], ['posix', 'bash>log'], ['posix', 'sh<&0'], ['posix', 'env -i bash'],
+  ['powershell', 'pwsh -Command -'], ['powershell', 'pwsh -File -'], ['powershell', '`bash'], ['powershell', 'pwsh -noe -c x'],
+  ['powershell', 'PWSH'], ['powershell', 'cmd.exe'], ['powershell', '(pwsh)'], ['powershell', '$(python)'],
+];
+
+// What a payload without conductor_shell gets: the other harnesses' view (AC6).
+const NO_FIELD = ['sh', 'bash -i', 'python', 'node', 'pwsh', 'cmd', 'irb', 'cd app && bash', 'x=$(sh)', 'bash 2>&1'];
+
+describe('Codex adapter: an interactive shell or interpreter (BUG-129)', () => {
+  let dir;
+  beforeAll(() => { dir = scaffold(); });
+
+  it.each(STILL_ALLOWED.map(([shell, command, today]) => [`${shell}: ${command}`, shell, command, today]))(
+    '%s keeps the verdict Guard 3 gives it today (AC3, AC4)', (_label, shell, command, today) => {
+      const res = shellVerdict(dir, command, shell);
+      expect(res.reason ?? '').not.toContain(INTERACTIVE);
+      if (!today) return expect(res.decision, res.reason).toBe('allow');
+      expect(res.decision).toBe('deny');
+      expect(res.reason).toContain(today);
+    });
+
+  it.each(INTERACTIVE_ALSO.map(([shell, command]) => [`${shell}: ${command}`, shell, command]))(
+    '%s is denied with INTERACTIVE_SHELL (AC5)', (_label, shell, command) => {
+      const res = shellVerdict(dir, command, shell);
+      expect(res.decision).toBe('deny');
+      expect(res.reason).toContain(`Guard 3: ${INTERACTIVE}:`);
+      expect(res.reason).not.toContain(CODEX_ASK_LINE);
+    });
+
+  it.each(NO_FIELD)('without conductor_shell, %s is allowed as today (AC6)', (command) => {
+    const out = claudeStdout(dir, JSON.stringify({ cwd: dir, hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command } }));
+    expect(out).not.toContain('permissionDecision');
+  });
+
+  it('lean: sh is denied by the guard itself, not by the adapter turning an ask into a block (AC7)', () => {
+    const lean = scaffold();
+    writeProfile(lean, 'lean');
+    const res = shellVerdict(lean, 'sh', 'posix');
+    expect(res.decision).toBe('deny');
+    expect(res.reason).toContain(INTERACTIVE);
+    expect(res.reason).not.toContain(CODEX_ASK_LINE);
+  });
+
+  it('CC_GUARD3_WARN: sh is still denied by the guard itself (AC7)', () => {
+    const res = shellVerdict(dir, 'sh', 'posix', { CC_GUARD3_WARN: '1' });
+    expect(res.decision).toBe('deny');
+    expect(res.reason).toContain(INTERACTIVE);
+    expect(res.reason).not.toContain(CODEX_ASK_LINE);
+  });
+
+  it("CC_GUARD3_WARN: the check runs before Guard 3's scan, whose ask does not outrank it (D5)", () => {
+    const res = shellVerdict(dir, 'cat *.md; bash', 'posix', { CC_GUARD3_WARN: '1' });
+    expect(res.decision).toBe('deny');
+    expect(res.reason).toContain(INTERACTIVE);
+    expect(res.reason).not.toContain('BASH SCAN BLOCKED');
+  });
+
+  it('a role without a shell calling sh is answered by Guard 7 first (AC8)', () => {
+    const role = roleProject();
+    const res = forcedDecision(role, auditBash(role, 'sh'), 'linux');
+    expect(res.decision).toBe('deny');
+    expect(res.reason).toContain('ROLE_SHELL_DENIED');
+    expect(res.reason).not.toContain(INTERACTIVE);
+  });
+
+  it('the flow log records the deny as Guard 3 with its code (AC9)', () => {
+    const flow = scaffold();
+    forced(flow, bashCall(flow, 'sh'), 'linux', { CC_FLOW_OFF: '' });
+    const events = readFileSync(join(flow, '.claude', '.flow-events.jsonl'), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
+    expect(events[events.length - 1]).toMatchObject({ tool: 'Bash', verdict: 'deny', guard: 3, code: INTERACTIVE, target: 'sh', passed: [7] });
+  });
+
+  it("an unclosed quote is left to Guard 3's MALFORMED denial", () => {
+    const res = shellVerdict(dir, 'sh; echo "', 'posix');
+    expect(res.decision).toBe('deny');
+    expect(res.reason).toContain('Malformed shell syntax');
+    expect(res.reason).not.toContain(INTERACTIVE);
+  });
+
+  it("a command over Guard 3's length limit is left to its MAX_LENGTH denial", () => {
+    const res = shellVerdict(dir, `sh # ${'x'.repeat(9000)}`, 'posix');
+    expect(res.decision).toBe('deny');
+    expect(res.reason).toContain('maximum scan length');
+    expect(res.reason).not.toContain(INTERACTIVE);
   });
 });
 

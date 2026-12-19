@@ -170,22 +170,22 @@ The spec fixes the behavior; these are the technical choices it leaves to the pl
 
 Depends on: Task 0.
 
-- [ ] [T-001] Modify `tests/fixtures/codex-payloads.js` as Appendix B.1 shows: above the `// FEAT-090: the measured
+- [X] [T-001] Modify `tests/fixtures/codex-payloads.js` as Appendix B.1 shows: above the `// FEAT-090: the measured
   shell rows.` comment, the exported `PY3`, the `interactiveRow` helper and the 66 `INTERACTIVE_ROWS` (`I1` to `I66`,
   Decision 10); at the end of `SHELL_ROWS`, `...INTERACTIVE_ROWS,`.
-- [ ] [T-002] Modify `tests/hooks/codex-guard.test.js` as Appendix B.2 shows:
-  - [ ] [T-002-A] Import `PY3` from `../fixtures/codex-payloads.js`.
-  - [ ] [T-002-B] In `the measured shell rows` test, the `form` constant names `Pass a script or an inline command`
+- [X] [T-002] Modify `tests/hooks/codex-guard.test.js` as Appendix B.2 shows:
+  - [X] [T-002-A] Import `PY3` from `../fixtures/codex-payloads.js`.
+  - [X] [T-002-B] In `the measured shell rows` test, the `form` constant names `Pass a script or an inline command`
     for a row whose `expect` is `INTERACTIVE_SHELL`, with the one-line comment.
-  - [ ] [T-002-C] Insert the `BUG-129` block (`STILL_ALLOWED`, `INTERACTIVE_ALSO`, `NO_FIELD` and the describe
+  - [X] [T-002-C] Insert the `BUG-129` block (`STILL_ALLOWED`, `INTERACTIVE_ALSO`, `NO_FIELD` and the describe
     `Codex adapter: an interactive shell or interpreter (BUG-129)`) directly above the
     `// ---- FEAT-089: the band agents on Codex ----` line.
-- [ ] [T-003] Modify `tests/hooks/guard3-powershell.test.js` as Appendix B.3 shows: `INTERACTIVE_UNDER_POWERSHELL`
+- [X] [T-003] Modify `tests/hooks/guard3-powershell.test.js` as Appendix B.3 shows: `INTERACTIVE_UNDER_POWERSHELL`
   below `unixRows`, its branch first in the `powershell: %s` test, and the test that the list names allow rows of the
   Unix corpus that are not flips, above `the flip table names allow rows of the Unix corpus` (Decision 11).
-- [ ] [T-004] Modify `tests/hooks/opencode-guard.test.js`: append the AC6 describe of Appendix B.4.
-- [ ] [T-005] Modify `tests/hooks/antigravity-guard.test.js`: append the AC6 describe of Appendix B.5.
-- [ ] [T-006] `npx vitest run tests/tools/repo-invariants.test.js -t "Python interpreter"`: 1 passed (Decision 9).
+- [X] [T-004] Modify `tests/hooks/opencode-guard.test.js`: append the AC6 describe of Appendix B.4.
+- [X] [T-005] Modify `tests/hooks/antigravity-guard.test.js`: append the AC6 describe of Appendix B.5.
+- [X] [T-006] `npx vitest run tests/tools/repo-invariants.test.js -t "Python interpreter"`: 1 passed (Decision 9).
 - [ ] [T-007] Red run: `npx vitest run tests/hooks/codex-guard.test.js tests/hooks/guard3-powershell.test.js
   tests/hooks/opencode-guard.test.js tests/hooks/antigravity-guard.test.js`. Today these four files hold 2107 tests
   (2104 passed, 3 skipped on a Linux host without `cmd.exe`, `powershell` and `pwsh`, the `shell matrix` rows);
@@ -209,20 +209,20 @@ Depends on: Task 0.
 
 Depends on: Task 1.
 
-- [ ] [T-008] Modify `project-template/.claude/hooks/pre-tool-use.mjs`, `g3Scan`, as Appendix A's first seven hunks
+- [X] [T-008] Modify `project-template/.claude/hooks/pre-tool-use.mjs`, `g3Scan`, as Appendix A's first seven hunks
   show (Decision 3): the two header comment lines; `hdQuoted`, `spanStart` and `spans`; `spanStart = i` where
   `DOUBLE_QUOTED`, `LOCALE_QUOTED` and `HEREDOC` are entered; `hdQuoted = q !== ''` at the introducer; the heredoc
   span pushed at the terminator and at the end of input; the string span pushed where `DOUBLE_QUOTED` closes; and
   `spans` in the well-formed return.
-- [ ] [T-009] Same file: insert Appendix A's `BUG-129` block (from `// ── Guard 3 on Codex: interactive shells and
+- [X] [T-009] Same file: insert Appendix A's `BUG-129` block (from `// ── Guard 3 on Codex: interactive shells and
   interpreters (BUG-129)` through `opensInterpreter`) directly above `const DISPATCH = {`, after `g3PatternDenial`.
-- [ ] [T-010] Same file, as Appendix A's last hunk shows (Decision 2): `CODEX_BASH` and its two comment lines above
+- [X] [T-010] Same file, as Appendix A's last hunk shows (Decision 2): `CODEX_BASH` and its two comment lines above
   `guardsFor`, `guardsFor` choosing `CODEX_BASH` for a `Bash` call with `conductor_shell`, and
   `[guard3InteractiveShell, 3]` in `GUARD_NUMBER`. `DISPATCH.Bash` is not changed.
-- [ ] [T-011] Modify `.claude/hooks/pre-tool-use.mjs`: the same edits as T-008 to T-010, with the Edit tool; then
+- [X] [T-011] Modify `.claude/hooks/pre-tool-use.mjs`: the same edits as T-008 to T-010, with the Edit tool; then
   `cmp .claude/hooks/pre-tool-use.mjs project-template/.claude/hooks/pre-tool-use.mjs` exits 0.
-- [ ] [T-012] `node --check project-template/.claude/hooks/pre-tool-use.mjs` exits 0.
-- [ ] [T-013] Green run: the T-007 filter. Predicted: **2367 tests, 2364 passed, 3 skipped, 0 failed**.
+- [X] [T-012] `node --check project-template/.claude/hooks/pre-tool-use.mjs` exits 0.
+- [X] [T-013] Green run: the T-007 filter. Predicted: **2367 tests, 2364 passed, 3 skipped, 0 failed**.
 
 ### Task 3: the wiki
 
@@ -232,25 +232,25 @@ Depends on: Task 1.
 
 Depends on: Task 2.
 
-- [ ] [T-014] Modify `.github/wiki/pages/Harness-Support.md` as Appendix C.1 shows: the Guard 3 row of "What works"
+- [X] [T-014] Modify `.github/wiki/pages/Harness-Support.md` as Appendix C.1 shows: the Guard 3 row of "What works"
   and the "Some tools never reach the hooks" known limit (AC12).
-- [ ] [T-015] Modify `.github/wiki/pages/Guards-Reference.md` as Appendix C.2 shows: the `**On Codex**` row of the
+- [X] [T-015] Modify `.github/wiki/pages/Guards-Reference.md` as Appendix C.2 shows: the `**On Codex**` row of the
   Guard 3 table, below `**Enforces**` (AC12).
 
 ### Task 4: verification
 
 Depends on: Task 3.
 
-- [ ] [T-016] `git diff --exit-code tests/fixtures/guard3-reference.sh tests/fixtures/guard3-corpus.js
+- [X] [T-016] `git diff --exit-code tests/fixtures/guard3-reference.sh tests/fixtures/guard3-corpus.js
   tests/live/codex/rows.mjs project-template/.codex/hooks/conductor-guard.mjs tools/skip-baseline.json` exits 0, and
   `git diff --stat` lists exactly the two hooks, the five test files of Task 1, the two wiki pages and this plan
   (AC10, AC11).
-- [ ] [T-017] `npx vitest run tests/hooks/guard3.test.js tests/hooks/guard3-port.test.js tests/hooks/guard7.test.js
+- [X] [T-017] `npx vitest run tests/hooks/guard3.test.js tests/hooks/guard3-port.test.js tests/hooks/guard7.test.js
   tests/hooks/flow-events.test.js tests/installer/templates.test.js tests/installer/flow-status.test.js
   tests/unit/codex-live-harness.test.js tests/wiki tests/tools/repo-invariants.test.js`: all pass (Guard 3 against its
   reference, the `DISPATCH.Bash` pin, the Claude Code flow events, the hooks' byte parity and the regex-shorthand
   rule, the guard-number drift test, the live row count, the wiki pages, the FEAT-021 invariant).
-- [ ] [T-018] Full suite: `npm test` exits 0. Predicted locally: today's 7797 tests plus 260, so 8057, with no
+- [X] [T-018] Full suite: `npm test` exits 0. Predicted locally: today's 7797 tests plus 260, so 8057, with no
   failure and today's skipped set (18 on the measuring host) and 4 expected failures unchanged. Each CI leg: its
   skipped set equals its key in `tools/skip-baseline.json`, unchanged, because no new test is skipped anywhere.
 
@@ -258,25 +258,25 @@ Depends on: Task 3.
 
 Depends on: Task 4.
 
-- [ ] [T-019] Stage: `git add -u project-template/.claude/hooks/pre-tool-use.mjs .claude/hooks/pre-tool-use.mjs
+- [X] [T-019] Stage: `git add -u project-template/.claude/hooks/pre-tool-use.mjs .claude/hooks/pre-tool-use.mjs
   tests/fixtures/codex-payloads.js tests/hooks/codex-guard.test.js tests/hooks/guard3-powershell.test.js
   tests/hooks/opencode-guard.test.js tests/hooks/antigravity-guard.test.js .github/wiki/pages/Harness-Support.md
   .github/wiki/pages/Guards-Reference.md
   docs/superpowers/plans/2026-12-19-bug129-codex-guards-miss-commands-typed-into-a-running.md`.
-- [ ] [T-020] Commit: `fix: on Codex, deny a shell or interpreter that would read its commands from later input
+- [X] [T-020] Commit: `fix: on Codex, deny a shell or interpreter that would read its commands from later input
   [BUG-129]`. This tick and T-019's ride the closeout commit.
 
 ## Test List
 
-- [ ] [T-021] `tests/fixtures/codex-payloads.js` (Task 1): `PY3`, and the 66 denied rows of AC1, AC2 and AC4 in
+- [X] [T-021] `tests/fixtures/codex-payloads.js` (Task 1): `PY3`, and the 66 denied rows of AC1, AC2 and AC4 in
   `SHELL_ROWS` (AC11), which the live Codex suite also runs on the leg their shell names.
-- [ ] [T-022] `tests/hooks/codex-guard.test.js` (Task 1): the remedy assertion for `INTERACTIVE_SHELL` rows (AC11);
+- [X] [T-022] `tests/hooks/codex-guard.test.js` (Task 1): the remedy assertion for `INTERACTIVE_SHELL` rows (AC11);
   `STILL_ALLOWED` (AC3, the allowed rows of AC4, Decisions 4 to 8); `INTERACTIVE_ALSO` (AC5); `NO_FIELD` (AC6);
   `lean`, `CC_GUARD3_WARN` and the order under it (AC7, D5); the role answered by Guard 7 (AC8); the flow event
   (AC9); the malformed and length gates (Decision 12).
-- [ ] [T-023] `tests/hooks/guard3-powershell.test.js` (Task 1): the one Unix corpus row denied under PowerShell, and
+- [X] [T-023] `tests/hooks/guard3-powershell.test.js` (Task 1): the one Unix corpus row denied under PowerShell, and
   the list's own check (Decision 11).
-- [ ] [T-024] `tests/hooks/opencode-guard.test.js` and `tests/hooks/antigravity-guard.test.js` (Task 1): ten
+- [X] [T-024] `tests/hooks/opencode-guard.test.js` and `tests/hooks/antigravity-guard.test.js` (Task 1): ten
   commands each, allowed as today (AC6).
 
 ## Commit Order
