@@ -1,6 +1,6 @@
 # BUG-125: Intermittent child-process hang in the second Windows CI shard
 
-**Status:** Draft (pending independent review)
+**Status:** Approved 2026-12-18 by the owner
 
 **Item:** `[BUG-125]` (issue #537). Pillar 5: infrastructure, ecosystem and quality assurance.
 
