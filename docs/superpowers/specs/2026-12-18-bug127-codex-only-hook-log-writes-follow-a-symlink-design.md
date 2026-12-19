@@ -1,6 +1,6 @@
 # BUG-127: Codex-only hook log writes follow a symlink swapped in after the link check
 
-**Status:** Draft (pending independent review)
+**Status:** Approved 2026-12-18 by independent review (round 1)
 
 **Item:** `[BUG-127]` (issue #550). Pillar 5: infrastructure, ecosystem and quality assurance.
 
