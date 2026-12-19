@@ -186,7 +186,7 @@ Depends on: Task 0.
 - [X] [T-004] Modify `tests/hooks/opencode-guard.test.js`: append the AC6 describe of Appendix B.4.
 - [X] [T-005] Modify `tests/hooks/antigravity-guard.test.js`: append the AC6 describe of Appendix B.5.
 - [X] [T-006] `npx vitest run tests/tools/repo-invariants.test.js -t "Python interpreter"`: 1 passed (Decision 9).
-- [ ] [T-007] Red run: `npx vitest run tests/hooks/codex-guard.test.js tests/hooks/guard3-powershell.test.js
+- [X] [T-007] Red run: `npx vitest run tests/hooks/codex-guard.test.js tests/hooks/guard3-powershell.test.js
   tests/hooks/opencode-guard.test.js tests/hooks/antigravity-guard.test.js`. Today these four files hold 2107 tests
   (2104 passed, 3 skipped on a Linux host without `cmd.exe`, `powershell` and `pwsh`, the `shell matrix` rows);
   this task adds 260. Predicted, measured on the scratch copy: **2367 tests, 156 failed, 2208 passed, 3 skipped**.
