@@ -1,5 +1,10 @@
 # Changelog
 
+## [2.0.2] - 2026-12-19
+
+### Fixed
+- **[BUG-128]** On Codex under Windows, Guard 3 no longer denies a PowerShell command holding a double-quoted path that ends in a backslash, such as `Get-ChildItem "src\" -Name`, `Test-Path "dist\"` or `Set-Location "C:\Users\me\app\"; git status`, as an unclosed quote. Guard 3's scanner (`g3Scan` in both byte-identical copies of `pre-tool-use.mjs`) now takes the call's shell: when the hook payload says `conductor_shell: "powershell"`, the backtick is the escape character, `\` is a literal, and `$'` and `$"` open no special string, so the unclosed-quote check and the masked text the dump rules read agree on where a PowerShell string ends. A quote really left open (`Get-ChildItem "src`) is still denied, ``"a`"b"`` is one closed string, and `Get-ChildItem "src\"; Get-Content *.log` is still denied by PS1. Two Unix corpus rows that use bash escaping (`'\''`, and the pending `[BUG-043]` backtick row) now end inside a string under `powershell` and are denied as malformed there. With no `conductor_shell` field, or with `posix`, nothing changes: the three commands above are still denied as malformed, as bash would read them. The README Known limits line is removed. Not run live: a Codex session on Windows; the measurements are the hook fed a `powershell` payload. Pinned by the `BUG-128: PowerShell quoting` rows of the `POWERSHELL` corpus and the two new `POWERSHELL_FLIPS` rows in `tests/fixtures/guard3-corpus.js`, and by the `Guard 3 reads PowerShell quotes only under powershell (BUG-128)` describe in `tests/hooks/guard3-powershell.test.js`. Landed from PR #559 (cc-lane-bot), intake of issue #555.
+
 ## [2.0.1] - 2026-12-19
 
 ### Fixed
