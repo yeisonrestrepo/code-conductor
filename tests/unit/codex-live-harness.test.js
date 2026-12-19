@@ -1,16 +1,20 @@
 import { describe, it, expect, afterAll } from 'vitest';
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
-  CODEX_EXEC_ARGS, INSTALL_FLAGS, addPayloadRecorder, codexAvailability, codexConfigToml, isolatedEnv, readPayloads,
+  CODEX_EXEC_ARGS, INSTALL_FLAGS, SHARED_INSTALL_FLAGS, addPayloadRecorder, codexAvailability, codexConfigToml, isolatedEnv, readPayloads,
 } from '../live/codex/harness.mjs';
 import {
-  FINAL_TEXT, callOutput, nextItem, offeredTool, patchCall, shellCall, spawnAgentCall, sseFor, startMockProvider,
+  FINAL_TEXT, callOutput, nextItem, offeredTool, patchCall, shellCall, shellResult, spawnAgentCall, sseFor, startMockProvider,
 } from '../live/codex/mock-provider.mjs';
 import { RELIED_ON, shapeErrors } from '../live/codex/payload-shape.mjs';
+import { MAIN, MEMORY, byCaller, itemFor, liveRows, resetProject } from '../live/codex/rows.mjs';
+import {
+  ALLOWANCE_ROWS, MASK_ROWS, ONLY_READ_ROWS, PROXY_ROWS, READ_ROWS, ROWS, SHELL_ROWS, codexCall, patchText,
+} from '../fixtures/codex-payloads.js';
 
 // FEAT-091: the parts of the live Codex suite that need no Codex binary, so they run in
 // `npm test` on every leg while the live suite itself runs only from its own workflow.
@@ -59,6 +63,19 @@ describe('mock provider [FEAT-091]', () => {
     expect(nextItem([item], {}, 1).content[0].text).toBe(FINAL_TEXT);
     expect(nextItem([() => undefined], {}, 0).type).toBe('message');
     expect(nextItem([(body) => shellCall(body.id, 'y')], { id: 'k' }, 0).call_id).toBe('k');
+  });
+
+  it('a script that is a function answers every turn [FEAT-092]', () => {
+    const script = (body, index) => (index < 2 ? shellCall(`c${index}`, 'x') : undefined);
+    expect(nextItem(script, {}, 1).call_id).toBe('c1');
+    expect(nextItem(script, {}, 2).content[0].text).toBe(FINAL_TEXT);
+  });
+
+  it('reads the exit code and the text of a finished command, and nothing from a denial [FEAT-092]', () => {
+    const done = 'Chunk ID: a1\nWall time: 0.1 seconds\nProcess exited with code 1\nOriginal token count: 3\nOutput:\none\ntwo\n';
+    expect(shellResult(done)).toEqual({ code: 1, text: 'one\ntwo\n' });
+    expect(shellResult('Command blocked by PreToolUse hook: no')).toBeUndefined();
+    expect(shellResult(undefined)).toBeUndefined();
   });
 
   it('serves the script over HTTP and records every request body', async () => {
@@ -115,15 +132,21 @@ describe('live harness [FEAT-091]', () => {
     expect(codexConfigToml({ baseUrl: 'u', projectDir: 'p', platform: 'linux' })).not.toContain('sandbox_workspace_write');
   });
 
+  it('adds the stand-in MCP server only when a test names one [FEAT-092]', () => {
+    const base = { baseUrl: 'u', projectDir: 'p', platform: 'linux' };
+    expect(codexConfigToml(base)).not.toContain('mcp_servers');
+    expect(codexConfigToml({ ...base, mcpServer: 'C:\\t\\mcp.mjs' })).toContain('[mcp_servers.docs]\ncommand = "node"\nargs = ["C:\\\\t\\\\mcp.mjs"]');
+  });
+
   it('isolates HOME and CODEX_HOME and drops keys and guard switches', () => {
-    const env = isolatedEnv({ home: '/h', codexHome: '/c' }, { OPENAI_API_KEY: 'k', CODEX_API_KEY: 'k', CC_HOOK_ALLOW: '1', CC_PROFILE: 'lean', PATH: '/bin' });
+    const env = isolatedEnv({ home: '/h', codexHome: '/c' }, { OPENAI_API_KEY: 'k', CODEX_API_KEY: 'k', CC_HOOK_ALLOW: '1', CC_PROFILE: 'lean', CLAUDE_CODE_SESSION_ID: 's', CODEX_SESSION_ID: 's', PATH: '/bin' });
     expect(env).toMatchObject({ HOME: '/h', USERPROFILE: '/h', CODEX_HOME: '/c', CC_FLOW_OFF: '1', PATH: '/bin' });
-    for (const k of ['OPENAI_API_KEY', 'CODEX_API_KEY', 'CC_HOOK_ALLOW', 'CC_PROFILE']) expect(env).not.toHaveProperty(k);
+    for (const k of ['OPENAI_API_KEY', 'CODEX_API_KEY', 'CC_HOOK_ALLOW', 'CC_PROFILE', 'CLAUDE_CODE_SESSION_ID', 'CODEX_SESSION_ID']) expect(env).not.toHaveProperty(k);
   });
 
   it('installs with flags the CLI on main accepts', () => {
     const usage = readFileSync(join(REPO_ROOT, 'bin', 'code-conductor.mjs'), 'utf8').match(/const USAGE = `([^`]*)`/)[1];
-    for (const flag of INSTALL_FLAGS) expect(usage).toContain(flag);
+    for (const flag of SHARED_INSTALL_FLAGS) expect(usage).toContain(flag);
     expect(INSTALL_FLAGS).toContain('--codex');
   });
 
@@ -173,6 +196,62 @@ describe('payload shape [FEAT-091]', () => {
   });
 });
 
+describe('fixture rows as live calls [FEAT-092]', () => {
+  const args = (item) => JSON.parse(item.arguments);
+  const call = (tool, input) => itemFor('c1', codexCall('/p', tool, input));
+
+  it('turns each payload kind into the item that produces it', () => {
+    expect(call('Bash', { command: 'ls' })).toEqual(shellCall('c1', 'ls'));
+    expect(args(call('Bash', { command: 'ls', workdir: '/tmp' }))).toEqual({ cmd: 'ls', workdir: '/tmp' });
+    expect(call('apply_patch', { command: patchText('*** Add File: a', '+x') })).toMatchObject({ type: 'custom_tool_call', input: expect.stringContaining('*** Add File: a') });
+    expect(call('mcp__docs__search', { query: 'x' })).toMatchObject({ namespace: 'mcp__docs', name: 'search' });
+    expect(call('view_image', { path: 'a.png' })).toMatchObject({ name: 'view_image' });
+    expect(call('view_image', { path: 'a.png' })).not.toHaveProperty('namespace');
+    for (const tool of ['collaborationspawn_agent', 'spawn_agent']) {
+      expect(call(tool, { agent_type: 'x' })).toMatchObject({ namespace: 'collaboration', name: 'spawn_agent' });
+      expect(args(call(tool, { agent_type: 'x' }))).toEqual({ agent_type: 'x', fork_turns: 'none' });
+    }
+    expect(call('multi_agent_v1wait_agent', { target: 'x' })).toMatchObject({ namespace: 'collaboration', name: 'wait_agent' });
+  });
+
+  it('every fixture row runs on one leg at least; only R5 is left to its own test', () => {
+    const shelled = SHELL_ROWS.length + READ_ROWS.length + ALLOWANCE_ROWS.length;
+    const both = ROWS.length - 1 + ONLY_READ_ROWS.length + MASK_ROWS.length + PROXY_ROWS.length;
+    const linux = liveRows('linux');
+    const windows = liveRows('win32');
+    expect(linux.length + windows.length).toBe(shelled + 2 * both);
+    expect(linux.length).toBeGreaterThan(both);
+    expect(windows.length).toBeGreaterThan(both);
+    expect([...linux, ...windows].filter((r) => r.title.startsWith('R5'))).toEqual([]);
+  });
+
+  it('names every row and groups it under the agent that makes the call', () => {
+    for (const rows of [liveRows('linux'), liveRows('win32')]) {
+      expect(rows.every((r) => r.title && r.expect)).toBe(true);
+      const groups = byCaller(rows);
+      expect(groups.flatMap(([, list]) => list)).toHaveLength(rows.length);
+      expect(groups.map(([caller]) => caller)).toEqual(expect.arrayContaining([MAIN, 'conductor-audit', 'conductor-proxy', 'mine']));
+      for (const [caller, list] of groups) for (const r of list) expect(r.payload('/p').agent_type ?? MAIN).toBe(caller);
+    }
+  });
+
+  it('writes a run file or an envelope in the folder and for the session it is given', () => {
+    const dir = tempDir();
+    const place = { memory: MEMORY, session: 'live-1' };
+    const read = (name) => JSON.parse(readFileSync(join(dir, ...MEMORY, name), 'utf8'));
+    const rows = liveRows('linux');
+    rows.find((r) => r.title.startsWith('N9')).setup(dir, place);
+    expect(read('orchestrator-run.json').session_id).toBe('live-1');
+    rows.find((r) => r.title === 'docs Add File docs/new.md envelope').setup(dir, place);
+    expect(read('band-envelope.json').sys.role).toBe('docs');
+    expect(existsSync(join(dir, '.claude'))).toBe(false);
+    resetProject(dir);
+    expect(existsSync(join(dir, ...MEMORY, 'orchestrator-run.json'))).toBe(false);
+    expect(existsSync(join(dir, ...MEMORY, 'band-envelope.json'))).toBe(false);
+    expect(readFileSync(join(dir, 'docs', 'a.md'), 'utf8')).toBe('hello\n');
+  });
+});
+
 describe('codex-live workflow [FEAT-091]', () => {
   const yml = readFileSync(join(REPO_ROOT, '.github', 'workflows', 'codex-live.yml'), 'utf8').replace(/\r\n/g, '\n');
 
@@ -192,6 +271,10 @@ describe('codex-live workflow [FEAT-091]', () => {
     expect(yml).toMatch(/pull_request:\n {4}branches: \[main\]\n {4}paths:/);
     expect(yml).toContain("- 'project-template/.codex/**'");
     expect(yml).toContain("- 'tests/live/**'");
+    // FEAT-092: what the Codex install ships or is rendered from, and the rows the suite runs.
+    for (const path of ['scripts/**', 'project-template/.claude/agents/**', 'project-template/.claude/commands/**', 'tests/fixtures/codex-payloads.js']) {
+      expect(yml).toContain(`- '${path}'`);
+    }
     expect(yml).toMatch(/schedule:\n {4}- cron: '[^']+'/);
     expect(yml).toContain('workflow_dispatch:');
     expect(yml).toContain('os: [ubuntu-latest, windows-latest]');

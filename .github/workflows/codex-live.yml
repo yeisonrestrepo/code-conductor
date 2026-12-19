@@ -12,11 +12,16 @@ on:
       - 'project-template/.codex/**'
       - 'project-template/.agents/**'
       - 'project-template/.claude/hooks/**'
+      # FEAT-092: the Codex install ships the scripts and renders its agents and skills from these.
+      - 'project-template/.claude/agents/**'
+      - 'project-template/.claude/commands/**'
+      - 'scripts/**'
       - 'project-template/AGENTS.md'
       - 'lib/installer/**'
       - 'bin/**'
       - 'package.json'
       - 'tests/live/**'
+      - 'tests/fixtures/codex-payloads.js'
       - 'vitest.config.js'
       - '.github/workflows/codex-live.yml'
   schedule:
