@@ -4,7 +4,7 @@ import { mkdtempSync, mkdirSync, writeFileSync, rmSync, readFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { join, resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { CORPUS, DIALECT, EXCEPTIONS } from '../fixtures/guard3-corpus.js';
+import { CORPUS, DIALECT, EXCEPTIONS, PREFIXED } from '../fixtures/guard3-corpus.js';
 
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const HOOK = join(REPO_ROOT, '.claude/hooks/pre-tool-use.mjs');
@@ -66,6 +66,21 @@ describe('Guard 3 port', () => {
   it.each(DIALECT.map(r => [r.label, r]))('dialect: %s', (_label, row) => {
     assertVerdict(row, row.verdict);
   });
+
+  // The id matters: only P4 and P7 read the copy without prefixes, so no other check may fire here [BUG-130].
+  it.each(PREFIXED.map(r => [r.command, r]))('prefixed: %s', (_command, row) => {
+    const { decision } = runRow(row);
+    if (row.verdict === 'allow') return expect(decision).toBeNull();
+    expect(decision.permissionDecision).toBe('deny');
+    expect(decision.permissionDecisionReason).toMatch(new RegExp(`Pattern ids: ${row.id}( OBF)?\\.`));
+  });
+
+  it('judges a long line of prefixes without stalling [BUG-130]', () => {
+    for (const unit of ['nice ', '$(', 'A=$(', 'do nice ', '2>f ', '`nice ', '&nice ']) {
+      const r = runRow({ command: unit.repeat(Math.floor(8000 / unit.length)) });
+      expect(r.status).toBe(0);
+    }
+  }, 60000);
 
   // Since [BUG-115] the walk's continuation has a behavioral shadow: the scan stops
   // at the reader's simple command, so a glob owned by a later reader is found only
