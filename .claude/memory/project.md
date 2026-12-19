@@ -4113,3 +4113,17 @@ Known limits: the `[BUG-125]` and `[BUG-127]` lines are removed, since both ship
 Not verified at landing: for BUG-127, a live sandboxed Codex agent trying to write, move or link `.codex/logs/` on Linux and Windows, and whether the hooks' log writes make Codex ask for hook trust again (pending in the wiki). #557 reports `npm test` at 7738 passed and 4 failed, the failures attributed to the contributor's sandbox (a stray `.claude` folder under `scripts/` and the agents directory, and `git add -u` behaviour), not reproduced here. For BUG-125, whether the shard stops failing at random can only be seen over later CI runs. CI on the release PR is the authority.
 
 Upgrade note: on a Codex-only install, re-run the installer to get the new hooks; they log in `.codex/logs/`, and logs from the earlier install stay in `.conductor/` until removed by hand. Claude Code installs are unaffected.
+
+## Release: 2.0.2 patch landing 2026-12-19
+
+One PR merged since `v2.0.1`, one change. One existing id closed, no new id proposed:
+
+- BUG-128 (#559 by cc-lane-bot, Guard 3 denied a PowerShell double-quoted path ending in a backslash as an unclosed quote on Codex under Windows; issue #555, related to FEAT-090 #504). `g3Scan` in both byte-identical copies of `pre-tool-use.mjs` now takes the call's shell: under `conductor_shell: "powershell"` the backtick is the escape, `\` is a literal, and `$'` and `$"` open no special string, in both the `strip` pass (unclosed-quote check) and the `mask` pass the dump rules read. `Get-ChildItem "src\" -Name`, `Test-Path "dist\"` and `Set-Location "C:\Users\me\app\"; git status` are allowed under `powershell`; `Get-ChildItem "src` stays malformed, ``"a`"b"`` is one closed string, `Get-ChildItem "src\"; Get-Content *.log` stays denied (PS1). Two Unix corpus rows written with bash escaping (`'\''` and the pending BUG-043 backtick row) join `POWERSHELL_FLIPS` as malformed under `powershell`. No field or `posix`: unchanged, the three commands stay malformed there. Tests: `BUG-128: PowerShell quoting` rows in the `POWERSHELL` corpus of `tests/fixtures/guard3-corpus.js`, two new `POWERSHELL_FLIPS` rows, and `Guard 3 reads PowerShell quotes only under powershell (BUG-128)` in `tests/hooks/guard3-powershell.test.js`. Spec and plan approved by independent review, round 1.
+
+Spec and plan leaves for the item were added to the `.gitignore` tracked-surface block by #559.
+
+Minted (proposed, owner-blessed at approval): none. BUG-128 was reserved by the triage of #555 and filed at intake. Reserved ids not yet on `main` (FEAT-064, FEAT-067, FEAT-069 to FEAT-074, BUG-109, BUG-110) are untouched; BUG-129 and BUG-130 are filed open and not part of this release.
+
+Known limits: the `[BUG-128]` line is removed, since it ships closed. BUG-129 and BUG-130 remain the open filed defects; the three open dossiers are unchanged.
+
+Not verified at landing: a live Codex session on Windows; the measurements feed the hook a `conductor_shell: "powershell"` payload. #559 reports the updated PowerShell and port suites at 730/730, and the Unix corpus against the reference script plus the hook-copy parity test at 257/257, not reproduced here. CI on the release PR is the authority.
