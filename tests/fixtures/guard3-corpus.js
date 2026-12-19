@@ -507,6 +507,11 @@ export const PREFIXED = [
   { command: "time cat *.ts", verdict: 'deny', id: 'P4' },
   { command: "command cat *.ts", verdict: 'deny', id: 'P4' },
   { command: "exec cat *.ts", verdict: 'deny', id: 'P4' },
+  // a reader in a substitution inside the prefix
+  { command: "A=$(cat *.ts) true", verdict: 'deny', id: 'P4' },
+  { command: "2>$(cat *.ts) true", verdict: 'deny', id: 'P4' },
+  { command: "timeout $(head *.log) true", verdict: 'deny', id: 'P7' },
+  { command: "sudo -u $(cat *.ts) id", verdict: 'deny', id: 'P4' },
   // a wrapper's long options, with and without a value
   { command: "sudo --user root cat *.ts", verdict: 'deny', id: 'P4' },
   { command: "nice --adjustment 5 cat *.ts", verdict: 'deny', id: 'P4' },

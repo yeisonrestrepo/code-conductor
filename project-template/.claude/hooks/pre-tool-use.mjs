@@ -1498,7 +1498,8 @@ function guard3BashScan(input, payload) {
   const UNMASKED_CHECKS = new Set(['P6', 'P12']);
   const BARE_CHECKS = new Set(['P4', 'P7']);
   const ids = [];
-  for (const { id, check } of G3_CHECKS) if (check(UNMASKED_CHECKS.has(id) ? pre : BARE_CHECKS.has(id) ? bare : masked)) ids.push(id);
+  // The copy without prefixes only adds denials: a blanked prefix can hold a substitution, as in A=$(cat *.ts) true.
+  for (const { id, check } of G3_CHECKS) if (check(UNMASKED_CHECKS.has(id) ? pre : masked) || (BARE_CHECKS.has(id) && check(bare))) ids.push(id);
   if (shell === 'powershell') ids.push(...g3PsIds(pre, masked));
   if (ids.length === 0) return null;
   if (g3AllowlistCovers(pre, g3ReadAllowlist())) return null;
