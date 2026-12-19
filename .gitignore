@@ -462,6 +462,7 @@ tests/.tmp/
 !/docs/superpowers/specs/2026-12-18-feat086-codex-support-docs-design.md
 !/docs/superpowers/specs/2026-12-18-issue538-session-id-conflict-design.md
 !/docs/superpowers/specs/2026-12-19-bug128-guard-3-denies-a-powershell-double-quoted-path-design.md
+!/docs/superpowers/specs/2026-12-19-bug129-codex-guards-miss-commands-typed-into-a-running-design.md
 !/docs/superpowers/specs/2026-12-19-feat092-live-codex-rows-design.md
 !/docs/superpowers/specs/pillar-3/2026-12-07-feat080-orchestration-eval-harness-design.md
 # --- END tracked-surface block (BUG-042) ---
