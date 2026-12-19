@@ -30,8 +30,9 @@ reset. `vitest.config.js` takes its `retry` from `tests/helpers/retry-on-hang.js
 - Write `.js` and `.mjs` edits with the Edit or Write tool, never a `cat` heredoc.
 - Never bare `git add -u`; every staging step names its paths. Staging forms, measured with `git ls-files` and
   `git check-ignore`: the plan file is new under the ignored `/docs/superpowers/plans/*` (`.gitignore:89`), so
-  `git add -f`; the seven new helper and test files under `tests/` are new and not ignored, so plain `git add`; every
-  other path in this plan is tracked, so `git add -u`.
+  `git add -f` in T-000-B only; T-000 commits it, so from Task 1 on it is tracked and every later step stages it with
+  `git add -u` (`CLAUDE.md`, Staging Convention); the seven new helper and test files under `tests/` are new and not
+  ignored, so plain `git add`; every other path in this plan is tracked, so `git add -u`.
 - The runner makes the commits; the commit steps below record the grouping it follows.
 
 ## Measured while planning
@@ -181,7 +182,7 @@ Written before any run. Local Linux, after each step named.
 | `npx vitest run tests/helpers/retry-on-hang.test.js` | T-002-C, no `retry` in the config | 5 tests: `a test hung once passes on its rerun` FAIL, `a test hung twice fails` PASS (`it.fails`, 1 run), `a test that returned after its limit passes on its rerun` FAIL (`Test timed out in 200ms`), `an assertion failure runs once` PASS (`it.fails`), `counts the runs and the rerun lines` FAIL (runs `{1, 1, 1, 1}`): 3 failed, 2 passed |
 | `npx vitest run tests/scripts/orchestrate-retry.test.js` | T-002-C | the same 5 tests and states under the orchestrate project: 3 failed, 2 passed |
 | both, with `--reporter=default` | T-002-F | 5 passed each; the hung-once, hung-twice and slow cases show `(retry x1)`; no `rerunning after a hang` text is printed (the spy swallows it) |
-| `npx vitest run tests/scripts/orchestrate-inproc.test.js` | T-003-B, `orch-inproc.js` unchanged | 1 failed: today's helper ignores `workerUrl` and `waitMs`, runs the real worker, which answers status 1 for script `stub`, so nothing throws |
+| `npx vitest run tests/scripts/orchestrate-inproc.test.js` | T-003-B, `orch-inproc.js` unchanged | 1 failed: today's helper ignores `workerUrl` and `waitMs`, runs the real worker, so nothing throws as the test expects. Two forms, both "1 failed": the worker answers status 1 for script `stub` and the expectation fails at once, or the real worker does not answer and vitest ends the test at 30 s with `Test timed out in 30000ms`, which Task 2's `retry` reruns once (about 60 s in all, `(retry x1)`). Either halts nothing; any other result halts the task |
 | same | T-003-D | 1 passed |
 | `npx vitest run --project orchestrate` | T-004-C | every file passes, 1416 tests (1410 + 6 from Tasks 2 and 3) |
 | `npx vitest run tests/hooks/codex-guard.test.js` | T-005-C | all pass, 1047 tests, the same skipped set as before the change; the two 100-section tests about 4 s each |
@@ -321,8 +322,8 @@ Per CI leg (`tools/skip-baseline.json` keys unchanged; no new skip on any leg):
   - [ ] [T-001-C] Create `tests/helpers/spawn-watch.js` with Decision 1's content, verbatim. Depends on T-001-B.
   - [ ] [T-001-D] Run `npx vitest run tests/helpers/spawn-watch.test.js`. Expected: 7 passed. Depends on T-001-C.
   - [ ] [T-001-E] `git add tests/helpers/spawn-watch.js tests/helpers/spawn-watch.test.js`, then
-    `git add -f docs/superpowers/plans/2026-12-18-bug125-intermittent-child-process-hang-in-the-second.md`.
-    Depends on T-001-A to T-001-D.
+    `git add -u docs/superpowers/plans/2026-12-18-bug125-intermittent-child-process-hang-in-the-second.md` (tracked
+    since T-000). Depends on T-001-A to T-001-D.
 
 ### Task 2: the test-level retry and its log line
 
@@ -695,8 +696,11 @@ Per CI leg (`tools/skip-baseline.json` keys unchanged; no new skip on any leg):
 
 - **AC1's 500 ms is the spec's number.** The child must start and write `started` within it. Node starts in well under
   that on every leg today, but a leg as loaded as the specimens could miss it, and the test would fail on the stderr
-  assertion, which is not rerun. If that happens, the fix is a larger `attemptMs` in that one test, which no AC
-  forbids beyond the spec's example.
+  assertion, which is not rerun. If that happens at the build gate or on a CI leg, the value used is `attemptMs: 5000`,
+  the one this file's other hang tests already use (test about 5 s, well under vitest's 30 s). Raising it keeps every
+  AC1 assertion (the `child process hung:` prefix, the file, the pid, `killed by SIGTERM`, `stderr: started`, one
+  report), since AC1 checks the report's content and not its timing; because the spec's AC1 text names 500, the
+  change is reported in the build report as a deviation for the audit, never made silently.
 - **A stray record after a call-level retry** (spec, System Impact). These assertions read `recorded(dir)` and would
   show it as their own failure, never a silent pass (today's line numbers): 345, 354, 374, 379, 386, 391, 396, 403,
   408, 413, 418, 426, 431, 457, 462, 467, 484, 489, 496, 503, 752, 764, 778, 786, 792, 798, 805.
