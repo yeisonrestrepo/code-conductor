@@ -450,10 +450,10 @@ describe('installer with a stub claude [FEAT-039]', () => {
 
   it('bounds a hanging CLI by the injected timeout', () => {
     const { home, cwd } = fresh();
-    const pluginEnv = pathOnly(stubClaude(() => 'setTimeout(() => {}, 5000);\n'));
+    const pluginEnv = pathOnly(stubClaude(() => 'setTimeout(() => {}, 30000);\n'));
     const start = Date.now();
     const rc = install(['--with-plugins'], home, cwd, { pluginEnv, pluginTimeoutMs: 300 });
-    expect(Date.now() - start).toBeLessThan(3000);
+    expect(Date.now() - start).toBeLessThan(15000);
     expect(rc).toBe(0);
     expect(superpowersLines()).toEqual([`code-conductor: ${fallbackLine('timed out after 300ms')}`]);
     expect(stderrOf().some((l) => l.includes('unexpected error'))).toBe(false);

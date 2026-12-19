@@ -1,5 +1,4 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
-import { spawnSync } from 'node:child_process';
 import { copyFileSync, cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve, dirname, parse } from 'node:path';
@@ -10,6 +9,7 @@ import {
   ROOT_SESSION, CODEX_ASK_LINE, ROWS, SHELL_ROWS, codexCall, asSubagent, applyPatch, patchText, writeRunFile, writeLines, writeProfile,
   READ_ROWS, ONLY_READ_ROWS, ALLOWANCE_ROWS, MASK_ROWS, PROXY_ROWS, NO_SHELL_TEXT, writeRoleFiles, roleCall, writeEnvelope,
 } from '../fixtures/codex-payloads.js';
+import { spawnWatched } from '../helpers/spawn-watch.js';
 
 // BUG-094: the Codex hook must enforce the guard from any start directory and block when the
 // guard cannot run. Every case runs the command shipped in the template hooks.json through a
@@ -59,9 +59,25 @@ const SHELLS = {
 };
 const PLATFORM_SHELL = IS_WINDOWS ? 'cmd.exe /d /s /c' : 'sh -c';
 
-function runIn(shell, command, cwd, input, env = {}) {
+// A retried chain starts from the records its first attempt started from (BUG-125).
+function keepRecords(dir) {
+  const file = join(dir, 'payloads.jsonl');
+  const before = existsSync(file) ? readFileSync(file) : null;
+  return () => (before === null ? rmSync(file, { force: true }) : writeFileSync(file, before));
+}
+// The project whose adapter the shipped command runs: the nearest .codex/hooks.json at or above cwd.
+function projectOf(cwd) {
+  for (let d = cwd; ; d = dirname(d)) {
+    if (existsSync(join(d, '.codex', 'hooks.json'))) return d;
+    if (dirname(d) === d) return cwd;
+  }
+}
+// A verdict for a payload is the same check when run again, so a hung chain gets one more attempt (BUG-125).
+const watched = (dir, extra = {}) => ({ retryHung: true, beforeRetry: keepRecords(dir), ...extra });
+
+function runIn(shell, command, cwd, input, env = {}, watch = {}) {
   const [file, args, extra] = SHELLS[shell](command);
-  return spawnSync(file, args, { cwd, input, encoding: 'utf8', timeout: 60000, env: codexEnv(env), ...extra });
+  return spawnWatched(file, args, { cwd, input, encoding: 'utf8', env: codexEnv(env), ...extra, ...watched(projectOf(cwd), watch) });
 }
 
 // Returns the deny reason, '' on allow; fails the test on any other output shape.
@@ -78,8 +94,8 @@ const hook = (dir, cwd, input) => verdict(runIn(PLATFORM_SHELL, commandOf(dir), 
 const hookCommand = (dir, cwd, command) => hook(dir, cwd, payloadText(cwd, command));
 
 function claudeStdout(dir, input) {
-  const res = spawnSync(process.execPath, [join(dir, '.claude', 'hooks', 'pre-tool-use.mjs')], {
-    cwd: dir, input, encoding: 'utf8', timeout: 60000, env: codexEnv({ CLAUDE_PROJECT_DIR: dir }),
+  const res = spawnWatched(process.execPath, [join(dir, '.claude', 'hooks', 'pre-tool-use.mjs')], {
+    cwd: dir, input, encoding: 'utf8', env: codexEnv({ CLAUDE_PROJECT_DIR: dir }), ...watched(dir),
   });
   expect(res.status).toBe(0);
   return res.stdout;
@@ -129,7 +145,7 @@ for (const [name, start] of [['the root', ''], ['a subdirectory', join('sub', 'd
 }
 
 describe('Codex hook: shell matrix (BUG-094)', () => {
-  const probe = (cmd, args) => spawnSync(cmd, args, { stdio: 'ignore' }).status === 0;
+  const probe = (cmd, args) => spawnWatched(cmd, args, { stdio: 'ignore', retryHung: true }).status === 0;
   const available = {
     'sh -c': !IS_WINDOWS,
     'cmd.exe /d /s /c': IS_WINDOWS,
@@ -244,8 +260,8 @@ function decisionOf(res) {
   return { decision: spec.permissionDecision, reason: spec.permissionDecisionReason };
 }
 
-const run = (dir, call, env = {}) => runIn(PLATFORM_SHELL, commandOf(dir), dir, JSON.stringify(call), env);
-const decide = (dir, call, env) => decisionOf(run(dir, call, env));
+const run = (dir, call, env = {}, watch = {}) => runIn(PLATFORM_SHELL, commandOf(dir), dir, JSON.stringify(call), env, watch);
+const decide = (dir, call, env, watch) => decisionOf(run(dir, call, env, watch));
 
 function expectDenied(res, fragments) {
   const { decision, reason } = decisionOf(res);
@@ -475,6 +491,9 @@ const capReason = (n) => `code-conductor guard blocked "apply_patch": the patch 
 
 describe('Codex adapter: the patch section cap (BUG-121)', () => {
   const CAP = 100;
+  // One call runs the guard 100 times in series: 4.0 to 4.5 s measured on Linux (BUG-125). Each attempt gets about
+  // nine times that for slower legs, and two attempts still end before the test's 90 s.
+  const HUNDRED_SECTIONS = { attemptMs: 40000 };
   it('pins the cap at 100 sections', () => {
     expect(adapter.MAX_PATCH_SECTIONS).toBe(CAP);
   });
@@ -485,12 +504,12 @@ describe('Codex adapter: the patch section cap (BUG-121)', () => {
   });
   it('a 100-section patch is judged as today: one run per section, in order, allowed', { timeout: 90000 }, () => {
     const dir = stubProject();
-    expect(decide(dir, applyPatch(dir, patchText(...manySections(CAP)))).decision).toBe('allow');
+    expect(decide(dir, applyPatch(dir, patchText(...manySections(CAP))), {}, HUNDRED_SECTIONS).decision).toBe('allow');
     expect(recorded(dir).map(shape)).toEqual(Array.from({ length: CAP }, (_, i) => ['Write', join(dir, `s${i}.txt`)]));
   });
   it('a 100-section patch denied at its last section names that file', { timeout: 90000 }, () => {
     const dir = stubProject();
-    const res = decide(dir, applyPatch(dir, patchText(...manySections(CAP - 1), '*** Add File: denied.txt', '+y')));
+    const res = decide(dir, applyPatch(dir, patchText(...manySections(CAP - 1), '*** Add File: denied.txt', '+y')), {}, HUNDRED_SECTIONS);
     expect(res.decision).toBe('deny');
     expect(res.reason.startsWith(`code-conductor on Codex: the patch is blocked at ${join(dir, 'denied.txt')}:`)).toBe(true);
     expect(recorded(dir)).toHaveLength(CAP);
@@ -539,8 +558,8 @@ function forced(dir, call, platform, env = {}) {
   const script = `import { outputFor } from ${JSON.stringify(url)};\n` +
     `import { readFileSync } from 'node:fs';\n` +
     `process.stdout.write(outputFor(readFileSync(0, 'utf8'), ${JSON.stringify(platform)}));`;
-  return spawnSync(process.execPath, ['--input-type=module', '-e', script], {
-    cwd: dir, input: JSON.stringify(call), encoding: 'utf8', timeout: 60000, env: codexEnv(env),
+  return spawnWatched(process.execPath, ['--input-type=module', '-e', script], {
+    cwd: dir, input: JSON.stringify(call), encoding: 'utf8', env: codexEnv(env), ...watched(dir),
   });
 }
 const forcedDecision = (dir, call, platform, env) => decisionOf(forced(dir, call, platform, env));
@@ -926,8 +945,8 @@ describe('Codex roles: bounded reads (FEAT-089, AC5)', () => {
       symlinkSync(dir, link);
       const cwd = cwdAt === 'link' ? link : dir;
       const payload = { tool_name: 'Bash', tool_input: { command }, cwd, agent_type: 'audit', conductor_shell: 'posix', session_id: ROOT_SESSION };
-      const res = spawnSync(process.execPath, [join(dir, '.claude', 'hooks', 'pre-tool-use.mjs')], {
-        cwd: dir, input: JSON.stringify(payload), encoding: 'utf8', timeout: 60000, env: codexEnv({ CLAUDE_PROJECT_DIR: link }),
+      const res = spawnWatched(process.execPath, [join(dir, '.claude', 'hooks', 'pre-tool-use.mjs')], {
+        cwd: dir, input: JSON.stringify(payload), encoding: 'utf8', env: codexEnv({ CLAUDE_PROJECT_DIR: link }), ...watched(link),
       });
       return decisionOf(res);
     }

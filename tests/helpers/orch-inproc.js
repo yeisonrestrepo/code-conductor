@@ -6,14 +6,25 @@ import { Worker, MessageChannel, receiveMessageOnPort, isMainThread } from 'node
 
 let session;
 
-function start() {
+const WORKER_URL = new URL('./orch-inproc-worker.mjs', import.meta.url);
+// Below the 30 s test limit, so the report, not vitest's generic timeout, is what a hang leaves (BUG-125).
+export const WAIT_MS = 25000;
+
+function start(workerUrl) {
   const signal = new SharedArrayBuffer(4);
   const { port1, port2 } = new MessageChannel();
-  const worker = new Worker(new URL('./orch-inproc-worker.mjs', import.meta.url), {
+  const worker = new Worker(workerUrl, {
     workerData: { signal, port: port2 }, transferList: [port2],
   });
   worker.unref();
-  return { worker, port: port1, flag: new Int32Array(signal) };
+  return { worker, workerUrl, port: port1, flag: new Int32Array(signal) };
+}
+
+// A stuck worker is dropped, so its late answer can never be read as another call's result (BUG-125).
+function dropSession() {
+  session.worker.terminate();
+  session.port.close();
+  session = undefined;
 }
 
 // os.homedir() reads the OS environment, which only a process's main thread can change; under the
@@ -24,17 +35,20 @@ function pointHomeAt(env) {
   process.env.USERPROFILE = env.USERPROFILE;
 }
 
-export function orchInProcess(script, args, { cwd, env, input = '' }) {
-  session ??= start();
+export function orchInProcess(script, args, { cwd, env, input = '', workerUrl = WORKER_URL, waitMs = WAIT_MS }) {
+  if (session && session.workerUrl.href !== workerUrl.href) dropSession();
+  session ??= start(workerUrl);
   const saved = { HOME: process.env.HOME, USERPROFILE: process.env.USERPROFILE };
   pointHomeAt(env);
   try {
     Atomics.store(session.flag, 0, 0);
     session.worker.postMessage({ script, args, cwd, env, input });
-    Atomics.wait(session.flag, 0, 0, 60000);
+    const started = Date.now();
+    Atomics.wait(session.flag, 0, 0, waitMs);
     const msg = receiveMessageOnPort(session.port);
-    if (!msg) throw new Error(`orchInProcess: no answer for ${args.join(' ')}`);
-    return msg.message;
+    if (msg) return msg.message;
+    dropSession();
+    throw new Error(`in-process verb hung: orchestrate ${args.join(' ')} | cwd ${cwd} | no answer after ${Date.now() - started} ms; the worker was terminated`);
   } finally {
     for (const [key, value] of Object.entries(saved)) {
       if (value === undefined) delete process.env[key];

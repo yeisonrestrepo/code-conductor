@@ -218,8 +218,8 @@ Per CI leg (`tools/skip-baseline.json` keys unchanged; no new skip on any leg):
 - Test: `tests/helpers/spawn-watch.test.js`
 - Create: `tests/helpers/spawn-watch.js`
 
-- [ ] [T-001] Task 1: the helper and its tests
-  - [ ] [T-001-A] Create `tests/helpers/spawn-watch.test.js`, verbatim:
+- [X] [T-001] Task 1: the helper and its tests
+  - [X] [T-001-A] Create `tests/helpers/spawn-watch.test.js`, verbatim:
 
     ```js
     // BUG-125: spawnWatched bounds every attempt, reports a hang with the process, its signal and its output, and runs a
@@ -317,11 +317,11 @@ Per CI leg (`tools/skip-baseline.json` keys unchanged; no new skip on any leg):
     ```
 
     Depends on nothing.
-  - [ ] [T-001-B] Run `npx vitest run tests/helpers/spawn-watch.test.js`. Expected: the file fails to load, 0 tests
+  - [X] [T-001-B] Run `npx vitest run tests/helpers/spawn-watch.test.js`. Expected: the file fails to load, 0 tests
     run (Test predictions). Any other result halts the task. Depends on T-001-A.
-  - [ ] [T-001-C] Create `tests/helpers/spawn-watch.js` with Decision 1's content, verbatim. Depends on T-001-B.
-  - [ ] [T-001-D] Run `npx vitest run tests/helpers/spawn-watch.test.js`. Expected: 7 passed. Depends on T-001-C.
-  - [ ] [T-001-E] `git add tests/helpers/spawn-watch.js tests/helpers/spawn-watch.test.js`, then
+  - [X] [T-001-C] Create `tests/helpers/spawn-watch.js` with Decision 1's content, verbatim. Depends on T-001-B.
+  - [X] [T-001-D] Run `npx vitest run tests/helpers/spawn-watch.test.js`. Expected: 7 passed. Depends on T-001-C.
+  - [X] [T-001-E] `git add tests/helpers/spawn-watch.js tests/helpers/spawn-watch.test.js`, then
     `git add -u docs/superpowers/plans/2026-12-18-bug125-intermittent-child-process-hang-in-the-second.md` (tracked
     since T-000). Depends on T-001-A to T-001-D.
 
@@ -334,8 +334,8 @@ Per CI leg (`tools/skip-baseline.json` keys unchanged; no new skip on any leg):
 - Create: `tests/helpers/retry-log.js`
 - Modify: `vitest.config.js`
 
-- [ ] [T-002] Task 2: retry and log
-  - [ ] [T-002-A] Create `tests/helpers/retry-on-hang.test.js`, verbatim:
+- [X] [T-002] Task 2: retry and log
+  - [X] [T-002-A] Create `tests/helpers/retry-on-hang.test.js`, verbatim:
 
     ```js
     // BUG-125, AC11 and AC12: the config's own retry (no per-test override) reruns a test once only when it hung or
@@ -382,7 +382,7 @@ Per CI leg (`tools/skip-baseline.json` keys unchanged; no new skip on any leg):
     ```
 
     Depends on T-001-E.
-  - [ ] [T-002-B] Create `tests/scripts/orchestrate-retry.test.js`, verbatim:
+  - [X] [T-002-B] Create `tests/scripts/orchestrate-retry.test.js`, verbatim:
 
     ```js
     // BUG-125: the retry cases of tests/helpers/retry-on-hang.test.js, registered again here so they run in the
@@ -391,12 +391,12 @@ Per CI leg (`tools/skip-baseline.json` keys unchanged; no new skip on any leg):
     ```
 
     Depends on T-002-A.
-  - [ ] [T-002-C] Run `npx vitest run tests/helpers/retry-on-hang.test.js` and
+  - [X] [T-002-C] Run `npx vitest run tests/helpers/retry-on-hang.test.js` and
     `npx vitest run tests/scripts/orchestrate-retry.test.js`. Expected: 3 failed and 2 passed in each, with the states
     the Test predictions table names. Any other result halts the task. Depends on T-002-B.
-  - [ ] [T-002-D] Create `tests/helpers/retry-on-hang.js` (Decision 2) and `tests/helpers/retry-log.js` (Decision 3),
+  - [X] [T-002-D] Create `tests/helpers/retry-on-hang.js` (Decision 2) and `tests/helpers/retry-log.js` (Decision 3),
     verbatim. Depends on T-002-C.
-  - [ ] [T-002-E] Modify `vitest.config.js` (Decision 4): add `import { RETRY } from './tests/helpers/retry-on-hang.js'`
+  - [X] [T-002-E] Modify `vitest.config.js` (Decision 4): add `import { RETRY } from './tests/helpers/retry-on-hang.js'`
     under the `defineConfig` import; `setupFiles` becomes `['tests/helpers/gh-guard.js', 'tests/helpers/retry-log.js']`;
     under `testTimeout: 30000,` add
 
@@ -406,9 +406,9 @@ Per CI leg (`tools/skip-baseline.json` keys unchanged; no new skip on any leg):
     ```
 
     Nothing else in the file changes. Depends on T-002-D.
-  - [ ] [T-002-F] Run `npx vitest run tests/helpers/retry-on-hang.test.js tests/scripts/orchestrate-retry.test.js --reporter=default`.
+  - [X] [T-002-F] Run `npx vitest run tests/helpers/retry-on-hang.test.js tests/scripts/orchestrate-retry.test.js --reporter=default`.
     Expected: 10 passed, three cases per file marked `(retry x1)`. Depends on T-002-E.
-  - [ ] [T-002-G] `git add tests/helpers/retry-on-hang.js tests/helpers/retry-log.js tests/helpers/retry-on-hang.test.js tests/scripts/orchestrate-retry.test.js`,
+  - [X] [T-002-G] `git add tests/helpers/retry-on-hang.js tests/helpers/retry-log.js tests/helpers/retry-on-hang.test.js tests/scripts/orchestrate-retry.test.js`,
     then `git add -u vitest.config.js docs/superpowers/plans/2026-12-18-bug125-intermittent-child-process-hang-in-the-second.md`.
     Depends on T-002-A to T-002-F.
 
@@ -418,8 +418,8 @@ Per CI leg (`tools/skip-baseline.json` keys unchanged; no new skip on any leg):
 - Test: `tests/scripts/orchestrate-inproc.test.js`
 - Modify: `tests/helpers/orch-inproc.js`
 
-- [ ] [T-003] Task 3: the in-process wait
-  - [ ] [T-003-A] Create `tests/scripts/orchestrate-inproc.test.js`, verbatim:
+- [X] [T-003] Task 3: the in-process wait
+  - [X] [T-003-A] Create `tests/scripts/orchestrate-inproc.test.js`, verbatim:
 
     ```js
     // BUG-125, AC5: a verb with no answer is reported and its worker dropped, so a late answer never becomes the next
@@ -458,9 +458,9 @@ Per CI leg (`tools/skip-baseline.json` keys unchanged; no new skip on any leg):
 
     Without the reset, the second call would read the first worker's `late` answer, which has been waiting on the
     port since the pause. Depends on T-002-G.
-  - [ ] [T-003-B] Run `npx vitest run tests/scripts/orchestrate-inproc.test.js`. Expected: 1 failed (Test
+  - [X] [T-003-B] Run `npx vitest run tests/scripts/orchestrate-inproc.test.js`. Expected: 1 failed (Test
     predictions). Any other result halts the task. Depends on T-003-A.
-  - [ ] [T-003-C] Modify `tests/helpers/orch-inproc.js` (Decision 5). `start()` takes `workerUrl`, passes it to
+  - [X] [T-003-C] Modify `tests/helpers/orch-inproc.js` (Decision 5). `start()` takes `workerUrl`, passes it to
     `new Worker(workerUrl, …)` and returns it in the session object. Add, above `start()`:
 
     ```js
@@ -507,9 +507,9 @@ Per CI leg (`tools/skip-baseline.json` keys unchanged; no new skip on any leg):
     ```
 
     The header comment and `pointHomeAt` do not change. Depends on T-003-B.
-  - [ ] [T-003-D] Run `npx vitest run tests/scripts/orchestrate-inproc.test.js`. Expected: 1 passed. Depends on
+  - [X] [T-003-D] Run `npx vitest run tests/scripts/orchestrate-inproc.test.js`. Expected: 1 passed. Depends on
     T-003-C.
-  - [ ] [T-003-E] `git add tests/scripts/orchestrate-inproc.test.js`, then
+  - [X] [T-003-E] `git add tests/scripts/orchestrate-inproc.test.js`, then
     `git add -u tests/helpers/orch-inproc.js docs/superpowers/plans/2026-12-18-bug125-intermittent-child-process-hang-in-the-second.md`.
     Depends on T-003-A to T-003-D.
 
@@ -518,8 +518,8 @@ Per CI leg (`tools/skip-baseline.json` keys unchanged; no new skip on any leg):
 **Files:**
 - Modify: `tests/helpers/orchestrate-fixture.js`
 
-- [ ] [T-004] Task 4: spawns and cleanup (Decision 9)
-  - [ ] [T-004-A] Modify `tests/helpers/orchestrate-fixture.js`:
+- [X] [T-004] Task 4: spawns and cleanup (Decision 9)
+  - [X] [T-004-A] Modify `tests/helpers/orchestrate-fixture.js`:
     - line 4, `import { spawnSync } from 'node:child_process';` becomes
       `import { spawnWatched } from './spawn-watch.js';`;
     - replace the `afterEach` at lines 42 to 45 with:
@@ -546,11 +546,11 @@ Per CI leg (`tools/skip-baseline.json` keys unchanged; no new skip on any leg):
       the argument list unchanged.
 
     Depends on T-003-E.
-  - [ ] [T-004-B] Run `grep -n "spawnSync\|execFileSync" tests/helpers/orchestrate-fixture.js tests/helpers/orch-inproc.js`.
+  - [X] [T-004-B] Run `grep -n "spawnSync\|execFileSync" tests/helpers/orchestrate-fixture.js tests/helpers/orch-inproc.js`.
     Expected: no output (AC6 for these two files). Depends on T-004-A.
-  - [ ] [T-004-C] Run `npx vitest run --project orchestrate`. Expected: every file passes, 1416 tests. Depends on
+  - [X] [T-004-C] Run `npx vitest run --project orchestrate`. Expected: every file passes, 1416 tests. Depends on
     T-004-A.
-  - [ ] [T-004-D] `git add -u tests/helpers/orchestrate-fixture.js docs/superpowers/plans/2026-12-18-bug125-intermittent-child-process-hang-in-the-second.md`.
+  - [X] [T-004-D] `git add -u tests/helpers/orchestrate-fixture.js docs/superpowers/plans/2026-12-18-bug125-intermittent-child-process-hang-in-the-second.md`.
     Depends on T-004-A to T-004-C.
 
 ### Task 5: `codex-guard.test.js`
@@ -558,8 +558,8 @@ Per CI leg (`tools/skip-baseline.json` keys unchanged; no new skip on any leg):
 **Files:**
 - Modify: `tests/hooks/codex-guard.test.js`
 
-- [ ] [T-005] Task 5: every chain through `spawnWatched` (Decisions 7 and 8; line numbers are today's)
-  - [ ] [T-005-A] Modify `tests/hooks/codex-guard.test.js`:
+- [X] [T-005] Task 5: every chain through `spawnWatched` (Decisions 7 and 8; line numbers are today's)
+  - [X] [T-005-A] Modify `tests/hooks/codex-guard.test.js`:
     - delete line 2, `import { spawnSync } from 'node:child_process';`, and add
       `import { spawnWatched } from '../helpers/spawn-watch.js';` after the `codex-payloads.js` import (line 12);
     - replace `runIn` (lines 62 to 65) with:
@@ -611,17 +611,17 @@ Per CI leg (`tools/skip-baseline.json` keys unchanged; no new skip on any leg):
       becomes `spawnWatched(…, { cwd: dir, input: JSON.stringify(payload), encoding: 'utf8', env: codexEnv({ CLAUDE_PROJECT_DIR: link }), ...watched(link), })`.
 
     The relay stub's text (lines 726 to 735) is not touched. Depends on T-004-D.
-  - [ ] [T-005-B] Verify AC6 and AC7 with
+  - [X] [T-005-B] Verify AC6 and AC7 with
     `grep -n "spawnSync\|execFileSync\|spawnWatched(\|attemptMs\|timeout" tests/hooks/codex-guard.test.js`. Expected:
     `spawnSync` only on the two lines inside the relay stub's text (its import and its call); no `execFileSync`; five
     `spawnWatched(` calls, in `runIn`, `claudeStdout`, the probe, `forced` and `viaLink`, each but the probe carrying
     `watched(`; `attemptMs` only in `HUNDRED_SECTIONS` (40000, `2 × 40000 < 90000`), every other call on the default
     12000 (`2 × 12000 < 30000`); `timeout` only in the two `{ timeout: 90000 }` tests and the BUG-121 comment (today's line 472, "the Codex hook timeout"). Depends on
     T-005-A.
-  - [ ] [T-005-C] Run `npx vitest run tests/hooks/codex-guard.test.js --reporter=verbose`. Expected: all pass, 1047
+  - [X] [T-005-C] Run `npx vitest run tests/hooks/codex-guard.test.js --reporter=verbose`. Expected: all pass, 1047
     tests, the same skipped set as before; the two 100-section tests about 4 s each, recorded here as the AC9 check.
     Depends on T-005-A.
-  - [ ] [T-005-D] `git add -u tests/hooks/codex-guard.test.js docs/superpowers/plans/2026-12-18-bug125-intermittent-child-process-hang-in-the-second.md`.
+  - [X] [T-005-D] `git add -u tests/hooks/codex-guard.test.js docs/superpowers/plans/2026-12-18-bug125-intermittent-child-process-hang-in-the-second.md`.
     Depends on T-005-A to T-005-C.
 
 ### Task 6: the plugins timing assertion
@@ -629,61 +629,61 @@ Per CI leg (`tools/skip-baseline.json` keys unchanged; no new skip on any leg):
 **Files:**
 - Modify: `tests/installer/plugins.test.js`
 
-- [ ] [T-006] Task 6: room for a loaded leg (Decision 10)
-  - [ ] [T-006-A] Modify `tests/installer/plugins.test.js` in "bounds a hanging CLI by the injected timeout": line 453
+- [X] [T-006] Task 6: room for a loaded leg (Decision 10)
+  - [X] [T-006-A] Modify `tests/installer/plugins.test.js` in "bounds a hanging CLI by the injected timeout": line 453
     `setTimeout(() => {}, 5000);` becomes `setTimeout(() => {}, 30000);`, line 456 `toBeLessThan(3000)` becomes
     `toBeLessThan(15000)`. Nothing else changes (AC13). Depends on T-005-D.
-  - [ ] [T-006-B] Run `npx vitest run tests/installer/plugins.test.js -t "bounds a hanging CLI" --reporter=verbose`,
+  - [X] [T-006-B] Run `npx vitest run tests/installer/plugins.test.js -t "bounds a hanging CLI" --reporter=verbose`,
     then the whole file. Expected: passes, its duration far below 15000 ms (report it), and the whole file passes.
     Depends on T-006-A.
-  - [ ] [T-006-C] `git add -u tests/installer/plugins.test.js docs/superpowers/plans/2026-12-18-bug125-intermittent-child-process-hang-in-the-second.md`.
+  - [X] [T-006-C] `git add -u tests/installer/plugins.test.js docs/superpowers/plans/2026-12-18-bug125-intermittent-child-process-hang-in-the-second.md`.
     Depends on T-006-A and T-006-B.
 
 ### Task 7: verification and the build commit
 
-- [ ] [T-007] Task 7: verify and commit
-  - [ ] [T-007-A] AC14: `grep -n "removeOrLeave\|maxRetries" tests/helpers/orchestrate-fixture.js`. Expected: the
+- [X] [T-007] Task 7: verify and commit
+  - [X] [T-007-A] AC14: `grep -n "removeOrLeave\|maxRetries" tests/helpers/orchestrate-fixture.js`. Expected: the
     `RM` constant with `maxRetries: 5`, the `try` in `removeOrLeave`, and its two calls in `afterEach`. Depends on
     T-006-C.
-  - [ ] [T-007-B] Run `npx vitest list --project default tests/helpers` and
+  - [X] [T-007-B] Run `npx vitest list --project default tests/helpers` and
     `npx vitest list --project orchestrate tests/scripts/orchestrate-retry.test.js tests/scripts/orchestrate-inproc.test.js`.
     Expected: `spawn-watch.test.js` (7) and `retry-on-hang.test.js` (5) under `default`; `orchestrate-retry.test.js`
     (5) and `orchestrate-inproc.test.js` (1) under `orchestrate`; neither orchestrate file under `default`. Depends on
     T-006-C.
-  - [ ] [T-007-C] AC12 in the log: create a throwaway `tests/helpers/bug125-log-probe.test.js` holding one test that
+  - [X] [T-007-C] AC12 in the log: create a throwaway `tests/helpers/bug125-log-probe.test.js` holding one test that
     throws `child process hung: probe` on its first run only, run it with
     `npx vitest run tests/helpers/bug125-log-probe.test.js --reporter=default`, and check the output shows
     `rerunning after a hang: tests/helpers/bug125-log-probe.test.js > … | child process hung: probe` under the test's
     `stderr |` header and `(retry x1)`. Then delete the file. Expected: the line is printed and the file is gone.
     Depends on T-006-C.
-  - [ ] [T-007-D] AC10: `git diff --stat origin/main -- project-template scripts lib bin .claude .github tools`.
+  - [X] [T-007-D] AC10: `git diff --stat origin/main -- project-template scripts lib bin .claude .github tools`.
     Expected: empty. Depends on T-006-C.
-  - [ ] [T-007-E] `git status --short`. Expected: only the files of Tasks 1 to 6 and the plan. Depends on T-007-C.
-  - [ ] [T-007-F] Run `npm test`. Expected: exit 0, no failure, the same skipped set as before, 6310 tests in
+  - [X] [T-007-E] `git status --short`. Expected: only the files of Tasks 1 to 6 and the plan. Depends on T-007-C.
+  - [X] [T-007-F] Run `npm test`. Expected: exit 0, no failure, the same skipped set as before, 6310 tests in
     `default` and 1416 in `orchestrate`. Depends on T-007-A to T-007-E.
-  - [ ] [T-007-G] `git add -u docs/superpowers/plans/2026-12-18-bug125-intermittent-child-process-hang-in-the-second.md`.
+  - [X] [T-007-G] `git add -u docs/superpowers/plans/2026-12-18-bug125-intermittent-child-process-hang-in-the-second.md`.
     Depends on T-007-F.
-  - [ ] [T-007-H] Commit (runner):
+  - [X] [T-007-H] Commit (runner):
     `fix: report and retry once a hung child in the test helpers, rerun a hung or timed-out test once [BUG-125]`.
     Depends on T-007-G.
 
 ## Test list
 
-- [ ] [T-101] `tests/helpers/spawn-watch.test.js` (Task 1): a never-ending child throws a report with `child process
+- [X] [T-101] `tests/helpers/spawn-watch.test.js` (Task 1): a never-ending child throws a report with `child process
   hung:`, the file, the pid, `killed by SIGTERM`, the elapsed ms and stderr `started` (AC1); a child hung once is run
   again and returns status 0 with one report (AC2); hung twice throws two reports (AC3); exit 3 and a missing file
   come back as `spawnSync` returns them, no report, the first run once (AC4); `beforeRetry` restores the record and
   is called once, and never without a hang (AC8).
-- [ ] [T-102] `tests/helpers/retry-on-hang.test.js` (Task 2, `default`): hung once passes in 2 runs, hung twice fails
+- [X] [T-102] `tests/helpers/retry-on-hang.test.js` (Task 2, `default`): hung once passes in 2 runs, hung twice fails
   in 2 runs, returned after its limit passes in 2 runs, an assertion failure runs once (AC11); the rerun line of the
   first case names the test and the first error line, and the assertion case leaves none (AC12).
-- [ ] [T-103] `tests/scripts/orchestrate-retry.test.js` (Task 2, `orchestrate`): the same cases, under the forks pool
+- [X] [T-103] `tests/scripts/orchestrate-retry.test.js` (Task 2, `orchestrate`): the same cases, under the forks pool
   (AC11, AC12).
-- [ ] [T-104] `tests/scripts/orchestrate-inproc.test.js` (Task 3): a verb with no answer throws `in-process verb hung:`
+- [X] [T-104] `tests/scripts/orchestrate-inproc.test.js` (Task 3): a verb with no answer throws `in-process verb hung:`
   with the args and the elapsed time, and the next call gets a new worker's answer, not the late one (AC5).
-- [ ] [T-105] `tests/installer/plugins.test.js` (Task 6): the 30000 ms stub returns in under 15000 ms with the 300 ms
+- [X] [T-105] `tests/installer/plugins.test.js` (Task 6): the 30000 ms stub returns in under 15000 ms with the 300 ms
   injected timeout (AC13).
-- [ ] [T-106] Checked in steps, not by a test: AC6 (T-004-B, T-005-B), AC7 (T-005-B), AC9 (Decision 8, T-005-C), AC10
+- [X] [T-106] Checked in steps, not by a test: AC6 (T-004-B, T-005-B), AC7 (T-005-B), AC9 (Decision 8, T-005-C), AC10
   (T-007-D, T-007-F), AC14 (T-007-A).
 
 ## Commit order
