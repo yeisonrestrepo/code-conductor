@@ -52,7 +52,31 @@ describe('Codex-only install layout (FEAT-085)', () => {
     expect(existsSync(join(project, '.conductor', 'memory', 'project.md'))).toBe(true);
     expect(existsSync(join(project, '.conductor', 'memory', 'context-threshold.txt'))).toBe(true);
     expect(existsSync(join(project, '.agents', 'skills', 'cc-checkpoint', 'SKILL.md'))).toBe(true);
+    expect(lstatSync(join(project, '.codex', 'logs')).isDirectory()).toBe(true);
     expect(out.warned).toEqual([]);
+  });
+
+  // BUG-127: the hooks log in .codex/logs/, which the sandboxed agent cannot write; nothing is created through a link.
+  it.skipIf(!CAN_SYMLINK)('creates nothing through a link at .codex/logs and says so (BUG-127)', () => {
+    const outside = tempDir('cc-outside-');
+    writeFileSync(join(outside, 'sentinel.txt'), 'MINE\n');
+    mkdirSync(join(project, '.codex'));
+    symlinkSync(outside, join(project, '.codex', 'logs'), 'junction');
+    const before = tree(outside);
+    const out = capture();
+    deployProject(ROOT, project, { ...out.opts, codex: true });
+    expect(tree(outside)).toEqual(before);
+    expect(out.warned).toContain('code-conductor: skipping .codex/logs — .codex/logs is a symlink; nothing was written through it');
+  });
+
+  it('leaves the logs of an earlier install in .conductor/ where they are (BUG-127)', () => {
+    deployProject(ROOT, project, { ...capture().opts, codex: true });
+    mkdirSync(join(project, '.conductor', 'logs'), { recursive: true });
+    writeFileSync(join(project, '.conductor', 'logs', 'verbosity-hook.log'), 'OLD\n');
+    writeFileSync(join(project, '.conductor', '.flow-events.jsonl'), '{"old":1}\n');
+    deployProject(ROOT, project, { ...capture().opts, codex: true });
+    expect(read('.conductor', 'logs', 'verbosity-hook.log')).toBe('OLD\n');
+    expect(read('.conductor', '.flow-events.jsonl')).toBe('{"old":1}\n');
   });
 
   it('writes the guard and scripts as renders of the one shipped source', () => {
@@ -114,8 +138,11 @@ describe('Codex-only install layout (FEAT-085)', () => {
     const lines = read('.gitignore').replace(/\r/g, '').split('\n');
     expect(lines).toEqual(expect.arrayContaining(['.conductor/*', '!.conductor/memory/', '.conductor/memory/turn-count.txt']));
     expect(lines).not.toContain('.conductor/');
+    expect(lines).toContain('.codex/logs/');
     const git = (args) => spawnSync('git', args, { cwd: project, encoding: 'utf8' });
     if (git(['init', '-q']).status !== 0) return;
+    expect(git(['check-ignore', '-q', '.codex/logs/verbosity-hook.log']).status).toBe(0);
+    expect(git(['check-ignore', '-q', '.codex/hooks/pre-tool-use.mjs']).status).toBe(1);
     expect(git(['check-ignore', '-q', '.conductor/memory/project.md']).status).toBe(1);
     expect(git(['check-ignore', '-q', '.conductor/memory/turn-count.txt']).status).toBe(0);
     expect(git(['check-ignore', '-q', '.conductor/cache.db']).status).toBe(0);
@@ -196,7 +223,7 @@ describe('Codex-only install layout (FEAT-085)', () => {
       deployProject(ROOT, project, { ...capture().opts, codex: true });
       for (const name of LOCAL_ONLY) expect(git.ignored(`.conductor/memory/${name}`), `${name}, install ${round}`).toBe(true);
       for (const name of ['project.md', 'release-profile.json', 'conductor-version.md']) expect(git.ignored(`.conductor/memory/${name}`), `${name}, install ${round}`).toBe(false);
-      for (const rel of ['.conductor/logs/verbosity-hook.log', '.conductor/cache.db', '.conductor/.flow-events.jsonl', '.conductor/session-id']) expect(git.ignored(rel), rel).toBe(true);
+      for (const rel of ['.conductor/logs/verbosity-hook.log', '.conductor/cache.db', '.conductor/.flow-events.jsonl', '.conductor/session-id', '.codex/logs/verbosity-hook.log', '.codex/logs/.flow-events.jsonl']) expect(git.ignored(rel), rel).toBe(true);
       first ??= read('.gitignore');
     }
     expect(read('.gitignore'), 'a re-install changes nothing').toBe(first);

@@ -8,13 +8,22 @@ import { toCodexPaths, isCodexOnly, codexRuntimeFiles } from '../../lib/installe
 // Code goes to .codex/ (read-only under Codex), state to .conductor/memory/ (writable).
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 
+// The text codex-runtime.mjs adds around the guard's flow-log write, and the shell hook's log folder, written out.
+const JS_LINKED_FLOW = "if ([dirname(path), path, `${path}.tmp`, join(dirname(path), '.flow-events.lock')].some((p) => lstatSync(p, { throwIfNoEntry: false })?.isSymbolicLink())) return;";
+const SH_LOGDIR = [
+  'case "${BASH_SOURCE[0]}" in',
+  '    */*|*\\\\*) _logdir="${BASH_SOURCE[0]%[/\\\\]*}/../logs" ;;',
+  '    *)        _logdir="../logs" ;;',
+  'esac',
+].join('\n');
+
 describe('toCodexPaths: the rule table (FEAT-085)', () => {
   it.each([
     ['node .claude/scripts/resume-read.mjs', 'node .codex/scripts/resume-read.mjs'],
     ['`.claude/memory/project.md`', '`.conductor/memory/project.md`'],
     ["'.claude/hooks/pre-tool-use.mjs'", "'.codex/hooks/pre-tool-use.mjs'"],
     ["import '../.claude/lib/x'", "import '../.claude/lib/x'"],
-    ['.claude/.flow-events.jsonl', '.conductor/.flow-events.jsonl'],
+    ['.claude/.flow-events.jsonl', '.codex/logs/.flow-events.jsonl'],
     ['.claude/release-profile.json', '.conductor/memory/release-profile.json'],
     ['node .claude/flow-status.mjs --detail', 'node .codex/flow-status.mjs --detail'],
     ['the PreToolUse command in `.claude/settings.json`', 'the PreToolUse command in `.codex/hooks.json`'],
@@ -24,15 +33,23 @@ describe('toCodexPaths: the rule table (FEAT-085)', () => {
     ["['.claude', 'memory', 'band-envelope.json']", "['.conductor', 'memory', 'band-envelope.json']"],
     ["join(root, '.claude', 'scripts', 'x.mjs')", "join(root, '.codex', 'scripts', 'x.mjs')"],
     ["join(ROOT, '.claude', 'hooks', 'pre-tool-use.mjs')", "join(ROOT, '.codex', 'hooks', 'pre-tool-use.mjs')"],
-    ["join(payload.cwd, '.claude', '.flow-events.jsonl')", "join(payload.cwd, '.conductor', '.flow-events.jsonl')"],
+    ["const path = join(payload.cwd, '.claude', '.flow-events.jsonl');", `const path = join(dirname(fileURLToPath(import.meta.url)), '..', 'logs', '.flow-events.jsonl'); ${JS_LINKED_FLOW}`],
     ["basename(parent) === '.claude' ? a : b", "basename(parent) === '.codex' ? a : b"],
     ["for (const marker of [RUN_FILE, '.claude'])", "for (const marker of [RUN_FILE, '.codex'])"],
     ["if (existsSync(join(dir, '.claude'))) return dir;", "if (existsSync(join(dir, '.codex'))) return dir;"],
-    ["dir === '.claude' && (file === '.flow-events.jsonl'", "dir === '.conductor' && (file === '.flow-events.jsonl'"],
+    ["dir === '.claude' && (file === '.flow-events.jsonl'", "(dir === '.conductor' || (dir === 'logs' && parts.at(-3)?.toLowerCase() === '.codex')) && (file === '.flow-events.jsonl'"],
     ["'.claude/hooks/**', 'project-template/.claude/hooks/**',", "'.codex/**', 'project-template/.claude/hooks/**',"],
     ['_mem="${CC_PROJECT_ROOT:-.}/.claude/memory"', '_mem="${CC_PROJECT_ROOT:-.}/.conductor/memory"'],
     ['_f="$_dir/.claude/memory/verbosity.md"', '_f="$_dir/.conductor/memory/verbosity.md"'],
-    ['_logdir="$HOME/.claude/logs"', '_logdir="${CC_PROJECT_ROOT:-.}/.conductor/logs"'],
+    ['_logdir="$HOME/.claude/logs"', SH_LOGDIR],
+    ['    mkdir -p "$HOME/.claude/logs" 2>/dev/null', '    _linked || mkdir -p "$_logdir" 2>/dev/null'],
+    ['find "$HOME/.claude/logs/.verbosity-fence-warned" -mmin -60', 'find "$_logdir/.verbosity-fence-warned" -mmin -60'],
+    ['if [ -e "$_logdir" ] && [ ! -d "$_logdir" ]; then', 'if _linked; then\n    echo "[verbosity-remind] not logging through a link in .codex/logs/" >&2\nelif [ -e "$_logdir" ] && [ ! -d "$_logdir" ]; then'],
+    ["const EVENTS_REL = ['.claude', '.flow-events.jsonl'];", "const EVENTS_REL = ['logs', '.flow-events.jsonl'];"],
+    ['readTail(join(workingDir(session), ...EVENTS_REL))', 'readTail(join(dirname(fileURLToPath(import.meta.url)), ...EVENTS_REL))'],
+    ["import { join, resolve } from 'node:path';", "import { dirname, join, resolve } from 'node:path';"],
+    ["import { posix, join, resolve, dirname, relative, isAbsolute, sep } from 'node:path';", "import { posix, join, resolve, dirname, relative, isAbsolute, sep } from 'node:path';\nimport { fileURLToPath } from 'node:url';"],
+    ['.claude/.flow-events.*', '.codex/logs/'],
     ["mkdirSync(join(dir, '.claude', 'memory'), { recursive: true });", "mkdirSync(join(dir, '.codex'), { recursive: true });"],
   ])('renders %s', (source, rendered) => {
     expect(toCodexPaths(source)).toBe(rendered);
@@ -52,7 +69,7 @@ describe('toCodexPaths: the rule table (FEAT-085)', () => {
   const LOCAL_ONLY = ['personal.md', 'session-snapshot.json', 'session-snapshot.md', '*.tmp'].map((n) => `.conductor/memory/${n}`);
   it('re-includes .conductor/memory/ in the managed .gitignore block, keeping the line ending', () => {
     const lf = toCodexPaths('.claude/memory/turn-count.txt\n.conductor/\n.claude/.flow-events.*\n');
-    expect(lf).toBe(`.conductor/memory/turn-count.txt\n.conductor/*\n!.conductor/memory/\n${LOCAL_ONLY.join('\n')}\n.conductor/.flow-events.*\n`);
+    expect(lf).toBe(`.conductor/memory/turn-count.txt\n.conductor/*\n!.conductor/memory/\n${LOCAL_ONLY.join('\n')}\n.codex/logs/\n`);
     expect(toCodexPaths('a\r\n.conductor/\r\nb\r\n')).toBe(`a\r\n.conductor/*\r\n!.conductor/memory/\r\n${LOCAL_ONLY.join('\r\n')}\r\nb\r\n`);
   });
 
@@ -63,6 +80,7 @@ describe('toCodexPaths: the rule table (FEAT-085)', () => {
     expect(lines).toContain('.conductor/memory/orchestrator-run.json');
     expect(lines.indexOf('!.conductor/memory/')).toBe(lines.indexOf('.conductor/*') + 1);
     expect(lines).not.toContain('.conductor/');
+    expect(lines).toContain('.codex/logs/');
     expect(text).not.toMatch(/\.claude/);
   });
 });
@@ -193,5 +211,45 @@ describe('doc-locations in the Codex render (FEAT-085)', () => {
   it('drops .claude/specs from the discovery candidates', () => {
     const rendered = render('scripts/doc-locations.mjs').replace(/\r/g, '');
     expect(rendered).toContain("export const CANDIDATE_PAIRS = [\n  { specs: 'docs/specs', plans: 'docs/plans' },");
+  });
+});
+
+// BUG-127: the hooks run outside Codex's sandbox, so their logs live in .codex/logs/, which the sandboxed agent
+// cannot write, and each hook finds that folder from its own file, never from the payload or the working folder.
+describe('the Codex-only logs live in .codex/logs/ (BUG-127)', () => {
+  it('the rendered guard keeps its flow log beside itself, never under payload.cwd (BUG-127)', () => {
+    const guard = render('project-template/.claude/hooks/pre-tool-use.mjs');
+    expect(guard).toContain("import { fileURLToPath } from 'node:url';");
+    expect(guard).toContain("const path = join(dirname(fileURLToPath(import.meta.url)), '..', 'logs', '.flow-events.jsonl'); ");
+    for (const gone of ["payload.cwd, '.", '.conductor/logs', '.conductor/.flow-events', "'.conductor', '.flow-events"]) {
+      expect(guard).not.toContain(gone);
+    }
+    expect(guard).toContain("Guard 4: .codex/logs/.flow-events.jsonl is the hook");
+  });
+
+  it('the rendered verbosity-remind.sh takes its log folder from its own path (BUG-127)', () => {
+    const hook = render('project-template/.claude/hooks/verbosity-remind.sh');
+    expect(hook).toContain(SH_LOGDIR);
+    expect(hook).toContain('for _p in "$_logdir" "$_logfile" "$_logdir/.verbosity-fence-warned"; do');
+    const assigned = hook.split('\n').filter((line) => /_logdir="/.test(line));
+    for (const line of assigned) expect(SH_LOGDIR.split('\n')).toContain(line);
+    expect(hook).not.toContain('.conductor/logs');
+    expect(hook).not.toContain('CC_PROJECT_ROOT:-.}/.conductor"');
+    expect(hook.split('"$_logdir/.verbosity-fence-warned"').length - 1).toBeGreaterThanOrEqual(2);
+  });
+
+  it('the rendered flow-status.mjs reads the flow log beside itself (BUG-127)', () => {
+    const status = render('project-template/.claude/flow-status.mjs');
+    expect(status).toContain("import { dirname, join, resolve } from 'node:path';");
+    expect(status).toContain("const EVENTS_REL = ['logs', '.flow-events.jsonl'];");
+    expect(status).toContain('readTail(join(dirname(fileURLToPath(import.meta.url)), ...EVENTS_REL))');
+    expect(status).not.toContain('join(workingDir(session)');
+    expect(status).not.toContain('.conductor');
+  });
+
+  it('the rendered cc-flow skill names .codex/logs/.flow-events.jsonl (BUG-127)', () => {
+    const skill = render('project-template/.agents/skills/cc-flow/SKILL.md');
+    expect(skill).toContain('.codex/logs/.flow-events.jsonl');
+    expect(skill).not.toContain('.conductor/.flow-events');
   });
 });

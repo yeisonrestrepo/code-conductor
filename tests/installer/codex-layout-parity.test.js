@@ -24,7 +24,7 @@ const PROTECTED = [
   ['.claude/memory/context-threshold.txt', '.conductor/memory/context-threshold.txt'],
   ['.claude/memory/turn-count.txt', '.conductor/memory/turn-count.txt'],
   ['.claude/memory/bash-scan-allowlist.txt', '.codex/bash-scan-allowlist.txt'],
-  ['.claude/.flow-events.jsonl', '.conductor/.flow-events.jsonl'],
+  ['.claude/.flow-events.jsonl', '.codex/logs/.flow-events.jsonl'],
   ['.claude/hooks/pre-tool-use.mjs', '.codex/hooks/pre-tool-use.mjs'],
   ['.claude/hooks/profile.mjs', '.codex/hooks/profile.mjs'],
   ['.claude/scripts/orchestrate.mjs', '.codex/scripts/orchestrate.mjs'],

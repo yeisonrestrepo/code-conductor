@@ -82,9 +82,10 @@ On a Codex-only install, the installer itself writes nothing to your home folder
 | `cc-*` commands and two skills | `.agents/skills/` | the same |
 | Band agents | `.codex/agents/conductor-<role>.toml` | the same |
 | Project memory, run files | `.conductor/memory/` | `.claude/memory/` |
+| Hook logs (the hook log, the flow log) | `.codex/logs/` | `~/.claude/logs/`, `.claude/.flow-events.jsonl` |
 | Guard 3 allowlist | `.codex/bash-scan-allowlist.txt` | `.claude/memory/bash-scan-allowlist.txt` |
 
-Other wiki pages name the `.claude/` paths; on a Codex-only install read them through this table. Commit `AGENTS.md`, `.gitignore`, `.agents/`, `.codex/` and `.conductor/memory/`. The installer's `.gitignore` block keeps the run files, `personal.md`, the session snapshots and `*.tmp` in that folder out of git; `project.md` and the other files there are visible.
+Other wiki pages name the `.claude/` paths; on a Codex-only install read them through this table. Commit `AGENTS.md`, `.gitignore`, `.agents/`, `.codex/` and `.conductor/memory/`. The installer's `.gitignore` block keeps the run files, `personal.md`, the session snapshots and `*.tmp` in that folder out of git; `project.md` and the other files there are visible. The block also keeps `.codex/logs/` out of git.
 
 A `CLAUDE.md` already in the project is kept. Its filled fields are copied to `AGENTS.md`, and it gains an `@AGENTS.md` import so Claude Code reads the same rules (`[BUG-118]`). Agent files of your own in `.codex/agents/` are kept too.
 
@@ -170,8 +171,9 @@ Limits that come from Codex. Its documentation was read again on 2026-12-18, whe
 
 Limits of this project's support:
 
-- **Not run in a live Codex session yet:** a whole `cc-orchestrate` run by a real model, the counter reset after a real compaction, and denials by Guards 1, 2, 4, 5 and 6. macOS has not been measured.
+- **Not run in a live Codex session yet:** a whole `cc-orchestrate` run by a real model, the counter reset after a real compaction, and denials by Guards 1, 2, 4, 5 and 6, a sandboxed agent trying to write in, move or replace with a link `.codex/logs/` (on Linux and on Windows), and whether the hooks' log writes make Codex ask to trust them again. macOS has not been measured.
 - **Guard warnings are not tested.** The adapter passes a warning on to Codex, except for a patch of several files; whether Codex shows it has not been checked.
 - **MCP tools in the main session are not inspected.** They pass; for a band agent they are blocked.
 - **With `--claude`, the guard sits in `.claude/`**, a folder the agent can edit. On a Codex-only install it sits in `.codex/`, which Codex's sandbox protects by default ([openai/codex#19846](https://github.com/openai/codex/pull/19846)); this was not tested here.
+- **The hook logs rely on Codex's sandbox.** On a Codex-only install the hooks run outside the sandbox and write their logs in `.codex/logs/`, which the sandbox keeps read-only for the agent (`[BUG-127]`). With the sandbox turned off (`danger-full-access`, or a command approved to run unsandboxed) the agent can write anywhere, `.codex/` included, and this protection does not apply. Logs of an earlier install stay in `.conductor/`; remove them yourself.
 - **A Codex-only install does not apply `--verbosity` and does not record `--profile`.** The profile picks the text of `AGENTS.md`; the guards stay `strict`.
