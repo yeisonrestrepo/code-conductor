@@ -455,6 +455,7 @@ tests/.tmp/
 !/docs/superpowers/specs/2026-12-18-bug123-powershell-single-quotes-design.md
 !/docs/superpowers/specs/2026-12-18-bug125-intermittent-child-process-hang-in-the-second-design.md
 !/docs/superpowers/specs/2026-12-18-bug126-guard-4-does-not-recognise-windows-8-3-short-design.md
+!/docs/superpowers/specs/2026-12-18-bug127-codex-only-hook-log-writes-follow-a-symlink-design.md
 !/docs/superpowers/specs/2026-12-18-feat086-codex-support-docs-design.md
 !/docs/superpowers/specs/2026-12-18-issue538-session-id-conflict-design.md
 !/docs/superpowers/specs/pillar-3/2026-12-07-feat080-orchestration-eval-harness-design.md
