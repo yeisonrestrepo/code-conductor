@@ -548,15 +548,33 @@ export const POWERSHELL = [
   { label: 'dirname src/a.ts | cat', command: 'dirname src/a.ts | cat', verdict: 'allow' },
   { label: 'gci src | % { $_.Name }; gc a.txt -Head 5', command: 'gci src | % { $_.Name }; gc a.txt -Head 5', verdict: 'allow' },
   { label: '(gci src).Count; gc a.txt -Head 5', command: '(gci src).Count; gc a.txt -Head 5', verdict: 'allow' },
+
+  // BUG-128: PowerShell quoting
+  { label: 'Get-ChildItem "src\\" -Name', command: 'Get-ChildItem "src\\" -Name', verdict: 'allow' },
+  { label: 'Test-Path "dist\\"', command: 'Test-Path "dist\\"', verdict: 'allow' },
+  { label: 'Set-Location "C:\\Users\\me\\app\\"; git status', command: 'Set-Location "C:\\Users\\me\\app\\"; git status', verdict: 'allow' },
+  { label: 'Get-ChildItem "src', command: 'Get-ChildItem "src', verdict: 'deny', malformed: true },
+  { label: 'Write-Output "x` (backtick before the end)', command: 'Write-Output "x`', verdict: 'deny', malformed: true },
+  { label: 'Write-Output "a`"b"', command: 'Write-Output "a`"b"', verdict: 'allow' },
+  { label: 'Write-Output `"x', command: 'Write-Output `"x', verdict: 'allow' },
+  { label: 'Write-Output "a""b"', command: 'Write-Output "a""b"', verdict: 'allow' },
+  { label: 'Get-ChildItem "src\\"; Get-Content *.log', command: 'Get-ChildItem "src\\"; Get-Content *.log', verdict: 'deny', ids: ['PS1'] },
+  { label: 'Get-ChildItem "src\\" newline Get-Content *.log', command: 'Get-ChildItem "src\\"\nGet-Content *.log', verdict: 'deny', ids: ['PS1'] },
+  { label: 'cat "src\\" *.md', command: 'cat "src\\" *.md', verdict: 'deny', ids: ['P4', 'PS1'] },
+  { label: "powershell -Command \"Get-ChildItem 'src\\'; gc *.log\"", command: "powershell -Command \"Get-ChildItem 'src\\'; gc *.log\"", verdict: 'deny', ids: ['PS4'] },
 ];
 
 // Allow rows of CORPUS and DIALECT that turn deny under conductor_shell "powershell":
 // PowerShell expands a wildcard inside quotes and treats a backslash as no escape.
+// A backtick escapes and `'\''` is bash, so the last two rows end inside a string under
+// PowerShell and are denied as malformed [BUG-128].
 export const POWERSHELL_FLIPS = [
   { label: "cat '*.md' (quoted passes)", id: 'PS1' },
   { label: 'cat "*.ts" (quoted passes)', id: 'PS1' },
   { label: 'cat \\*.ts (escaped passes)', id: 'PS1' },
   { label: 'single-backslash-star safe', id: 'PS1' },
+  { label: 'single-quote: backslash then quote', malformed: true },
+  { label: 'KNOWN-FP P5: escaped backtick inside a double-quoted grep pattern, pending [BUG-043]', malformed: true },
 ];
 
 // The ONE sanctioned divergence between the two subjects, recorded in

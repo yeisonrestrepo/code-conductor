@@ -53,6 +53,7 @@ function runGuard({ command, allowlist, shell, flow = false }) {
   }
 }
 
+const MALFORMED = 'Malformed shell syntax (unclosed quote)';
 const idsOf = (reason) => (/Pattern ids: ([^.]*)\./.exec(reason)?.[1] ?? '').split(' ').filter(Boolean);
 const unixRows = [...CORPUS, ...DIALECT].filter((r) => (r.toolName ?? 'Bash') === 'Bash');
 
@@ -69,6 +70,7 @@ describe('Guard 3 PowerShell corpus (FEAT-090, AC7)', () => {
     expect(reason).toContain('Bounded alternatives in this shell: 1. Select-String');
     expect(hostTools(reason)).toBe(false);
     for (const id of row.ids ?? []) expect(idsOf(reason)).toContain(id);
+    if (row.malformed) expect(reason).toContain(MALFORMED);
   });
 });
 
@@ -84,7 +86,8 @@ describe('Guard 3 with conductor_shell over the Unix corpus (FEAT-090, AC8)', ()
     const flip = POWERSHELL_FLIPS.find((f) => f.label === row.label);
     if (flip) {
       expect(decision.permissionDecision).toBe('deny');
-      expect(idsOf(decision.permissionDecisionReason)).toContain(flip.id);
+      if (flip.malformed) expect(decision.permissionDecisionReason).toContain(MALFORMED);
+      else expect(idsOf(decision.permissionDecisionReason)).toContain(flip.id);
     } else if (row.verdict === 'allow') expect(decision).toBeNull();
     else expect(decision.permissionDecision).toBe('deny');
   });
@@ -145,5 +148,20 @@ describe('Guard 3 denial text by shell (FEAT-090)', () => {
     expect(header).toContain('Eight sanctioned exceptions exist.');
     expect(header).toContain('POWERSHELL');
     expect(header).toContain('[FEAT-090]');
+  });
+});
+
+describe('Guard 3 reads PowerShell quotes only under powershell (BUG-128)', () => {
+  const commands = [
+    'Get-ChildItem "src\\" -Name',
+    'Test-Path "dist\\"',
+    'Set-Location "C:\\Users\\me\\app\\"; git status',
+  ];
+  it.each(commands)('%s with no field or posix is malformed', (command) => {
+    for (const shell of [undefined, 'posix']) {
+      const { decision } = runGuard({ command, shell });
+      expect(decision.permissionDecision).toBe('deny');
+      expect(decision.permissionDecisionReason).toContain(MALFORMED);
+    }
   });
 });

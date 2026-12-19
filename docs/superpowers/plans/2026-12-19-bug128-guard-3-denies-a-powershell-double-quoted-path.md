@@ -95,35 +95,35 @@ The spec fixes the behavior; these are the technical choices it leaves to the pl
 
 Depends on: Task 0.
 
-- [ ] [T-001] Modify `tests/fixtures/guard3-corpus.js`, `POWERSHELL`: add a block `// BUG-128: PowerShell quoting`
+- [X] [T-001] Modify `tests/fixtures/guard3-corpus.js`, `POWERSHELL`: add a block `// BUG-128: PowerShell quoting`
   at the end of the array, after the last "must stay allowed" row, with these twelve rows (label equal to the
   command unless given; JS literals shown):
-  - [ ] [T-001-A] AC 1, verdict `allow`: `'Get-ChildItem "src\\" -Name'`, `'Test-Path "dist\\"'`,
+  - [X] [T-001-A] AC 1, verdict `allow`: `'Get-ChildItem "src\\" -Name'`, `'Test-Path "dist\\"'`,
     `'Set-Location "C:\\Users\\me\\app\\"; git status'`.
-  - [ ] [T-001-B] AC 2, verdict `deny`, `malformed: true`: `'Get-ChildItem "src'` and `'Write-Output "x`'`
+  - [X] [T-001-B] AC 2, verdict `deny`, `malformed: true`: `'Get-ChildItem "src'` and `'Write-Output "x`'`
     (label `'Write-Output "x` (backtick before the end)'`).
-  - [ ] [T-001-C] AC 3, verdict `allow`: `'Write-Output "a`"b"'`, `'Write-Output `"x'`, `'Write-Output "a""b"'`.
-  - [ ] [T-001-D] AC 4, verdict `deny`: `'Get-ChildItem "src\\"; Get-Content *.log'` with `ids: ['PS1']`;
+  - [X] [T-001-C] AC 3, verdict `allow`: `'Write-Output "a`"b"'`, `'Write-Output `"x'`, `'Write-Output "a""b"'`.
+  - [X] [T-001-D] AC 4, verdict `deny`: `'Get-ChildItem "src\\"; Get-Content *.log'` with `ids: ['PS1']`;
     `'Get-ChildItem "src\\"\nGet-Content *.log'` (label `'Get-ChildItem "src\\" newline Get-Content *.log'`) with
     `ids: ['PS1']`; `'cat "src\\" *.md'` with `ids: ['P4', 'PS1']`;
     `"powershell -Command \"Get-ChildItem 'src\\'; gc *.log\""` with `ids: ['PS4']`.
-- [ ] [T-002] Modify `tests/fixtures/guard3-corpus.js`, `POWERSHELL_FLIPS`: add
+- [X] [T-002] Modify `tests/fixtures/guard3-corpus.js`, `POWERSHELL_FLIPS`: add
   `{ label: 'single-quote: backslash then quote', malformed: true }` and
   `{ label: 'KNOWN-FP P5: escaped backtick inside a double-quoted grep pattern, pending [BUG-043]', malformed: true }`,
   and extend the comment above the array with one line: a backtick escapes and `'\''` is bash, so these two rows end
   inside a string under PowerShell and are denied as malformed [BUG-128].
-- [ ] [T-003] Modify `tests/hooks/guard3-powershell.test.js`:
-  - [ ] [T-003-A] Add `const MALFORMED = 'Malformed shell syntax (unclosed quote)';` next to the other constants.
-  - [ ] [T-003-B] In the `POWERSHELL` corpus test, after the `ids` loop: `if (row.malformed) expect(reason).toContain(MALFORMED);`.
-  - [ ] [T-003-C] In the `powershell: %s` flip test, inside `if (flip)`: keep the deny assertion, then
+- [X] [T-003] Modify `tests/hooks/guard3-powershell.test.js`:
+  - [X] [T-003-A] Add `const MALFORMED = 'Malformed shell syntax (unclosed quote)';` next to the other constants.
+  - [X] [T-003-B] In the `POWERSHELL` corpus test, after the `ids` loop: `if (row.malformed) expect(reason).toContain(MALFORMED);`.
+  - [X] [T-003-C] In the `powershell: %s` flip test, inside `if (flip)`: keep the deny assertion, then
     `if (flip.malformed) expect(decision.permissionDecisionReason).toContain(MALFORMED);` else the existing
     `idsOf(…)` assertion on `flip.id`.
-  - [ ] [T-003-D] Add a `describe('Guard 3 reads PowerShell quotes only under powershell (BUG-128)')` with one
+  - [X] [T-003-D] Add a `describe('Guard 3 reads PowerShell quotes only under powershell (BUG-128)')` with one
     `it.each` over the three AC 1 commands: for `shell` in `[undefined, 'posix']`, the decision is `deny` and the
     reason contains `MALFORMED` (AC 5).
-- [ ] [T-004] Modify `tests/hooks/guard3-port.test.js:121`: the pinned line becomes
+- [X] [T-004] Modify `tests/hooks/guard3-port.test.js:121`: the pinned line becomes
   `"const masked = g3Scan('mask', chomped, shell).result.split('\\n').join(';');"` (Decision 5).
-- [ ] [T-005] Red run: `npx vitest run tests/hooks/guard3-powershell.test.js tests/hooks/guard3-port.test.js`.
+- [X] [T-005] Red run: `npx vitest run tests/hooks/guard3-powershell.test.js tests/hooks/guard3-port.test.js`.
   Predicted: 730 tests (715 today + 15), **11 failed, 719 passed**. The full match set of the filter:
   - fail (8 corpus rows, today denied as malformed): the three AC 1 rows, `Write-Output "a`"b"`,
     `Write-Output `"x`, both AC 4 PS1 rows, `cat "src\" *.md`;
@@ -141,46 +141,46 @@ Depends on: Task 0.
 
 Depends on: Task 1.
 
-- [ ] [T-006] Modify `project-template/.claude/hooks/pre-tool-use.mjs`, `g3Scan`: the signature, `ps` and `esc`
+- [X] [T-006] Modify `project-template/.claude/hooks/pre-tool-use.mjs`, `g3Scan`: the signature, `ps` and `esc`
   (Decision 1) and the header comment lines (Decision 2).
-- [ ] [T-007] Same file, `g3Scan` `UNQUOTED` branch: the two `!ps &&` guards and `ch === esc` (Decision 1).
-- [ ] [T-008] Same file, `g3Scan` `DOUBLE_QUOTED || LOCALE_QUOTED` branch: `ch === esc` (Decision 1).
-- [ ] [T-009] Same file, `g3PsNested`: `g3Scan('mask', inner, 'powershell')` (Decision 4).
-- [ ] [T-010] Same file, `guard3BashScan`: `const shell`, the two scans and the PowerShell branch (Decision 3).
-- [ ] [T-011] Modify `.claude/hooks/pre-tool-use.mjs`: apply the same edits as T-006 to T-010 with the Edit tool
+- [X] [T-007] Same file, `g3Scan` `UNQUOTED` branch: the two `!ps &&` guards and `ch === esc` (Decision 1).
+- [X] [T-008] Same file, `g3Scan` `DOUBLE_QUOTED || LOCALE_QUOTED` branch: `ch === esc` (Decision 1).
+- [X] [T-009] Same file, `g3PsNested`: `g3Scan('mask', inner, 'powershell')` (Decision 4).
+- [X] [T-010] Same file, `guard3BashScan`: `const shell`, the two scans and the PowerShell branch (Decision 3).
+- [X] [T-011] Modify `.claude/hooks/pre-tool-use.mjs`: apply the same edits as T-006 to T-010 with the Edit tool
   (Bash may not write under `.claude/`), then `cmp .claude/hooks/pre-tool-use.mjs project-template/.claude/hooks/pre-tool-use.mjs`
   exits 0.
-- [ ] [T-012] Green run: the Task 1 filter. Predicted: **730 passed, 0 failed**.
+- [X] [T-012] Green run: the Task 1 filter. Predicted: **730 passed, 0 failed**.
 
 ### Task 3: verification
 
 Depends on: Task 2.
 
-- [ ] [T-013] `git diff --exit-code tests/fixtures/guard3-reference.sh` exits 0, and `git diff --stat` lists exactly
+- [X] [T-013] `git diff --exit-code tests/fixtures/guard3-reference.sh` exits 0, and `git diff --stat` lists exactly
   the two hooks, `tests/fixtures/guard3-corpus.js`, `tests/hooks/guard3-powershell.test.js`,
   `tests/hooks/guard3-port.test.js` and this plan (AC 7).
-- [ ] [T-014] `npx vitest run tests/hooks/guard3.test.js tests/installer/templates.test.js`: all pass (the Unix
+- [X] [T-014] `npx vitest run tests/hooks/guard3.test.js tests/installer/templates.test.js`: all pass (the Unix
   corpus against the reference, and the byte parity of the two hooks).
-- [ ] [T-015] Full suite: `npm test` exits 0. Predicted locally: today's count plus 15 tests, no failure. Each CI leg:
+- [X] [T-015] Full suite: `npm test` exits 0. Predicted locally: today's count plus 15 tests, no failure. Each CI leg:
   its skipped set equals its key in `tools/skip-baseline.json`, unchanged, because no new test is skipped anywhere.
 
 ### Task 4: the build commit
 
 Depends on: Task 3.
 
-- [ ] [T-016] Stage: `git add -u project-template/.claude/hooks/pre-tool-use.mjs .claude/hooks/pre-tool-use.mjs
+- [X] [T-016] Stage: `git add -u project-template/.claude/hooks/pre-tool-use.mjs .claude/hooks/pre-tool-use.mjs
   tests/fixtures/guard3-corpus.js tests/hooks/guard3-powershell.test.js tests/hooks/guard3-port.test.js
   docs/superpowers/plans/2026-12-19-bug128-guard-3-denies-a-powershell-double-quoted-path.md`.
-- [ ] [T-017] Commit: `fix: Guard 3 reads PowerShell quotes under conductor_shell powershell [BUG-128]`. This tick
+- [X] [T-017] Commit: `fix: Guard 3 reads PowerShell quotes under conductor_shell powershell [BUG-128]`. This tick
   and T-016's ride the closeout commit.
 
 ## Test List
 
-- [ ] [T-018] `tests/fixtures/guard3-corpus.js` (Task 1): twelve `POWERSHELL` rows for AC 1 to AC 4, two malformed
+- [X] [T-018] `tests/fixtures/guard3-corpus.js` (Task 1): twelve `POWERSHELL` rows for AC 1 to AC 4, two malformed
   `POWERSHELL_FLIPS` entries for AC 6.
-- [ ] [T-019] `tests/hooks/guard3-powershell.test.js` (Task 1): the malformed assertion on corpus rows (AC 2), the flip
+- [X] [T-019] `tests/hooks/guard3-powershell.test.js` (Task 1): the malformed assertion on corpus rows (AC 2), the flip
   test accepting a malformed flip (AC 6), the AC 5 rows with no field and with `posix`.
-- [ ] [T-020] `tests/hooks/guard3-port.test.js` (Task 1): the updated mask-line pin.
+- [X] [T-020] `tests/hooks/guard3-port.test.js` (Task 1): the updated mask-line pin.
 
 ## Commit Order
 
