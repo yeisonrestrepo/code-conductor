@@ -167,7 +167,7 @@ Codex runs PowerShell on Windows, so the guards judge PowerShell commands there.
 Limits that come from Codex. Its documentation was read again on 2026-12-18, when the latest release was 0.179.0:
 
 - **Trusting the hooks is manual.** Without it nothing is enforced, and a change to `.codex/hooks.json` switches the changed hooks off until you approve them. Codex loads `.codex/hooks.json` and `.codex/agents/` only in a project you trust.
-- **Some tools never reach the hooks.** Hosted tools such as web search are outside them. Text sent to a command that is already running (`write_stdin`) is not checked again.
+- **Some tools never reach the hooks.** Hosted tools such as web search are outside them. Text sent to a command that is already running (`write_stdin`) is not checked again. Since `[BUG-129]` the guard denies a call that would leave a shell or an interpreter waiting for such text, like `sh`, `bash -i`, `python`, `node`, `pwsh` or `cmd` with no script, command or input of its own. This narrows the gap and does not close it: other programs that run commands, such as `psql`, `vim` or a debugger, still take later input, and so does a shell started from a script or a variable.
 - **Hooks are a guardrail, not a security boundary.** Codex's [hooks documentation](https://developers.openai.com/codex/hooks) says so, and this project says the same about its guards.
 - **A hook cannot ask you.** Where a guard would ask in Claude Code, Codex blocks the call. This includes the `lean` profile.
 - **No sandbox per agent.** Subagents inherit the main session's sandbox and approvals.

@@ -99,6 +99,8 @@ function expectRow(row, { output, payload }) {
   const call = row.payload('/p');
   expect(payload, 'the call never reached the hook').toBeDefined();
   expect(payload.agent_type).toBe(call.agent_type);
+  // BUG-129: the hook is not told that a call asked for a terminal, so the guard judges the command alone.
+  if (call.tool_input.tty) expect(Object.keys(payload.tool_input)).toEqual(['command']);
   if (row.expect !== 'allow') {
     expectDenied(output, row.expect);
     if (row.asks) expect(output).toContain(CODEX_ASK_LINE);

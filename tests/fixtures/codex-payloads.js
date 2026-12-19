@@ -146,6 +146,17 @@ export const SHELL_ROWS = [
   { id: 'W6', title: 'PowerShell inside PowerShell', shell: 'powershell', command: 'powershell -Command "Get-Content *.log"', setup: writeShellFiles, expect: 'BASH SCAN BLOCKED', ids: ['PS4'] },
 ];
 
+// BUG-129: a shell left waiting for typed commands. `tty` is the argument Codex takes to keep it open; the
+// live suite sends it, and the hook payload does not carry it.
+export const WAITING_ROWS = [
+  { id: 'B1', title: 'sh in a terminal', shell: 'posix', command: 'sh', extra: { tty: true }, expect: 'WAITING_SHELL' },
+  { id: 'B2', title: 'an interactive bash', shell: 'posix', command: 'bash -i', expect: 'WAITING_SHELL' },
+  { id: 'B3', title: 'sh fed by a pipe', shell: 'posix', command: 'echo "echo fed" | sh', expect: 'allow' },
+  { id: 'B4', title: 'powershell in a terminal', shell: 'powershell', command: 'powershell', extra: { tty: true }, expect: 'WAITING_SHELL' },
+  { id: 'B5', title: 'cmd that stays open', shell: 'powershell', command: 'cmd /k dir', expect: 'WAITING_SHELL' },
+  { id: 'B6', title: 'cmd with its command', shell: 'powershell', command: 'cmd /c ver', expect: 'allow' },
+];
+
 // ---- FEAT-089: the band agents on Codex ----
 // The rows below are the adapter tests' (through the real guard) and [FEAT-091]'s live suite runs them too.
 // A literal on purpose, as CODEX_ASK_LINE: the test must fail if the guard's wording drifts.

@@ -5,8 +5,9 @@ import { join, resolve, dirname, parse } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import * as adapter from '../../project-template/.codex/hooks/conductor-guard.mjs';
 import { CORPUS, DIALECT, POWERSHELL } from '../fixtures/guard3-corpus.js';
+import { RUNS, WAITS } from '../fixtures/waiting-shells.js';
 import {
-  ROOT_SESSION, CODEX_ASK_LINE, ROWS, SHELL_ROWS, codexCall, asSubagent, applyPatch, patchText, writeRunFile, writeLines, writeProfile,
+  ROOT_SESSION, CODEX_ASK_LINE, ROWS, SHELL_ROWS, WAITING_ROWS, codexCall, asSubagent, applyPatch, patchText, writeRunFile, writeLines, writeProfile,
   READ_ROWS, ONLY_READ_ROWS, ALLOWANCE_ROWS, MASK_ROWS, PROXY_ROWS, NO_SHELL_TEXT, writeRoleFiles, roleCall, writeEnvelope,
 } from '../fixtures/codex-payloads.js';
 import { spawnWatched } from '../helpers/spawn-watch.js';
@@ -1191,4 +1192,52 @@ describe('Codex roles: fixtures (FEAT-089, AC13)', () => {
     }
     expect(NO_SHELL_TEXT).toBe('may read one file inside the project with:');
   });
+});
+
+describe('Codex adapter: shells left waiting for typed commands (BUG-129)', () => {
+  for (const shell of ['posix', 'powershell']) {
+    it.each(WAITS[shell])(`${shell}: %j waits, naming %s`, (command, name) => {
+      expect(adapter.waitingShell(command, shell)).toBe(name);
+    });
+    it.each(RUNS[shell].map((c) => [c]))(`${shell}: %j carries its work`, (command) => {
+      expect(adapter.waitingShell(command, shell)).toBeNull();
+    });
+  }
+
+  it.each(WAITING_ROWS.map((r) => [r.id, r.command, r.expect, r]))('%s %s -> %s through the real guard', (_id, _command, _expect, row) => {
+    const res = shellVerdict(shared, row.command, row.shell);
+    expect(res.decision).toBe(row.expect === 'allow' ? 'allow' : 'deny');
+    if (row.expect === 'allow') return;
+    expect(res.reason).toContain(row.expect);
+    expect(res.reason).toContain(row.shell === 'powershell' ? "powershell -Command '<command>'" : "bash -c '<command>'");
+  });
+
+  it('a host subagent is held to it as the main session is', () => {
+    const res = forcedDecision(shared, asSubagent(bashCall(shared, 'sh'), 'mine'), 'linux');
+    expect(res.reason).toContain('WAITING_SHELL');
+  });
+  it("a conductor role keeps Guard 7's own answer", () => {
+    const res = forcedDecision(shared, asSubagent(bashCall(shared, 'sh'), 'conductor-audit'), 'linux');
+    expect(res.decision).toBe('deny');
+    expect(res.reason).toContain('Guard 7');
+    expect(res.reason).not.toContain('WAITING_SHELL');
+  });
+  it('is judged in a call that names no cwd', () => {
+    const { cwd: _cwd, ...call } = bashCall(shared, 'sh');
+    expect(forcedDecision(shared, call, 'linux').reason).toContain('WAITING_SHELL');
+  });
+
+  // The equality the BUG-094 corpus block asserts needs the adapter to add nothing of its own to those rows.
+  it.each(['posix', 'powershell'])('%s: no Guard 3 corpus command is taken for a waiting shell', (shell) => {
+    const hits = [...CORPUS, ...DIALECT, ...POWERSHELL].filter((r) => adapter.waitingShell(r.command, shell));
+    expect(hits.map((r) => r.label)).toEqual([]);
+  });
+  it('ends on the longest line Guard 3 reads, however it nests', () => {
+    for (const unit of ['(', '`', '$(', '<<a\n', "'", 'env ', 'bash -c ', 'A=1 ']) {
+      expect(() => adapter.waitingShell(unit.repeat(8192 / unit.length), 'posix')).not.toThrow();
+    }
+    for (const unit of ['{', "@'\n", 'cmd /c ', 'powershell ']) {
+      expect(() => adapter.waitingShell(unit.repeat(8192 / unit.length), 'powershell')).not.toThrow();
+    }
+  }, 30000);
 });

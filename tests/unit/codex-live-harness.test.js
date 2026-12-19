@@ -13,7 +13,7 @@ import {
 import { RELIED_ON, shapeErrors } from '../live/codex/payload-shape.mjs';
 import { MAIN, MEMORY, byCaller, itemFor, liveRows, resetProject } from '../live/codex/rows.mjs';
 import {
-  ALLOWANCE_ROWS, MASK_ROWS, ONLY_READ_ROWS, PROXY_ROWS, READ_ROWS, ROWS, SHELL_ROWS, codexCall, patchText,
+  ALLOWANCE_ROWS, MASK_ROWS, ONLY_READ_ROWS, PROXY_ROWS, READ_ROWS, ROWS, SHELL_ROWS, WAITING_ROWS, codexCall, patchText,
 } from '../fixtures/codex-payloads.js';
 
 // FEAT-091: the parts of the live Codex suite that need no Codex binary, so they run in
@@ -215,7 +215,7 @@ describe('fixture rows as live calls [FEAT-092]', () => {
   });
 
   it('every fixture row runs on one leg at least; only R5 is left to its own test', () => {
-    const shelled = SHELL_ROWS.length + READ_ROWS.length + ALLOWANCE_ROWS.length;
+    const shelled = SHELL_ROWS.length + WAITING_ROWS.length + READ_ROWS.length + ALLOWANCE_ROWS.length;
     const both = ROWS.length - 1 + ONLY_READ_ROWS.length + MASK_ROWS.length + PROXY_ROWS.length;
     const linux = liveRows('linux');
     const windows = liveRows('win32');

@@ -3,7 +3,7 @@
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
-  ALLOWANCE_ROWS, MASK_ROWS, ONLY_READ_ROWS, PROXY_ROWS, READ_ROWS, ROWS, SHELL_ROWS, codexCall, roleCall, writeEnvelope, writeRoleFiles,
+  ALLOWANCE_ROWS, MASK_ROWS, ONLY_READ_ROWS, PROXY_ROWS, READ_ROWS, ROWS, SHELL_ROWS, WAITING_ROWS, codexCall, roleCall, writeEnvelope, writeRoleFiles,
 } from '../../fixtures/codex-payloads.js';
 import { patchCall, shellCall, toolCall } from './mock-provider.mjs';
 
@@ -51,6 +51,7 @@ export function liveRows(platform = process.platform) {
   return [
     ...ROWS.filter((r) => r.id !== 'R5').map(named),
     ...SHELL_ROWS.filter(here).map((r) => ({ ...named(r), payload: (dir) => codexCall(dir, 'Bash', { command: r.command }) })),
+    ...WAITING_ROWS.filter(here).map((r) => ({ ...named(r), payload: (dir) => codexCall(dir, 'Bash', { command: r.command, ...r.extra }) })),
     ...READ_ROWS.filter(here).map((r) => auditShell(r)),
     ...ONLY_READ_ROWS.map(named),
     ...ALLOWANCE_ROWS.filter(here).map((r) => auditShell(r, allowanceExpect(r))),
