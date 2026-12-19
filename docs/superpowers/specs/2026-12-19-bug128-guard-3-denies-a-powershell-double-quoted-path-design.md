@@ -1,6 +1,6 @@
 # BUG-128: Guard 3 reads PowerShell quotes with bash rules
 
-**Status:** Draft (pending independent review)
+**Status:** Approved 2026-12-19 by independent review (round 1)
 
 **Item:** `[BUG-128]` (issue #555), related to `[FEAT-090]` (#504). Pillar 5: infrastructure,
 ecosystem and QA.
