@@ -1,6 +1,6 @@
 # BUG-129: Codex guards miss commands typed into a running shell through write_stdin
 
-**Status:** Draft (pending independent review)
+**Status:** Approved 2026-12-19 by the owner
 
 **Item:** `[BUG-129]` (issue #554), completing the Codex guard coverage of #503, #504 and #505.
 Pillar 5: infrastructure, ecosystem and QA.
