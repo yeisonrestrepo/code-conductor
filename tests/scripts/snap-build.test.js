@@ -4,7 +4,7 @@ import { mkdtempSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { CAPS, elementLength, expectedGate } from '../../scripts/snap-contract.mjs';
+import { CAPS, V1_MAX_CHARS, elementLength, expectedGate } from '../../scripts/snap-contract.mjs';
 
 const SCRIPT = fileURLToPath(new URL('../../scripts/snap-build.mjs', import.meta.url));
 const VALIDATOR = fileURLToPath(new URL('../../scripts/snap-validate.mjs', import.meta.url));
@@ -70,6 +70,25 @@ describe('snap-build.mjs', () => {
     expect(Buffer.byteLength(r.stdout.trim(), 'utf8')).toBeLessThanOrEqual(MAX);
     expect(() => JSON.parse(r.stdout)).not.toThrow();
     expect(JSON.parse(r.stdout).v).toBe(2);
+  });
+
+  // The validator caps the file, and writeOut ends it with a newline, so a line exactly at
+  // the cap is one unit over once written, and rejected as too large.
+  it('[cap] keeps a v1 line one character under the cap, so the file validates', () => {
+    const entry = 'd'.repeat(CAPS['mem.d'][1]);
+    const lineOf = (sLen) => build(JSON.stringify({ ...base, s: 'x'.repeat(sLen), d: [entry] })).stdout.replace(/\n$/, '');
+    const pad = V1_MAX_CHARS - lineOf(1).length; // grows s until the line would sit exactly at the cap
+    const r = build(JSON.stringify({ ...base, s: 'x'.repeat(1 + pad), d: [entry] }));
+    expect(r.status).toBe(0);
+    expect(r.stdout.length).toBeLessThanOrEqual(V1_MAX_CHARS);
+    expect(validate(r.stdout.trim()).status).toBe(0);
+  });
+
+  it('[cap] keeps a v2 line one byte under the cap, so the file validates', () => {
+    const r = build(JSON.stringify({ ...base, pr: 'x'.repeat(MAX + 1000) }));
+    expect(r.status).toBe(0);
+    expect(Buffer.byteLength(r.stdout, 'utf8')).toBeLessThanOrEqual(MAX);
+    expect(validate(r.stdout.trim()).status).toBe(0);
   });
 
   it('does not split a surrogate pair at the truncation boundary', () => {

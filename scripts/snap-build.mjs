@@ -4,6 +4,12 @@ import { CAPS, PRE_PARSE_MAX_BYTES as MAX_SNAP_BYTES, V1_MAX_CHARS, V3_CAPS, MAX
 const die = (msg) => { process.stderr.write(`SNAP_BUILD_ERROR: ${msg}\n`); process.exit(1); };
 const byteLen = (s) => Buffer.byteLength(s, 'utf8');
 
+// The validator reads the file, and writeOut ends it with a newline, so a line may hold
+// one unit less than the cap: an envelope exactly at it is written one unit over and
+// rejected as too large. The validator's measure is the authority, so the writer leaves it.
+const V1_MAX_LINE_CHARS = V1_MAX_CHARS - 1;
+const MAX_LINE_BYTES = MAX_SNAP_BYTES - 1;
+
 // Async write, then exit 0 once the OS has drained it. A synchronous write to a
 // non-blocking stdout pipe throws EAGAIN on large payloads, and process.exit right
 // after an async write truncates the un-flushed tail; the drain callback avoids both.
@@ -104,7 +110,7 @@ if (pr === '' && !band) {
   // ---- v1: V1_MAX_CHARS cap, drop oldest of mem.d / ops.f ----
   const snap = { v: 1, sys, ops, mem };
   let line = JSON.stringify(snap);
-  while (line.length > V1_MAX_CHARS && (mem.d.length || ops.f.length)) {
+  while (line.length > V1_MAX_LINE_CHARS && (mem.d.length || ops.f.length)) {
     if (mem.d.length >= ops.f.length && mem.d.length) mem.d.shift();
     else ops.f.shift();
     line = JSON.stringify(snap);
@@ -115,23 +121,23 @@ if (pr === '' && !band) {
   // FEAT-034, FEAT-036, FEAT-035, FEAT-033, FEAT-032: the lowest version whose roster names the role, so every existing envelope stays byte-identical.
   const v = !band ? 2 : Object.keys(ROLES_BY_VERSION).map(Number).find((n) => ROLES_BY_VERSION[n].includes(obj.role)) ?? MAX_VERSION;
   const skeletonBytes = byteLen(JSON.stringify({ v, sys, ops, mem, pr: '' }));
-  if (skeletonBytes > MAX_SNAP_BYTES) die('skeleton exceeds cap even without prose');
+  if (skeletonBytes > MAX_LINE_BYTES) die('skeleton exceeds cap even without prose');
 
   // total serialized bytes for a candidate pr value (skeleton already counts the two empty-value quotes)
   const totalBytes = (val) => skeletonBytes + byteLen(JSON.stringify(val)) - 2;
 
   let keep = pr.length;
-  if (totalBytes(pr) > MAX_SNAP_BYTES) {
+  if (totalBytes(pr) > MAX_LINE_BYTES) {
     let lo = 0, hi = pr.length, best = 0;
     for (let i = 0; i < 64 && lo <= hi; i++) {
       const mid = (lo + hi) >> 1;
-      if (totalBytes(pr.slice(0, mid)) <= MAX_SNAP_BYTES) { best = mid; lo = mid + 1; }
+      if (totalBytes(pr.slice(0, mid)) <= MAX_LINE_BYTES) { best = mid; lo = mid + 1; }
       else hi = mid - 1;
     }
     keep = surrogateSafe(pr, best);
     // defensive fallback if the search somehow left us over cap
-    if (totalBytes(pr.slice(0, keep)) > MAX_SNAP_BYTES) {
-      keep = surrogateSafe(pr, Math.max(0, Math.floor((MAX_SNAP_BYTES - skeletonBytes - 2) / 6)));
+    if (totalBytes(pr.slice(0, keep)) > MAX_LINE_BYTES) {
+      keep = surrogateSafe(pr, Math.max(0, Math.floor((MAX_LINE_BYTES - skeletonBytes - 2) / 6)));
     }
   }
 
