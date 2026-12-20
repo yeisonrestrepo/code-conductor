@@ -1,5 +1,10 @@
 # Changelog
 
+## [2.1.1] - 2026-12-20
+
+### Fixed
+- **[BUG-133]** On Windows, `post-compact.ps1` no longer writes through a link planted in `.claude/memory`, the PowerShell half of what `[BUG-116]` fixed in `post-compact.sh`. The hook now reads the memory folder's own attributes with `Get-Item -Force` and exits without writing when they carry `ReparsePoint`, before the `Test-Path` checks that follow a junction or symlink, so a `.claude/memory` junction no longer receives `turn-count.txt` in its target. The reset count is written to a fresh `turn-count.<guid>.tmp` opened with `FileMode::CreateNew` instead of the fixed `turn-count.txt.tmp` opened with `WriteAllText`, so a planted name, such as a hard link to another file (which needs no privilege), is never opened and its target keeps its bytes; the temp file is removed on the failure path. A normal run still resets the count to `0` and leaves no `turn-count.*` temp file. Both byte-identical copies (`.claude/hooks/` and `project-template/.claude/hooks/`) change. The README Known limits line is removed. Pinned by `post-compact.ps1 leaves no turn-count temp file behind`, `post-compact.ps1 never opens a planted turn-count.txt.tmp` and `post-compact.ps1 refuses a junctioned memory directory` in `tests/hooks/context-guard.test.js`, which run on the Windows leg and are recorded as skipped on Linux in `tools/skip-baseline.json`. Landed from PR #570 (mydd7), intake of issue #571.
+
 ## [2.1.0] - 2026-12-19
 
 ### Added

@@ -4153,3 +4153,15 @@ Process notes: #566 leaves `tests/fixtures/guard3-reference.sh` unchanged pendin
 Known limits: the `[BUG-129]` and `[BUG-130]` lines are removed, since both ship closed; no open filed defect remains, and the three open dossiers are unchanged. The Codex entry now says Guard 3 narrows the running-command gap without closing it and names what the live suite runs. Residuals recorded in the CHANGELOG and the backlog, not filed: BUG-129's uncovered programs and wrappers; BUG-130's wrappers outside the list and prefixes before checks other than P4 and P7 (for example `LC_ALL=C find .` for P1).
 
 Not verified at landing: #561 reports the live suite at 178 passed on Ubuntu (WSL2) and 185 passed, 2 skipped on Windows 11 with codex-cli 0.178.0; #562 reports `tests/fitness` passing on `main` and failing on `eeaa8cd` and `a4baeb6`; #566 reports 2915 passed, 9 skipped on Windows 11; #563 reports the full suite green apart from four failures attributed to its sandbox; #567 and #574 ran only their affected files. None reproduced here. CI on the release PR is the authority; `codex-live` is not a required check.
+
+## Release: 2.1.1 patch landing 2026-12-20
+
+One PR merged since `v2.1.0`, one change. One existing id closed, no new id proposed:
+
+- BUG-133 (#570 by mydd7, `post-compact.ps1` wrote through a link planted in `.claude/memory` on Windows; issue #571). The PowerShell half of BUG-116, whose spec left the `.ps1` hooks out of scope. Both byte-identical copies of `post-compact.ps1` now read the memory folder's own attributes with `Get-Item -Force` and exit without writing on `ReparsePoint`, before the `Test-Path` checks that follow a junction or symlink; the count is written to a fresh `turn-count.<guid>.tmp` opened with `FileMode::CreateNew` (replacing the fixed `turn-count.txt.tmp` through `WriteAllText`), and the temp is removed on the failure path. Tests: three `post-compact.ps1` rows in `tests/hooks/context-guard.test.js` (no temp left behind, planted hard-linked temp never opened, junctioned memory folder refused), Windows leg only, recorded as skipped on Linux in `tools/skip-baseline.json` (commit 43601d7). The test names carry the `BUG-116` tag of the shell fix they mirror, not `BUG-133`. No spec or plan.
+
+Minted (proposed, owner-blessed at approval): none. BUG-133 was reserved by the triage of #571 and filed at intake. Reserved ids not yet on `main` (FEAT-064, FEAT-067, FEAT-069 to FEAT-074, BUG-109, BUG-110) are untouched; BUG-132 (#576) is filed open and not part of this release.
+
+Known limits: the `[BUG-133]` line is removed, since it ships closed. BUG-132 remains the open filed defect; the three open dossiers are unchanged.
+
+Not verified at landing: #570 reports the fix reproduced by hand with plain `node` and PowerShell against the fixed hook (linked file keeps its bytes, junction target stays empty, normal run resets to `0`, no temp left); the full suite was not run by the contributor. None reproduced here. The Windows leg of CI on the release PR is the authority for the three `.ps1` rows.
