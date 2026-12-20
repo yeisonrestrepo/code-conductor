@@ -1,5 +1,11 @@
 # Changelog
 
+## [2.1.1] - 2026-12-20
+
+### Fixed
+- **[BUG-132]** `readdirSafe` in `scripts/detect-stack.mjs` no longer leaves its 10-second timeout timer running after the folder is read. The timer is now held in a variable and cleared in a `finally`, so a race that settles, by an answer, an error or the timeout itself, leaves no timer behind, and a process that imports the module and calls `readdirSafe` ends as soon as the read is done instead of up to 10 seconds later. `/cc-stack`, `/cc-init` and the installer, which run the file as a script, behave as before; the script keeps its final `process.exit(0)` for a read that outlives its timeout. The README Known limits line is removed. Pinned by the `readdirSafe` describe in `tests/scripts/detect-stack.test.js` (`clears its timeout once readdir settles, so no timer outlives the call`, `returns [] and warns when readdir does not answer before the timeout`), which use fake timers. Landed from PR #575 (mydd7), intake of issue #576.
+- **[BUG-133]** On Windows, `post-compact.ps1` no longer writes through a link planted in `.claude/memory`. The hook now exits without writing when `.claude/memory` itself carries the `ReparsePoint` attribute (a junction or symbolic link), read with `Get-Item` before the `Test-Path` checks, which follow a link; and it writes the reset count to a fresh `turn-count.<guid>.tmp` opened with `FileMode::CreateNew` instead of the fixed `turn-count.txt.tmp` opened with `WriteAllText`, so a planted or hard-linked temporary file is never opened. The temporary file is removed when the write fails. Both copies of the hook (`.claude/hooks/` and `project-template/.claude/hooks/`) change identically; this closes for the PowerShell hook what `[BUG-116]` closed for `post-compact.sh`. The README Known limits line is removed. Pinned by the `post-compact.ps1` rows of `tests/hooks/context-guard.test.js` (`resets an existing count to 0`, `leaves no turn-count temp file behind`, `never opens a planted turn-count.txt.tmp`, `refuses a junctioned memory directory`), which run on the Windows leg and are listed as skipped for the other legs in `tools/skip-baseline.json`. Landed from PR #570 (mydd7), intake of issue #571.
+
 ## [2.1.0] - 2026-12-19
 
 ### Added
