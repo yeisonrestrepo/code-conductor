@@ -1,7 +1,7 @@
 # Issue #584: check pull requests for prompt injection before an agent reads them
 
-**Status:** Proposed 2026-12-20 by an outside contributor; not approved. No id is minted yet, and no code is written
-until the owner mints one and the spec is approved.
+**Status:** Proposed 2026-12-20 by an outside contributor and approved by that contributor the same day. The owner's
+approval and the id are pending, and no code is written until both exist.
 
 **Item:** issue #584. Pillar 5: infrastructure, ecosystem and QA.
 
