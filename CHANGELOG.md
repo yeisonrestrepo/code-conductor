@@ -1,5 +1,10 @@
 # Changelog
 
+## [2.1.2] - 2026-12-20
+
+### Fixed
+- **[BUG-134]** On Windows, `context-guard.ps1` no longer writes its turn counter through a link planted at `.claude/memory/turn-count.txt.tmp`. The hook used `[System.IO.File]::WriteAllText` on that fixed name, so a hard link planted there had the linked file truncated and overwritten with the count, and `File.Replace` then left `turn-count.txt` as a second link to it. It now writes to a fresh `turn-count.<guid>.tmp` opened with `FileMode::CreateNew` through a stream disposed in a `finally`, replaces `turn-count.txt` as before (or moves the file into place when none exists), and removes the temporary file when the run fails. Both copies of the hook (`.claude/hooks/` and `project-template/.claude/hooks/`) change identically; this closes for the Windows context-guard what `[BUG-133]` closed for `post-compact.ps1`, without its junction check on `.claude/memory`. The README Known limits line is removed. Pinned by `context-guard.ps1 planted temp > never opens a planted turn-count.txt.tmp (hard link)` in `tests/hooks/context-guard.test.js`, which runs on the Windows leg and is listed as skipped for the other legs in `tools/skip-baseline.json`. Landed from PR #581 (mydd7), intake of issue #586.
+
 ## [2.1.1] - 2026-12-20
 
 ### Fixed

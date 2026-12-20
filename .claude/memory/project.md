@@ -4169,3 +4169,17 @@ Process notes: issue #576's open point is not resolved here. #575 edits `tests/s
 Known limits: the `[BUG-132]` and `[BUG-133]` lines are removed, since both ship closed; no open filed defect remains, and the three open dossiers are unchanged.
 
 Not verified at landing: #570 did not run the full suite (dependencies not installed in its checkout) and reproduced its test bodies with plain `node` and PowerShell against the fixed hook; #575 did not run the full suite either and reports isolated Node checks and identical `detect-stack.mjs` output against `HEAD` on five folders. The issue for #575 reports its test file at 53 passed on Windows 11 and its timer test failing against `main`. None reproduced here. CI on the release PR is the authority, and the `ps1` rows run only on its Windows leg.
+
+## Release: 2.1.2 patch landing 2026-12-20
+
+One PR merged since `v2.1.1`, one change. One existing id closed, no new id proposed:
+
+- BUG-134 (#581 by mydd7, `context-guard.ps1` wrote its turn counter through a link planted at `.claude/memory/turn-count.txt.tmp` on Windows; issue #586). Both copies of the hook write the count to a fresh `turn-count.<guid>.tmp` opened with `FileMode::CreateNew` through a disposed stream, replace `turn-count.txt` as before (`File.Move` when it does not exist yet), and remove the temporary file on both failure paths. No `ReparsePoint` check on `.claude/memory` was added, unlike BUG-133's `post-compact.ps1`, so a junctioned memory folder is not covered by this fix. Tests: `context-guard.ps1 planted temp > never opens a planted turn-count.txt.tmp (hard link)` in `tests/hooks/context-guard.test.js` (Windows leg), with its skipped entries in `tools/skip-baseline.json` for the two non-Windows legs, plus the existing template byte-parity row. No spec or plan.
+
+Minted (proposed, owner-blessed at approval): none. BUG-134 was reserved by the triage of #586 and filed at intake. Reserved ids not yet on `main` (FEAT-064, FEAT-067, FEAT-069 to FEAT-074, BUG-109, BUG-110) and those filed at the #584 to #587 intake (FEAT-093, FEAT-094, BUG-135) are untouched; BUG-135, the shell copy of the same hook (PR #580), stays open.
+
+Process notes: the PR's title does not carry its id, and its description says no minted id existed when it was opened; issue #586 was opened afterwards so the PR has one to reference. The PR description's claim that `project.md` records `context-guard.ps1` as still following the fixed temp name after BUG-116 matches the 1.64.3 record.
+
+Known limits: the `[BUG-134]` line is removed, since it ships closed; `[BUG-135]` remains the one open filed defect, and the three open dossiers are unchanged.
+
+Not verified at landing: #581 did not run the full suite (no installed toolchain in its checkout) and reports reading the code, `git diff --check` and the byte parity of the two hook copies. None reproduced here. CI on the release PR is the authority, and the new `ps1` row runs only on its Windows leg.
