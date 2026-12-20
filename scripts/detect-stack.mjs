@@ -35,13 +35,16 @@ export function warn(msg) { process.stderr.write(`WARN: ${msg}\n`); }
 export function stringField(value) { return typeof value === 'string' ? value : undefined; }
 
 export async function readdirSafe(dir) {
-  return Promise.race([
-    readdir(dir, { withFileTypes: true }),
-    new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), READDIR_TIMEOUT)),
-  ]).catch(err => {
+  let timer;
+  const timeout = new Promise((_, rej) => { timer = setTimeout(() => rej(new Error('timeout')), READDIR_TIMEOUT); });
+  try {
+    return await Promise.race([readdir(dir, { withFileTypes: true }), timeout]);
+  } catch (err) {
     warn(`readdir ${err.message === 'timeout' ? 'timeout' : 'error'} — skipped: ${dir}`);
     return [];
-  });
+  } finally {
+    clearTimeout(timer); // a settled race must not leave the timer holding the event loop open
+  }
 }
 
 export async function readManifest(filepath) {
@@ -678,7 +681,7 @@ async function main() {
   }
 
   process.stdout.write(JSON.stringify(output, null, 2) + '\n');
-  process.exit(0); // Required: pending readdirSafe timeouts keep the event loop alive without this
+  process.exit(0); // Required: a readdir still in flight after its timeout keeps the event loop alive without this
 }
 
 process.on('unhandledRejection', err => {
