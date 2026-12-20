@@ -1,14 +1,20 @@
 try {
   $root = if ($env:CC_PROJECT_ROOT) { $env:CC_PROJECT_ROOT } else { '.' }
   $mem  = Join-Path $root '.claude\memory'
+  # BUG-116: a link is not a memory directory. Test-Path follows one, so read its own attributes.
+  $item = Get-Item -LiteralPath $mem -Force -ErrorAction SilentlyContinue
+  if ($item -and ($item.Attributes -band [System.IO.FileAttributes]::ReparsePoint)) { exit 0 }
   if ((Test-Path $mem) -and -not (Test-Path $mem -PathType Container)) { exit 0 }
   New-Item -ItemType Directory -Force $mem -ErrorAction SilentlyContinue | Out-Null
   if (-not (Test-Path $mem -PathType Container)) { exit 0 }
 
   $target = Join-Path $mem 'turn-count.txt'
-  $tmp    = Join-Path $mem 'turn-count.txt.tmp'
+  # BUG-116: a fixed temporary name can be planted as a link; CreateNew opens a fresh file or fails.
+  $tmp    = Join-Path $mem ('turn-count.' + [guid]::NewGuid().ToString('N') + '.tmp')
   $enc    = [System.Text.UTF8Encoding]::new($false)
-  [System.IO.File]::WriteAllText($tmp, "0`n", $enc)
+  $bytes  = $enc.GetBytes("0`n")
+  $stream = [System.IO.File]::Open($tmp, [System.IO.FileMode]::CreateNew, [System.IO.FileAccess]::Write)
+  try { $stream.Write($bytes, 0, $bytes.Length) } finally { $stream.Dispose() }
   try {
     # PowerShell turns a bare $null into "" for a string argument, which Replace rejects.
     [System.IO.File]::Replace($tmp, $target, [NullString]::Value)
@@ -38,5 +44,6 @@ try {
 
   ""
 } catch {
+  if ($tmp) { Remove-Item $tmp -Force -ErrorAction SilentlyContinue }
   exit 0
 }
