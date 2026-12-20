@@ -17,7 +17,7 @@ import {
   detectSpringBoot, detectJava, detectDotNet,
   detectDb, classifyProject, detectInfraCI,
   parseMelosPackages, parseYamlList, normalizeMelosLine,
-  matchWild, stripBOM, readManifest, readText,
+  matchWild, stripBOM, readManifest, readText, readdirSafe,
 } from '../../scripts/detect-stack.mjs';
 
 const ROOT = '/proj';
@@ -293,4 +293,31 @@ describe('GLOBAL_IGNORE', () => {
   it('contains .venv',          () => expect(GLOBAL_IGNORE.has('.venv')).toBe(true));
   it('contains .turbo',         () => expect(GLOBAL_IGNORE.has('.turbo')).toBe(true));
   it('does not contain src',    () => expect(GLOBAL_IGNORE.has('src')).toBe(false));
+});
+
+// ── readdirSafe ──────────────────────────────────────────────────────────────
+describe('readdirSafe', () => {
+  it('clears its timeout once readdir settles, so no timer outlives the call', async () => {
+    vi.useFakeTimers();
+    try {
+      readdir.mockResolvedValue([]);
+      await readdirSafe(ROOT);
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('returns [] and warns when readdir does not answer before the timeout', async () => {
+    vi.useFakeTimers();
+    try {
+      readdir.mockReturnValue(new Promise(() => {}));
+      const pending = readdirSafe(ROOT);
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(await pending).toEqual([]);
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

@@ -1,6 +1,6 @@
 import { describe, it, expect, afterEach } from 'vitest'
 import { spawnSync } from 'child_process'
-import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, chmodSync, rmSync, symlinkSync, lstatSync, readdirSync } from 'fs'
+import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, chmodSync, rmSync, symlinkSync, lstatSync, readdirSync, linkSync } from 'fs'
 import { tmpdir } from 'os'
 import { join, resolve, dirname } from 'path'
 import { fileURLToPath } from 'url'
@@ -288,6 +288,7 @@ describe.skipIf(!BASH_AVAILABLE)('context-guard.sh', () => {
 
 // BUG-056: the count belongs to one session, keyed by the stdin session_id.
 const PS_HOOK_PATH = resolve(REPO_ROOT, '.claude/hooks/context-guard.ps1')
+const PC_PS_PATH = resolve(REPO_ROOT, '.claude/hooks/post-compact.ps1')
 const _psCheck = WIN32
   ? spawnSync('powershell', ['-NoProfile', '-NonInteractive', '-Command', 'exit 0'], { stdio: 'pipe', timeout: 20000 })
   : { error: true }
@@ -308,6 +309,17 @@ function runPs(cwd, input = '') {
   })
   if (r.error) throw new Error(`spawn failed: ${r.error.message}`)
   return { status: r.status ?? -1, stdout: (r.stdout ?? '').toString().replace(/\r\n/g, '\n') }
+}
+
+function runPcPs(cwd) {
+  const r = spawnSync('powershell', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', PC_PS_PATH], {
+    cwd,
+    env: { ...process.env, CC_PROJECT_ROOT: cwd },
+    stdio: 'pipe',
+    timeout: 30000,
+  })
+  if (r.error) throw new Error(`spawn failed: ${r.error.message}`)
+  return r.status ?? -1
 }
 
 const readCount = d => readFileSync(join(d, '.claude', 'memory', 'turn-count.txt'), 'utf8').trim()
@@ -359,10 +371,39 @@ describe.skipIf(!POWERSHELL_AVAILABLE)('context-guard.ps1 — session reset (BUG
 
   it('post-compact.ps1 resets an existing count to 0', () => {
     const d = mkTmp(25, 's1 42')
-    const r = spawnSync('powershell', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File',
-      resolve(REPO_ROOT, '.claude/hooks/post-compact.ps1')], { cwd: d, env: { ...process.env, CC_PROJECT_ROOT: d }, stdio: 'pipe', timeout: 30000 })
-    expect(r.status).toBe(0)
+    expect(runPcPs(d)).toBe(0)
     expect(readCount(d)).toBe('0')
+  })
+
+  it('post-compact.ps1 leaves no turn-count temp file behind (BUG-116)', () => {
+    const d = mkTmp(25, 's1 42')
+    expect(runPcPs(d)).toBe(0)
+    const left = readdirSync(join(d, '.claude', 'memory')).filter(n => n.startsWith('turn-count.'))
+    expect(left).toEqual(['turn-count.txt'])
+  })
+
+  // BUG-116: a fixed temporary name is a name someone else can plant. A hard link needs no privilege.
+  it('post-compact.ps1 never opens a planted turn-count.txt.tmp (BUG-116)', () => {
+    const d = mkTmp(25, 's1 42')
+    const victim = join(d, 'victim.txt')
+    writeFileSync(victim, 'important\n')
+    linkSync(victim, join(d, '.claude', 'memory', 'turn-count.txt.tmp'))
+    expect(runPcPs(d)).toBe(0)
+    expect(readFileSync(victim, 'utf8')).toBe('important\n')
+    expect(readCount(d)).toBe('0')
+  })
+
+  // BUG-116: Test-Path follows a junction, so the hook checks the item's own attributes first.
+  it('post-compact.ps1 refuses a junctioned memory directory (BUG-116)', () => {
+    const d = mkdtempSync(join(tmpdir(), 'cg-ps-'))
+    dirs.push(d)
+    const outside = mkdtempSync(join(tmpdir(), 'cg-out-'))
+    dirs.push(outside)
+    mkdirSync(join(d, '.claude'))
+    const made = spawnSync('cmd', ['/c', 'mklink', '/J', join(d, '.claude', 'memory'), outside], { stdio: 'pipe' })
+    expect(made.status).toBe(0)
+    expect(runPcPs(d)).toBe(0)
+    expect(readdirSync(outside)).toEqual([])
   })
 })
 
