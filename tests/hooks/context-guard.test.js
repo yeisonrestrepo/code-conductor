@@ -373,3 +373,16 @@ describe('context-guard template copies (BUG-056)', () => {
     expect(tpl.equals(live)).toBe(true)
   })
 })
+
+describe.skipIf(!POWERSHELL_AVAILABLE)('context-guard.ps1 planted temp', () => {
+  it('never opens a planted turn-count.txt.tmp (hard link)', () => {
+    const d = mkTmp(25, 's1 42')
+    const victim = join(d, 'victim.txt')
+    writeFileSync(victim, 'important\n')
+    const made = spawnSync('cmd', ['/c', 'mklink', '/H', join(d, '.claude', 'memory', 'turn-count.txt.tmp'), victim], { stdio: 'pipe' })
+    expect(made.status).toBe(0)
+    expect(runPs(d).status).toBe(0)
+    expect(readFileSync(victim, 'utf8')).toBe('important\n')
+    expect(readCount(d)).toBe('s1 43')
+  })
+})
