@@ -46,9 +46,11 @@ try {
   $line = if ($sessionId) { "$sessionId $newCount" } else { "$newCount" }
 
   $target = Join-Path $mem 'turn-count.txt'
-  $tmp    = Join-Path $mem 'turn-count.txt.tmp'
+  $tmp    = Join-Path $mem ('turn-count.' + [guid]::NewGuid().ToString('N') + '.tmp')
   $enc    = [System.Text.UTF8Encoding]::new($false)
-  [System.IO.File]::WriteAllText($tmp, "$line`n", $enc)
+  $bytes  = $enc.GetBytes("$line`n")
+  $stream = [System.IO.File]::Open($tmp, [System.IO.FileMode]::CreateNew, [System.IO.FileAccess]::Write)
+  try { $stream.Write($bytes, 0, $bytes.Length) } finally { $stream.Dispose() }
   try {
     # PowerShell turns a bare $null into "" for a string argument, which Replace rejects.
     [System.IO.File]::Replace($tmp, $target, [NullString]::Value)
@@ -73,5 +75,6 @@ try {
     "[!] CONTEXT WARNING: Turn $newCount/$critical -- consider running /cc-compact soon."
   }
 } catch {
+  if ($tmp) { Remove-Item $tmp -Force -ErrorAction SilentlyContinue }
   exit 0
 }
