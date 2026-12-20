@@ -472,6 +472,7 @@ tests/.tmp/
 !/docs/superpowers/specs/2026-12-19-bug130-guard3-reader-prefixes-design.md
 !/docs/superpowers/specs/2026-12-19-feat092-live-codex-rows-design.md
 !/docs/superpowers/specs/2026-12-19-issue572-records-guard-fork-pull-requests-design.md
+!/docs/superpowers/specs/2026-12-20-issue584-pr-injection-check-design.md
 !/docs/superpowers/specs/pillar-3/2026-12-07-feat080-orchestration-eval-harness-design.md
 # --- END tracked-surface block (BUG-042) ---
 
