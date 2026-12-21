@@ -80,10 +80,13 @@ export const scanText = (text, { allowBom = false } = {}) => text.split('\n').fl
   ...phrasesIn(line).map((rule) => warning(rule, i + 1)),
 ]);
 
+// GitHub sends CRLF for a description written on its site, and the template comes from git with LF.
+const toLf = (text) => text.replace(/\r\n/g, '\n');
+
 export function scanDescription(text, template) {
-  const known = new Set(commentsOf(template).map(([comment]) => comment));
+  const known = new Set(commentsOf(toLf(template)).map(([comment]) => comment));
   const comments = commentsOf(text)
-    .filter(([comment]) => !known.has(comment))
+    .filter(([comment]) => !known.has(toLf(comment)))
     .map(({ index }) => warning('html-comment', text.slice(0, index).split('\n').length));
   return [...scanText(text, { allowBom: true }), ...comments];
 }

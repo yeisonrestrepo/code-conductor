@@ -1,0 +1,39 @@
+name: Issue link guard
+
+# FEAT-093, with the trust model of records-guard.yml: pull_request_target runs this file from
+# the base branch, so a PR can neither edit the check nor run its own copy. No code of the PR is
+# fetched at all: its title and description come from the API, as data, with a read-only token.
+on:
+  pull_request_target:
+    branches: [main]
+    # edited: adding the minted id to the title is what gives a waiting PR its new result.
+    types: [opened, synchronize, reopened, edited]
+
+permissions:
+  contents: read
+  issues: read
+  pull-requests: read
+
+jobs:
+  issue-link-guard:
+    # Exempt, as in records-guard.yml: the owner's own PRs, and the release App's PRs on release/*
+    # and records/* branches. A skipped job counts as passed when the check is required.
+    if: github.event.pull_request.user.login != github.repository_owner && !(github.event.pull_request.user.login == 'cc-lane-bot[bot]' && (startsWith(github.event.pull_request.head.ref, 'release/') || startsWith(github.event.pull_request.head.ref, 'records/')))
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The tip of main and not the commit of the event, so that running the job again after
+          # the owner files an id reads the backlog that has it.
+          ref: main
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          # engines.node's floor, so the guard proves it needs nothing newer.
+          node-version: '20'
+      - name: Fail if the PR is not linked to an issue with a minted id
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: node tools/issue-link-guard.mjs
