@@ -80,8 +80,8 @@ flowchart LR
   end
 
   subgraph repo["code-conductor repository only: never shipped"]
-    tools["Release instruments<br/>[Node, tools/]<br/>id-ceiling, record-parity, records-guard,<br/>skip-baseline, version-gate"]
-    ci["CI workflows<br/>[GitHub Actions]<br/>test.yml, publish.yml, records-guard.yml,<br/>wiki-sync.yml"]
+    tools["Release instruments<br/>[Node, tools/]<br/>id-ceiling, issue-link-guard, record-parity,<br/>records-guard, skip-baseline, version-gate"]
+    ci["CI workflows<br/>[GitHub Actions]<br/>test.yml, publish.yml, records-guard.yml,<br/>issue-link-guard.yml, wiki-sync.yml"]
   end
 
   dev -->|"npx code-conductor --project"| cli
@@ -114,8 +114,8 @@ flowchart LR
 | **Hook processes** | Short-lived processes Claude Code starts per event. `pre-tool-use.mjs` (Guards 1–7) runs on `Read`, `Write`, `Edit`, `create_file`, `write_file`, `Bash`, `Agent` and `SendMessage`. `context-guard` (`.sh` and `.ps1`) and `verbosity-remind.sh` run on every `UserPromptSubmit`; `post-compact` (`.sh` and `.ps1`) runs after `/compact` | [Guards Reference](Guards-Reference), [C4 Components](C4-Components) |
 | **Script CLIs** | Zero-dependency Node modules the commands call: `orchestrate.mjs` (band router), `snap-build`/`snap-validate`/`snap-contract` (SNAP), `resume-read`, `conductor-db` (SQLite cache), `session-id`, `detect-stack`, `claude-md-fields`, `adopt-claude-md`, `init-wizard`, `doc-locations`, `ticket`, `security-scan`, `docs-sync`, `release`, `session-metrics`, `proxy-intent`, `requirements`, `codex-metrics` (Codex session reader), and the helpers `child-process`, `session-env` and `instructions-file` | [SNAP Protocol](SNAP-Protocol), [Orchestrator Guide](Orchestrator-Guide) |
 | **State stores** | `.claude/memory/` (`project.md` in git; `turn-count.txt`, `band-envelope.json`, `orchestrator-run.json`, `session-snapshot.json`), `.conductor/` (local-only: `cache.db`, `ticket/`), and `docs/superpowers/specs` and `plans` written by `/cc-spec` and `/cc-plan` | [Memory Architecture](Memory-Architecture) |
-| **Release instruments** `tools/` | Repository-only. `id-ceiling` has two halves: its ceiling query is run by hand before minting, and its duplicate check (no id filed twice) runs in CI on every PR through `tests/tools/repo-invariants.test.js`; `version-gate` and `record-parity` run through `tests/tools/repo-invariants.test.js`; `skip-baseline` runs in `test.yml` after the suite; `records-guard` runs in `records-guard.yml` on every pull request not opened by the owner | [Contributing](Contributing) |
-| **CI workflows** | `test.yml` (Node 20 and 24 on Ubuntu, Node 24 on Windows), `publish.yml` (on a published GitHub Release), `records-guard.yml` (on every pull request, from the base branch), `wiki-sync.yml` (on push to `main`, fail-open) | [Contributing](Contributing) |
+| **Release instruments** `tools/` | Repository-only. `id-ceiling` has two halves: its ceiling query is run by hand before minting, and its duplicate check (no id filed twice) runs in CI on every PR through `tests/tools/repo-invariants.test.js`; `version-gate` and `record-parity` run through `tests/tools/repo-invariants.test.js`; `skip-baseline` runs in `test.yml` after the suite; `records-guard` and `issue-link-guard` run in the workflows of the same names on every pull request not opened by the owner | [Contributing](Contributing) |
+| **CI workflows** | `test.yml` (Node 20 and 24 on Ubuntu, Node 24 on Windows), `publish.yml` (on a published GitHub Release), `records-guard.yml` and `issue-link-guard.yml` (on every pull request, from the base branch), `wiki-sync.yml` (on push to `main`, fail-open) | [Contributing](Contributing) |
 
 ## What runs when you type a prompt
 
