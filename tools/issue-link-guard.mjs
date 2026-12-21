@@ -27,7 +27,7 @@ const visibleText = (body) => body
 // The forms GitHub documents: #N, owner/repo#N and the URL of the issue. Another repository's
 // issue is not a link here, because its id would not be one of ours.
 export function linkedIssues(body, repository) {
-  const repo = repository.replace(/[.]/g, '\\.');
+  const repo = repository.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const link = new RegExp(`\\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?):?[ \\t]{1,4}(?:(?:${repo})?#|https://github\\.com/${repo}/issues/)(\\d{1,9})\\b`, 'gi');
   return [...new Set([...visibleText(body).matchAll(link)].map((m) => Number(m[1])))];
 }

@@ -37,6 +37,12 @@ describe('linkedIssues', () => {
     expect(linkedIssues(body, REPO)).toEqual(expected);
   });
 
+  it('reads the repository name as text, not as a pattern', () => {
+    expect(linkedIssues('Closes o/a+b.c#5', 'o/a+b.c')).toEqual([5]);
+    expect(linkedIssues('Closes o/aab.c#5', 'o/a+b.c')).toEqual([]);
+    expect(linkedIssues('Closes o/a\\d#5', 'o/a\\d')).toEqual([5]);
+  });
+
   it('finds no link in the untouched template', () => {
     expect(linkedIssues(read('.github', 'pull_request_template.md'), REPO)).toEqual([]);
   });
