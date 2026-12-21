@@ -11,6 +11,7 @@ Each instrument carries the test that pins its semantics, because an instrument 
 | `record-parity.mjs` | invariant | `tests/tools/repo-invariants.test.js` in CI, and by hand at closeout |
 | `skip-baseline.mjs` | invariant | `.github/workflows/test.yml` on every matrix leg, after the suite; the sharded Windows leg passes one `--report` per shard to its own job; report-only by hand |
 | `records-guard.mjs` | invariant | `.github/workflows/records-guard.yml` on every non-owner PR; by hand with `--base`/`--head` |
+| `issue-link-guard.mjs` | invariant | `.github/workflows/issue-link-guard.yml` on every PR except the owner's and the release App's, and again when its title or description is edited; by hand with the four variables it names when one is missing |
 | `orch-eval.mjs` | eval | a person, by hand, opt-in only; never CI, never the installer, never a hook — each run bills the runner's own Claude account via `claude -p` |
 | `orch-eval/profile-report.mjs` | eval report | a person, by hand, after an `orch-eval.mjs --profiles` run; reads a results file and writes the strict vs lean table, dispatches nothing ([FEAT-084]) |
 

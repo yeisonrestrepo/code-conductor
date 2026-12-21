@@ -22,7 +22,7 @@ When reporting a bug, include:
 2. Keep each PR focused — one feature or fix per PR.
 3. Give your branch a descriptive name: `feat/my-feature` or `fix/issue-description`.
 4. Make sure your changes work locally before submitting.
-5. Link the related issue in your PR description (e.g. `Closes #42`).
+5. Link its issue and carry its id, in the four steps of [How work enters this repository](#how-work-enters-this-repository).
 6. Open the PR against the `main` branch.
 
 The PR template will pre-fill when you open a pull request — please fill it in completely.
@@ -44,6 +44,22 @@ GitHub Issues are the inbox. An external issue or PR is a candidate, not a
 backlog item: it becomes work only when the owner mints it an id (BUG-NNN,
 FEAT-NNN, ARCH-NNN) through the repository's normal process. Until then it
 has no id, no target version, and no place in any release.
+
+The steps, in order:
+
+1. **Issue.** Open an issue that describes the defect or the need, or find the
+   one that exists.
+2. **Id from the owner.** Wait for the owner to write the id at the end of the
+   issue title, such as `[BUG-042]`. Never pick one yourself.
+3. **`Closes #N` in the description.** Write it in your pull request, with the
+   number of that issue.
+4. **Id in the title.** End the title of the pull request with the same id.
+
+You may open the pull request before step 2. The `Issue link guard` workflow
+(`tools/issue-link-guard.mjs`) stays red until the four steps are done, and its
+message says which one is missing. Adding the id to the title runs it again.
+Only the owner's PRs and the release App's PRs on `release/*` and `records/*`
+branches skip it. It runs from the base branch, so a PR cannot change it.
 
 - **Bugs:** open an issue describing the defect, or a PR referencing one.
   The owner mints the id; do not pick the next number yourself.

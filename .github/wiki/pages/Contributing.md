@@ -49,7 +49,7 @@ Tests use [vitest](https://vitest.dev/) (`"test": "vitest run"` in `package.json
 
 ## Release Instruments
 
-Release integrity is checked by five repository-only instruments in `tools/`; none ships in the npm package:
+Release integrity is checked by five repository-only instruments in `tools/`, and a sixth, `issue-link-guard.mjs`, checks how a pull request enters; none ships in the npm package:
 
 | Instrument | What it checks | Run by |
 |------------|---------------|--------|
@@ -58,5 +58,6 @@ Release integrity is checked by five repository-only instruments in `tools/`; no
 | `record-parity.mjs` | Every item the `CHANGELOG` claims has a closed backlog entry naming its version | `tests/tools/repo-invariants.test.js` in CI, and by hand at closeout |
 | `skip-baseline.mjs` | Each CI leg's exact skipped-test set matches `tools/skip-baseline.json` | `test.yml` directly, after the suite, on every leg; the Windows shards are asserted together in one job |
 | `records-guard.mjs` | A pull request leaves the owner-side records unchanged: `VERSION`, the `package.json` and `package-lock.json` root versions, the `CHANGELOG.md` release headings and the backlog's heading states and DONE lines | `records-guard.yml` on every pull request not opened by the owner |
+| `issue-link-guard.mjs` | A pull request closes an issue whose id the owner minted, and its title carries that id | `issue-link-guard.yml` on every pull request not opened by the owner, and again when its title or description is edited |
 
 `tools/README.md` also keeps the registry of retired instruments. Where these sit in the system is on [Architecture Overview](Architecture-Overview#level-2-containers).
