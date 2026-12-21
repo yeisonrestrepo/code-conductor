@@ -4153,3 +4153,35 @@ Process notes: #566 leaves `tests/fixtures/guard3-reference.sh` unchanged pendin
 Known limits: the `[BUG-129]` and `[BUG-130]` lines are removed, since both ship closed; no open filed defect remains, and the three open dossiers are unchanged. The Codex entry now says Guard 3 narrows the running-command gap without closing it and names what the live suite runs. Residuals recorded in the CHANGELOG and the backlog, not filed: BUG-129's uncovered programs and wrappers; BUG-130's wrappers outside the list and prefixes before checks other than P4 and P7 (for example `LC_ALL=C find .` for P1).
 
 Not verified at landing: #561 reports the live suite at 178 passed on Ubuntu (WSL2) and 185 passed, 2 skipped on Windows 11 with codex-cli 0.178.0; #562 reports `tests/fitness` passing on `main` and failing on `eeaa8cd` and `a4baeb6`; #566 reports 2915 passed, 9 skipped on Windows 11; #563 reports the full suite green apart from four failures attributed to its sandbox; #567 and #574 ran only their affected files. None reproduced here. CI on the release PR is the authority; `codex-live` is not a required check.
+
+## Release: 2.1.1 patch landing 2026-12-20
+
+Two PRs merged since `v2.1.0`, two changes. Two existing ids closed, no new id proposed:
+
+- BUG-132 (#575 by mydd7, `readdirSafe` in `scripts/detect-stack.mjs` left its 10-second timeout timer running after the folder was read; issue #576). The timer is held in `timer` and cleared in a `finally`, so a settled race (answer, error or timeout) leaves no timer and an importing process ends once the read is done. The script's final `process.exit(0)` stays, for a read that outlives its timeout. `/cc-stack`, `/cc-init` and the installer were not affected before and are unchanged. Tests: the `readdirSafe` describe in `tests/scripts/detect-stack.test.js` (two rows, fake timers). No spec or plan.
+
+- BUG-133 (#570 by mydd7, `post-compact.ps1` wrote through a link planted in `.claude/memory` on Windows; issue #571). Both copies of the hook exit without writing when `.claude/memory` carries `ReparsePoint` (read with `Get-Item` before the `Test-Path` checks) and write the reset count to a fresh `turn-count.<guid>.tmp` opened with `FileMode::CreateNew`, removing it on the failure path; the PowerShell half of what BUG-116 did for `post-compact.sh`. Tests: the `post-compact.ps1` rows in `tests/hooks/context-guard.test.js` (Windows leg; the PR says three are new), with their skipped entries in `tools/skip-baseline.json` for the other legs. No spec or plan.
+
+Minted (proposed, owner-blessed at approval): none. BUG-132 and BUG-133 were reserved by the triage of #576 and #571 and filed at intake. Reserved ids not yet on `main` (FEAT-064, FEAT-067, FEAT-069 to FEAT-074, BUG-109, BUG-110) are untouched.
+
+Process notes: issue #576's open point is not resolved here. #575 edits `tests/scripts/detect-stack.test.js`, which a comment in `tests/scripts/detect-stack-cli.test.js` says "must stay byte-identical (AC12)" (BUG-055); whether that rule still binds the file was not ruled on, and the owner may want to decide it at approval. Neither PR's title carries its id; #575's checklist says no minted id existed when it was opened. Three of the four `post-compact.ps1` test names in `context-guard.test.js` carry the suffix `(BUG-116)`, not `(BUG-133)`.
+
+Known limits: the `[BUG-132]` and `[BUG-133]` lines are removed, since both ship closed; no open filed defect remains, and the three open dossiers are unchanged.
+
+Not verified at landing: #570 did not run the full suite (dependencies not installed in its checkout) and reproduced its test bodies with plain `node` and PowerShell against the fixed hook; #575 did not run the full suite either and reports isolated Node checks and identical `detect-stack.mjs` output against `HEAD` on five folders. The issue for #575 reports its test file at 53 passed on Windows 11 and its timer test failing against `main`. None reproduced here. CI on the release PR is the authority, and the `ps1` rows run only on its Windows leg.
+
+## Release: 2.1.2 patch landing 2026-12-20
+
+Two PRs merged since `v2.1.1`, two changes. Two existing ids closed, no new id proposed:
+
+- BUG-134 (#581 by mydd7, `context-guard.ps1` wrote its turn counter through a link planted at `.claude/memory/turn-count.txt.tmp` on Windows; issue #586). Both copies of the hook write to a fresh `turn-count.<guid>.tmp` opened with `FileMode::CreateNew` through a disposed stream instead of `WriteAllText` on the fixed name, remove it when the run fails, and replace `turn-count.txt` as before; the `context-guard.ps1` half of what BUG-133 did for `post-compact.ps1`. Tests: `context-guard.ps1 planted temp` › `never opens a planted turn-count.txt.tmp (hard link)` in `tests/hooks/context-guard.test.js` (Windows leg), with its skipped entries in `tools/skip-baseline.json` for the other legs. No spec or plan.
+
+- BUG-135 (#580 by mydd7, `context-guard.sh` wrote its turn counter through a link planted at the same fixed name; issue #585). Both copies of the hook write to a fresh file from `mktemp "${_mem}/turn-count.XXXXXX"` and `mv -f` it over `turn-count.txt`; a failed `mktemp` or write removes the file and exits 0. Tests: `context-guard.sh never opens a planted turn-count.txt.tmp (hard link)` in `tests/hooks/context-guard.test.js`, every leg, so the skipped set does not change. No spec or plan.
+
+Minted (proposed, owner-blessed at approval): none. BUG-134 and BUG-135 were reserved by the triage of #586 and #585 and filed at intake. Reserved ids not yet on `main` (FEAT-064, FEAT-067, FEAT-069 to FEAT-074, BUG-109, BUG-110, FEAT-093, FEAT-094) are untouched.
+
+Process notes: neither PR's title carries its id; both PRs were opened before their issues, which were filed so the PRs had one to reference. Residual not filed, left to the owner: unlike `post-compact.sh` (BUG-116) and `post-compact.ps1` (BUG-133), neither `context-guard` hook refuses a `.claude/memory` that is itself a symlink or junction, so a linked memory folder still redirects where `turn-count.txt` is written; the CHANGELOG and backlog say so under "Not covered", and no id is proposed for it here. The Codex render rule at `lib/installer/codex-runtime.mjs:75`, which rewrote the fixed-name `_tmp=` line to the `mktemp` form, now matches nothing in the source, since the source carries that line already; the rendered hook is unchanged, and the rule is left in place.
+
+Known limits: the `[BUG-134]` and `[BUG-135]` lines are removed, since both ship closed; no open filed defect remains, and the three open dossiers are unchanged.
+
+Not verified at landing: neither #580 nor #581 ran the full suite (no installed toolchain in their checkouts); both report validation by reading the code, `git diff --check` and, for #581, the byte parity of the two hook copies. None reproduced here. CI on the release PR is the authority, and the `ps1` row runs only on its Windows leg.

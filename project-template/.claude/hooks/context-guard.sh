@@ -47,7 +47,7 @@ main() {
   new_count=$(( count < 99999 ? count + 1 : 99999 ))
 
   _target="${_mem}/turn-count.txt"
-  _tmp="${_mem}/turn-count.txt.tmp"
+  _tmp=$(mktemp "${_mem}/turn-count.XXXXXX" 2>/dev/null) || exit 0
   printf '%s%d\n' "${session_id:+$session_id }" "$new_count" > "$_tmp" && mv -f "$_tmp" "$_target" \
     || { rm -f "$_tmp" 2>/dev/null; exit 0; }
 

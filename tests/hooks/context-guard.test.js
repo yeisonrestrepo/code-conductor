@@ -156,6 +156,19 @@ describe.skipIf(!BASH_AVAILABLE)('context-guard.sh', () => {
     expect(left).toEqual(['turn-count.txt'])
   })
 
+  it('context-guard.sh never opens a planted turn-count.txt.tmp (hard link)', () => {
+    const outside = mkOutside()
+    const secret = join(outside, 'secret.txt')
+    writeFileSync(secret, 'secret\n')
+    const d = mkTmp(25, 42)
+    const mem = join(d, '.claude', 'memory')
+    linkSync(secret, join(mem, 'turn-count.txt.tmp'))
+    const r = runHook(d)
+    expect(r.status).toBe(0)
+    expect(readFileSync(secret, 'utf8')).toBe('secret\n')
+    expect(readFileSync(join(mem, 'turn-count.txt'), 'utf8').trim()).toBe('43')
+  })
+
   // row 7: corrupt turn-count.txt (non-numeric)
   it('corrupt turn-count.txt — resets to 0, no output', () => {
     const d = mkTmp(25)
@@ -412,5 +425,18 @@ describe('context-guard template copies (BUG-056)', () => {
     const live = readFileSync(resolve(REPO_ROOT, '.claude/hooks', name))
     const tpl = readFileSync(resolve(REPO_ROOT, 'project-template/.claude/hooks', name))
     expect(tpl.equals(live)).toBe(true)
+  })
+})
+
+describe.skipIf(!POWERSHELL_AVAILABLE)('context-guard.ps1 planted temp', () => {
+  it('never opens a planted turn-count.txt.tmp (hard link)', () => {
+    const d = mkTmp(25, 's1 42')
+    const victim = join(d, 'victim.txt')
+    writeFileSync(victim, 'important\n')
+    const made = spawnSync('cmd', ['/c', 'mklink', '/H', join(d, '.claude', 'memory', 'turn-count.txt.tmp'), victim], { stdio: 'pipe' })
+    expect(made.status).toBe(0)
+    expect(runPs(d).status).toBe(0)
+    expect(readFileSync(victim, 'utf8')).toBe('important\n')
+    expect(readCount(d)).toBe('s1 43')
   })
 })
