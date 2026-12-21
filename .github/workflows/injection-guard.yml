@@ -1,0 +1,45 @@
+name: Injection guard
+
+# FEAT-094, with the trust model of records-guard.yml: pull_request_target runs this file from
+# the base branch, so a PR can neither edit the check nor run its own copy. The PR's merge commit
+# is fetched as git data only: none of its files is written to disk, executed, installed or
+# sourced, and no secret is used.
+on:
+  pull_request_target:
+    branches: [main]
+    # edited: the title and the description can change after the check passed.
+    types: [opened, synchronize, reopened, edited]
+
+permissions:
+  contents: read
+
+jobs:
+  injection-guard:
+    # No exemption by author: a clean pull request loses nothing by being read.
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # No ref: on pull_request_target this is the base branch.
+          persist-credentials: false
+          # The commit list needs the history down to the merge base.
+          fetch-depth: 0
+      - name: Fetch the merge commit
+        env:
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: git fetch --no-tags origin "+refs/pull/$PR_NUMBER/merge:refs/pr/merge"
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          # engines.node's floor, so the guard proves it needs nothing newer.
+          node-version: '20'
+      - name: Merge ref is current
+        # A merge ref built before the PR's last push would judge old content. Re-running the
+        # job clears a red here once GitHub rebuilds the ref.
+        env:
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: test "$(git rev-parse refs/pr/merge^2)" = "$HEAD_SHA"
+      - name: Fail if the PR adds hidden characters
+        run: |
+          git show refs/pr/merge^1:tools/injection-guard.mjs > "$RUNNER_TEMP/injection-guard.mjs"
+          node "$RUNNER_TEMP/injection-guard.mjs" --base refs/pr/merge^1 --head refs/pr/merge

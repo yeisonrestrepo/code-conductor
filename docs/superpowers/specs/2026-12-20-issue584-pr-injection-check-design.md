@@ -1,9 +1,9 @@
 # Issue #584: check pull requests for prompt injection before an agent reads them
 
-**Status:** Proposed 2026-12-20 by an outside contributor and approved by that contributor the same day. The owner's
-approval and the id are pending, and no code is written until both exist.
+**Status:** Proposed 2026-12-20 by an outside contributor and approved by that contributor the same day. The owner minted
+the id on 2026-12-20. The owner's approval of the design is the review of the pull request that carries the code.
 
-**Item:** issue #584. Pillar 5: infrastructure, ecosystem and QA.
+**Item:** [FEAT-094], issue #584. Pillar 5: infrastructure, ecosystem and QA.
 
 ## Problem
 
@@ -68,8 +68,8 @@ a reviewer can also see. The comments and phrases are ordinary here, which is wh
 
 Each finding is one line: the rule, the place, the line number and the code point. The tool never prints the matched
 text. A log that repeated it would carry the injection to the next agent, and could inject workflow commands. Paths are
-printed as escaped ASCII. Warnings are also emitted as annotations, with their data escaped, and never change the exit
-code.
+printed as escaped ASCII, and a path that is itself a finding is named by its position. Findings are emitted as
+annotations, and warnings never change the exit code. Each kind lists 100 findings at most, then a count of the rest.
 
 ### Error cases
 
@@ -79,16 +79,16 @@ code.
 
 ## Acceptance Criteria
 
-- [ ] AC 1. Each family of failing characters fails in the title, the description, a commit message, a path and an added
+- [x] AC 1. Each family of failing characters fails in the title, the description, a commit message, a path and an added
   line.
-- [ ] AC 2. Emoji sequences, accented text, a leading byte order mark and a kept character pass.
-- [ ] AC 3. Comments and phrases warn and exit 0, and the untouched template does not warn.
-- [ ] AC 4. No output line contains matched text, and a path or title starting with `::` starts no workflow command.
-- [ ] AC 5. Every doubt aborts with exit 1.
-- [ ] AC 6. The workflow runs the base copy of the tool, writes no file of the pull request to disk, has
+- [x] AC 2. Emoji sequences, accented text, a leading byte order mark and a kept character pass.
+- [x] AC 3. Comments and phrases warn and exit 0, and the untouched template does not warn.
+- [x] AC 4. No output line contains matched text, and a path or title starting with `::` starts no workflow command.
+- [x] AC 5. Every doubt aborts with exit 1.
+- [x] AC 6. The workflow runs the base copy of the tool, writes no file of the pull request to disk, has
   `contents: read` only, uses no secret, and works for a fork.
-- [ ] AC 7. No new dependency, and the tool is not shipped in the package.
-- [ ] AC 8. `CONTRIBUTING.md` and `tools/README.md` describe the check and its limit, and tell authors to write hidden
+- [x] AC 7. No new dependency, and the tool is not shipped in the package.
+- [x] AC 8. `CONTRIBUTING.md` and `tools/README.md` describe the check and its limit, and tell authors to write hidden
   characters as escapes.
 
 ## Out of Scope
@@ -114,7 +114,7 @@ code.
 ## System Impact
 
 - New: `tools/injection-guard.mjs`, `.github/workflows/injection-guard.yml`, `tests/tools/injection-guard.test.js`.
-- Changed: `CONTRIBUTING.md`, `tools/README.md`, and the tests that list the tools and the workflows, if they name them.
+- Changed: `CONTRIBUTING.md`, `tools/README.md`, `README.md` (its count of tools is pinned by a test) and two wiki pages.
 - `records-guard` does not change.
 
 ## Complexity Estimate
