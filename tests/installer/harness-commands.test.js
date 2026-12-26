@@ -213,6 +213,16 @@ describe('rendered files stay in sync with the sources (drift)', () => {
       if (rel.startsWith('.agents/workflows/')) expect(text).toContain('is the Antigravity subagent conductor-audit');
     }
   });
+  it('only the agy cc-orchestrate workflow says how a run works on Antigravity [FEAT-099]', () => {
+    const withNotes = [...rendered].filter(([, text]) => text.includes('## On Antigravity CLI')).map(([rel]) => rel);
+    expect(withNotes).toEqual(['.agents/workflows/cc-orchestrate.md']);
+    const text = rendered.get(withNotes[0]);
+    expect(text).toContain('The run binds to this agy conversation (`ANTIGRAVITY_ROOT_CONVERSATION_ID`). Run every verb in the conversation that started it.');
+    expect(text).toContain('Pass no model on a dispatch');
+    expect(text).toContain('cmd /c "node .claude/scripts/orchestrate.mjs handback <role> < <that file>"');
+    expect(text).not.toContain('CODEX_SESSION_ID');
+    expect(text.split('## Resolve the script (D11)')).toHaveLength(2);
+  });
   it.each(readdirSync(join(ROOT, AGENT_SOURCE_DIR)).filter((f) => f.endsWith('.md')).sort())('.codex/agents/conductor-%s matches its committed copy', (file) => {
     const rel = `.codex/agents/conductor-${file.replace(/\.md$/, '.toml')}`;
     expect(readFileSync(join(ROOT, 'project-template', rel), 'utf8')).toBe(rendered.get(rel));

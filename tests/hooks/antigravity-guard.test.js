@@ -208,7 +208,13 @@ describe('Antigravity adapter: invoke_subagent and send_message (FEAT-048 slice 
     liveRun(dir, MAIN);
     expect(hook(dir, from(message(dir, { Recipient: MAIN }), CHILD, paths.child))).toBe('');
   });
-  // agy has no run, so Guard 6 R7 never fires there; the adapter blocks a band agent's dispatch itself.
+  // Guard 6 R7 fires only during a run, so the adapter blocks a band agent's dispatch itself, run or no run.
+  it('blocks a band agent dispatching or messaging anyone but its parent while a run is live [FEAT-099]', () => {
+    const { dir, paths } = family();
+    liveRun(dir, MAIN);
+    expect(hook(dir, from(invoke(dir), CHILD, paths.child))).toMatch(/"invoke_subagent": band agent code may only report/);
+    expect(hook(dir, from(message(dir, { Recipient: MAIN }), GRANDCHILD, paths.grandchild))).toMatch(/"send_message": band agent qa may only report/);
+  });
   it('blocks a band agent messaging anyone but its parent, with no run live', () => {
     const { dir, paths } = family();
     expect(hook(dir, from(message(dir, { Recipient: MAIN }), GRANDCHILD, paths.grandchild))).toMatch(/"send_message": band agent qa may only report to its parent/);
