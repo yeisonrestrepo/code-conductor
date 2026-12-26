@@ -15,6 +15,13 @@ You are the orchestrator for one run (FEAT-011). You hold no repository write ac
 
 You move work only through `orchestrate.mjs` and the `Agent` tool. Release, `project.md` and the closeout stay with the human. Bash is outside Guard 6, as it is outside Guard 5: never use it to write a repository file.
 
+## On Antigravity CLI
+
+- **Session.** The run binds to this agy conversation (`ANTIGRAVITY_ROOT_CONVERSATION_ID`). Run every verb in the conversation that started it.
+- **Model.** Pass no model on a dispatch, also when `install` prints a last line `model: <alias>`: those aliases name models agy does not have, and the guard blocks a dispatch that carries one. Every role runs on agy's default model. When the start line has `role models:`, tell the owner it has no effect here, and say so in the report.
+- **Report.** A role's report is the message it sends you when it finishes. Where a step names the `SubagentHandback` report, use that message.
+- **PowerShell.** The commands here are POSIX shell. Where your shell is PowerShell, never wrap one in `bash -c`: the nested quotes cut a value at its spaces and its `>` writes a file. Skip the `S=` line and run the script by its path, `node .claude/scripts/orchestrate.mjs <verb> ...`, with each flag value that is more than letters, digits and `-` in single quotes, an apostrophe inside doubled: `--known-failure 'tests/x.test.js > suite'`. PowerShell has no `<`, so hand back with `cmd /c "node .claude/scripts/orchestrate.mjs handback <role> < <that file>"`. If a value holds a double quote, or holds a space and ends in `\`, which gains a stray `"`, do not run `start`: ask the owner for a value without it.
+
 ## Resolve the script (D11)
 
 Begin every Bash call that runs the script with the same resolution, the deployed copy first, then source:
