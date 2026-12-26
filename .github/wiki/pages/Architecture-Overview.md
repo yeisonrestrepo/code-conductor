@@ -194,7 +194,7 @@ code-conductor/
 |   +-- snap-build.mjs             SNAP handoff serializer
 |   +-- snap-validate.mjs          SNAP schema validator
 |   +-- session-id.mjs             Stable session-id resolver
-|   +-- session-env.mjs            The session id the running agent sets: Codex's, else Claude Code's (FEAT-088)
+|   +-- session-env.mjs            The session id the running agent sets: Codex's, else Antigravity's, else Claude Code's
 |   +-- instructions-file.mjs      Picks the rules file, AGENTS.md or CLAUDE.md (BUG-118)
 |   +-- orchestrate.mjs            Band router: run file, envelopes, hand-backs (FEAT-011)
 |   +-- security-scan.mjs          Security seat's local scan: secrets and guard-denied scripts (FEAT-034)

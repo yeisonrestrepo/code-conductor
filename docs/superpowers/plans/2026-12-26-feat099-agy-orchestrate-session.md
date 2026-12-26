@@ -39,9 +39,9 @@
 **Interfaces:**
 - Produces: `sessionIdFrom(env)` and `sessionIdConflict(env)`, signatures unchanged, and `NO_SESSION_ID`, the string `none of CODEX_SESSION_ID, ANTIGRAVITY_ROOT_CONVERSATION_ID and CLAUDE_CODE_SESSION_ID is set, so Guard 6 could never bind this run`
 
-- [ ] [T-001] Write the failing tests: the agy id alone, trimmed, blank, over Claude Code, under Codex; a conflict for each new pair and for all three; none when equal
-- [ ] [T-002] Run the file: the new rows fail and the old ones pass
-- [ ] [T-003] Implement the table and both functions; run the file again, all green
+- [x] [T-001] Write the failing tests: the agy id alone, trimmed, blank, over Claude Code, under Codex; a conflict for each new pair and for all three; none when equal
+- [x] [T-002] Run the file: the new rows fail and the old ones pass
+- [x] [T-003] Implement the table and both functions; run the file again, all green
 
 ### Task 2: The orchestrator
 
@@ -57,10 +57,10 @@
 **Interfaces:**
 - Consumes: `NO_SESSION_ID` from Task 1
 
-- [ ] [T-004] The fixture and `session-id.test.js` delete `ANTIGRAVITY_ROOT_CONVERSATION_ID` from the inherited environment
-- [ ] [T-005] Write the tests: start, install, hand-back, resume in a new conversation, envelope, conflict on start and resume, and the adapter denying a repository write under a run the CLI started; pin a band agent's dispatch and message during a live run
-- [ ] [T-006] Use `NO_SESSION_ID` at both `ORCH_NO_SESSION_ID` sites, update the exact text the Codex test pins, and correct the adapter comment that says agy has no run
-- [ ] [T-007] Run the files, all green; commit Tasks 1 and 2 as `feat: bind an orchestrator run to the Antigravity conversation [FEAT-099]`
+- [x] [T-004] The fixture and `session-id.test.js` delete `ANTIGRAVITY_ROOT_CONVERSATION_ID` from the inherited environment
+- [x] [T-005] Write the tests: start, install, hand-back, resume in a new conversation, envelope, conflict on start and resume, and the adapter denying a repository write under a run the CLI started; pin a band agent's dispatch and message during a live run
+- [x] [T-006] Use `NO_SESSION_ID` at both `ORCH_NO_SESSION_ID` sites, update the exact text the Codex test pins, and correct the adapter comment that says agy has no run
+- [x] [T-007] Run the files, all green; commit Tasks 1 and 2 as `feat: bind an orchestrator run to the Antigravity conversation [FEAT-099]`
 
 ### Task 3: The agy workflow
 
@@ -69,9 +69,9 @@
 - Modify: `project-template/.agents/workflows/cc-orchestrate.md` (rendered)
 - Test: `tests/installer/harness-commands.test.js`
 
-- [ ] [T-008] Write the failing test: the workflow names `ANTIGRAVITY_ROOT_CONVERSATION_ID`, says to pass no model and holds the `cmd /c` hand-back; no other workflow has the section
-- [ ] [T-009] Add `ANTIGRAVITY_SUBSTITUTIONS` with the notes, share the PowerShell line with the Codex notes, and render; only the one workflow changes
-- [ ] [T-010] Run the file, all green; commit `feat: tell the agy workflow how a run works there [FEAT-099]`
+- [x] [T-008] Write the failing test: the workflow names `ANTIGRAVITY_ROOT_CONVERSATION_ID`, says to pass no model and holds the `cmd /c` hand-back; no other workflow has the section
+- [x] [T-009] Add `ANTIGRAVITY_SUBSTITUTIONS` with the notes, share the PowerShell line with the Codex notes, and render; only the one workflow changes
+- [x] [T-010] Run the file, all green; commit `feat: tell the agy workflow how a run works there [FEAT-099]`
 
 ### Task 4: Docs and live check
 
@@ -79,16 +79,16 @@
 - Modify: `.github/wiki/pages/Harness-Support.md`
 - Modify: `README.md`
 
-- [ ] [T-011] Update the agy guard row and the README row
-- [ ] [T-012] Live check on agy in a scratch project laid out by hand (the installer never runs in this repository): start, then a write denied by Guard 6
-- [ ] [T-013] Run the affected suites and the docs suites; commit `docs: say an orchestrator run works on Antigravity CLI [FEAT-099]`
+- [x] [T-011] Update the agy guard row and the README row
+- [x] [T-012] Live check on agy in a scratch project laid out by hand (the installer never runs in this repository): start, then a write denied by Guard 6
+- [x] [T-013] Run the affected suites and the docs suites; commit `docs: say an orchestrator run works on Antigravity CLI [FEAT-099]`
 
 ## Test List
 
-- [ ] [T-014] tests/scripts/session-env.test.js (Task 1): precedence, trim, blank, conflicts
-- [ ] [T-015] tests/scripts/orchestrate-antigravity.test.js (Task 2): start, verbs, resume, conflicts, guard on a real run
-- [ ] [T-016] tests/hooks/antigravity-guard.test.js (Task 2): band agent dispatch and message during a run
-- [ ] [T-017] tests/installer/harness-commands.test.js (Task 3): the agy section
+- [x] [T-014] tests/scripts/session-env.test.js (Task 1): precedence, trim, blank, conflicts
+- [x] [T-015] tests/scripts/orchestrate-antigravity.test.js (Task 2): start, verbs, resume, conflicts, guard on a real run
+- [x] [T-016] tests/hooks/antigravity-guard.test.js (Task 2): band agent dispatch and message during a run
+- [x] [T-017] tests/installer/harness-commands.test.js (Task 3): the agy section
 
 ## Identified Risks
 
