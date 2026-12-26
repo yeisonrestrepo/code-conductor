@@ -11,6 +11,7 @@ const SCRIPT = fileURLToPath(new URL('../../scripts/session-id.mjs', import.meta
 const NO_GIT_ENV = { ...cleanGitEnv(), PATH: '' };
 delete NO_GIT_ENV.CLAUDE_CODE_SESSION_ID;
 delete NO_GIT_ENV.CODEX_SESSION_ID;
+delete NO_GIT_ENV.ANTIGRAVITY_ROOT_CONVERSATION_ID;
 const dirs = [];
 function repo() { const d = mkdtempSync(join(tmpdir(), 'sid-')); dirs.push(d); mkdirSync(join(d, '.git')); return d; }
 function run(cwd, env) { return spawnSync(process.execPath, [SCRIPT], { cwd, encoding: 'utf8', env: env ?? cleanGitEnv() }); }
@@ -23,6 +24,12 @@ describe('session-id.mjs', () => {
     expect(r.status).toBe(0);
     expect(r.stdout.trim()).toBe('sess-123');
     expect(existsSync(join(cwd, '.conductor', 'session-id'))).toBe(false); // env path is cacheless
+  });
+
+  it('[FEAT-099] prints the root conversation id in Antigravity', () => {
+    const env = { ...cleanGitEnv(), ANTIGRAVITY_CONVERSATION_ID: 'child', ANTIGRAVITY_ROOT_CONVERSATION_ID: 'root' };
+    delete env.CODEX_SESSION_ID;
+    expect(run(repo(), env).stdout.trim()).toBe('root');
   });
 
   it('[FEAT-088] prints CODEX_SESSION_ID in Codex, and prefers it to an inherited CLAUDE_CODE_SESSION_ID', () => {

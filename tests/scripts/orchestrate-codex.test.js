@@ -5,6 +5,7 @@ import { spawnSync } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { RUN_FILE } from '../../scripts/orchestrate.mjs';
+import { NO_SESSION_ID } from '../../scripts/session-env.mjs';
 import { REPO_ROOT, agents, configured, envelope, orch, root, runFile, say, script } from '../helpers/orchestrate-fixture.js';
 import { applyPatch, asSubagent, codexCall, patchText } from '../fixtures/codex-payloads.js';
 
@@ -46,10 +47,10 @@ describe('session id on Codex [FEAT-088]', () => {
     expect(runFile().session_id).toBe(bound);
   });
 
-  it('with neither id, start still halts ORCH_NO_SESSION_ID with the same reason', () => {
+  it('with no id, start halts ORCH_NO_SESSION_ID and names every variable it reads', () => {
     const r = startConfigured({ sid: null });
     expect(r.status).toBe(1);
-    expect(r.err).toBe('ORCH_NO_SESSION_ID: CLAUDE_CODE_SESSION_ID is absent or empty, so Guard 6 could never bind this run');
+    expect(r.err).toBe(`ORCH_NO_SESSION_ID: ${NO_SESSION_ID}`);
     expect(existsSync(join(root, RUN_FILE))).toBe(false);
   });
 });

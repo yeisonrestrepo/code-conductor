@@ -16,7 +16,7 @@ import { DocLocationError, readTestSurface, resolveDocLocations } from './doc-lo
 import { instructionsFileName } from './instructions-file.mjs';
 import { DocsSyncError, docSurface } from './docs-sync.mjs';
 import { ReleaseError, loadProfile, releaseSurface } from './release.mjs';
-import { sessionIdConflict, sessionIdFrom } from './session-env.mjs';
+import { NO_SESSION_ID, sessionIdConflict, sessionIdFrom } from './session-env.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 
@@ -1687,7 +1687,7 @@ function haltedRun(root, sessionId, args) {
   try { run = readRun(root); } catch { /* an invalid run file is judged below */ }
   if (!run) throw new Refusal(`ORCH_RESUME_NO_RUN: no valid run file at ${join(root, RUN_FILE)}`);
   if (!run.halt) throw new Refusal(`ORCH_RESUME_NOT_HALTED: run ${run.item} is not halted; continue with ${describeStep(nextStep(run))}`);
-  if (!sessionId) throw new Refusal('ORCH_NO_SESSION_ID: CLAUDE_CODE_SESSION_ID is absent or empty, so Guard 6 could never bind this run');
+  if (!sessionId) throw new Refusal(`ORCH_NO_SESSION_ID: ${NO_SESSION_ID}`);
   if (!run.approvals.spec) throw new Refusal(`ORCH_RESUME_NO_GATE: run ${run.item} records no spec approval, so no gate is left to resume from; ${RESTART}`);
   return run;
 }
@@ -1929,7 +1929,7 @@ const ticketNote = (t) => `ticket ${t.binding.repo}#${t.binding.number} "${t.tit
 
 function start(root, sessionId, args, env) {
   const { item, auto, ticket, auditRounds, threshold, dependencyAudit, unattended, knownFailures } = parseStartArgs(args);
-  if (!sessionId) throw new Halt('ORCH_NO_SESSION_ID', 'CLAUDE_CODE_SESSION_ID is absent or empty, so Guard 6 could never bind this run');
+  if (!sessionId) throw new Halt('ORCH_NO_SESSION_ID', NO_SESSION_ID);
   const old = readRun(root);
   if (old && old.session_id === sessionId) throw new Halt('ORCH_RUN_ACTIVE', `run ${old.item} is live in this session; end it first`);
   // Resolved before a stale run is cleared, so a halt here leaves everything as it was.

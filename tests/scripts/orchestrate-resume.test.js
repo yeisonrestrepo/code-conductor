@@ -590,6 +590,7 @@ describe('resume verb [FEAT-055]', () => {
   it.each([
     ['only the Claude Code id', 'sess-1', {}, 'sess-1'],
     ['only the Codex id', null, { CODEX_SESSION_ID: 'codex-1' }, 'codex-1'],
+    ['[FEAT-099] only the Antigravity id', null, { ANTIGRAVITY_ROOT_CONVERSATION_ID: 'ag-2' }, 'ag-2'],
     ['equal ids', 'same', { CODEX_SESSION_ID: 'same' }, 'same'],
     ['an empty Codex id', 'sess-1', { CODEX_SESSION_ID: '' }, 'sess-1'],
     ['an empty Claude Code id', '', { CODEX_SESSION_ID: 'codex-1' }, 'codex-1'],

@@ -57,6 +57,7 @@ export function orch(args, { input = '', sid = 'sess-1', env: extra = {} } = {})
   const env = { ...cleanGitEnv(), HOME: home, USERPROFILE: home };
   delete env.CLAUDE_CODE_SESSION_ID;
   delete env.CODEX_SESSION_ID;
+  delete env.ANTIGRAVITY_ROOT_CONVERSATION_ID;
   if (sid !== null) env.CLAUDE_CODE_SESSION_ID = sid;
   Object.assign(env, extra);
   const r = spawnWatched(process.execPath, [script, ...args], { cwd: root, env, input, encoding: 'utf8', attemptMs: ORCH_ATTEMPT_MS });
@@ -70,6 +71,7 @@ export function step(args, { input = '', sid = 'sess-1' } = {}) {
   const env = { ...cleanGitEnv(), HOME: home, USERPROFILE: home };
   delete env.CLAUDE_CODE_SESSION_ID;
   delete env.CODEX_SESSION_ID;
+  delete env.ANTIGRAVITY_ROOT_CONVERSATION_ID;
   if (sid !== null) env.CLAUDE_CODE_SESSION_ID = sid;
   const r = orchInProcess(script, args, { cwd: root, env, input });
   return { status: r.status, out: r.stdout.trim(), err: r.stderr.trim() };
