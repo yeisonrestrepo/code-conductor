@@ -2461,6 +2461,12 @@ After `[BUG-044]` and `[BUG-042]`, unless a third specimen forces the queue. Two
 * **Components Affected:** `tools/injection-guard.mjs` (the binary-file skip), `tests/tools/injection-guard.test.js`.
 * **Acceptance Criteria:** A file the diff reports as binary but whose extension is a text one (`.md`, `.mdx`, `.mjs`, `.js`, `.json`, `.yml`, `.sh`, …) fails the guard, or at least gets a named warning, as the owner rules; a true binary file keeps its current verdict; a test pins it.
 
+### [ ] `[BUG-137]` Unbounded glob matching time in the Antigravity search server
+* **Description:** Intake of issue [#606](https://github.com/yeisonrestrepo/code-conductor/issues/606). `project-template/.agents/plugins/code-conductor/search.mjs:63` turns the `glob` argument (the glob tool's `pattern`) into a RegExp that is tested against every project file at line 77, outside the `vm` time limit that bounds `grep` patterns (lines 90-105). A glob such as repeated `{**,**}` groups followed by a literal that does not match causes exponential backtracking, which hangs the single-threaded search server at full CPU for the rest of the session. Per the issue, the impact is limited to the availability of the agent's own search tool: it gives no access to files and no code execution. Deferred by the issue because the code was already on `main` in the release candidate. Reported by the automated security review of the `2.3.0` release candidate (#605).
+* **Impact:** One crafted glob pattern hangs the Antigravity search server for the rest of the session, so the agent loses its search tool.
+* **Components Affected:** `project-template/.agents/plugins/code-conductor/search.mjs` (the glob test), its tests.
+* **Acceptance Criteria:** A glob with nested alternations or many `**` no longer hangs the search server: either the glob test runs inside the same time-limited `vm` script as `grep` patterns, or such globs are rejected, as the owner rules; ordinary globs keep matching as before; a test pins it.
+
 ### DOSSIER (unfiled, no id yet): Session Denial Tally and Uncharacterized Shapes
 
 **Not an item, and deliberately not part of the heredoc dossier above.** Grouping is by mechanism, and a P5 shape has no established mechanism yet, so it is held here rather than filed next to a family it may not belong to. **No mechanism claim is made for anything in this section**, per the standing rule that a mechanism is claimed only after a probe.
