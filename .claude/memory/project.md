@@ -4205,3 +4205,19 @@ Process notes: both new checks run on `pull_request_target` from `main`, so neit
 Known limits: unchanged; no defect is closed in this release, no open filed defect remains, and the three open dossiers are unchanged.
 
 Not verified at landing: #591 reports 376 passed in 8 affected files (47 new) on Windows 11; #592 reports 497 passed in 9 files (121 new) and 147 of the last 150 merged PRs passing; #600 reports 1179 passed, 4 skipped across 15 files and a reran subset after a final tidy. None ran the full suite, and none is reproduced here. CI on the release PR is the authority.
+
+## Release: 2.3.0 batch landing 2026-12-27
+
+One PR merged since `v2.2.0`, one change. One existing id closed, no new id proposed:
+
+- FEAT-097 (#604 by Ludocius, guard coverage of every Antigravity CLI tool and a search path for read-only roles; issue #596, part of #593 / FEAT-100). `MAPPED` in `project-template/.agents/hooks/conductor-guard.mjs` covers agy 1.6.4's tools and arguments: `write_file` `Append` as `Edit`, otherwise `Write` (Guard 2 still stops an `Overwrite`); `edit_file` `Edits` as one `Edit`; `define_subagent` as `Agent`, `conductor-` names blocked; `call_mcp_tool` and `mcp_<server>_<tool>` as `mcp__` names; seven no-file tools allowed in the main conversation; `manage_task` without `send_input`; `run_workflow` and `swarm` refused with a reason; unknown tools and arguments still block. Band agents get only the `code-conductor_search` server's `grep` and `glob`, since agy gives a plugin's agents every project MCP server. New `project-template/.agents/plugins/code-conductor/search.mjs` (zero-dependency stdio MCP server, `git ls-files` listing, 200-result, 300-character, 1 MiB and 5-second caps) and `mcp_config.json`; `ANTIGRAVITY_AGENT_PREAMBLE` in `lib/installer/harness-commands.mjs` names the two tools in the 13 rendered agents. Approach C (MCP server) chosen over A (old search names) and B (limited shell). The shared guard is unchanged. Tests: new `tests/hooks/antigravity-guard-tools.test.js` and `tests/hooks/antigravity-search.test.js`, FEAT-097 rows in `tests/installer/deploy.test.js` and `tests/installer/harness-commands.test.js`. Spec approved 2026-12-27, with the user asking for #596 end to end without a stop at each approval.
+
+The spec and plan leaves for FEAT-097 were added to the `.gitignore` tracked-surface block by the PR.
+
+Minted (proposed, owner-blessed at approval): none. FEAT-097 was filed at intake of #596. FEAT-095, FEAT-096, FEAT-098 and FEAT-100 stay open. Reserved ids not yet on `main` (FEAT-064, FEAT-067, FEAT-069 to FEAT-074, BUG-109, BUG-110, BUG-136) are untouched.
+
+Process notes: the backlog entry for FEAT-097 named `tests/fixtures/antigravity-payloads.js` among its components; the PR does not touch it, and the new rows live in `tests/hooks/antigravity-guard-tools.test.js`. The spec's approval was given in advance ("end to end, without a stop at each approval") rather than at each gate; the owner may want to confirm that at release approval. The search server widens what a band agent can reach on agy only to read-only `grep` and `glob` over the project's non-ignored files, and agy asks the user to approve it like any MCP tool. Residual named by the PR and not filed: the guard has no rule for what an MCP tool does, so a server that writes files is not held by Guards 2 or 6 in the main conversation, the same as on Claude Code.
+
+Known limits: unchanged; no defect is closed in this release.
+
+Not verified at landing: #604 reports 1148 passed, 0 failed, 14 skipped across 13 affected files, a Guard 3 corpus spawn that timed out once and passed on a rerun, and a live check on agy 1.6.4 (Windows 11) in scratch projects laid out with `deployProject`. It did not run the full suite, and none of it is reproduced here. CI on the release PR is the authority.
