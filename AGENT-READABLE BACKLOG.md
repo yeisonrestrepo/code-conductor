@@ -2454,6 +2454,12 @@ After `[BUG-044]` and `[BUG-042]`, unless a third specimen forces the queue. Two
 * **Components Affected:** `.claude/hooks/context-guard.sh` and `project-template/.claude/hooks/context-guard.sh`, `tests/hooks/context-guard.test.js`.
 * **Acceptance Criteria:** The hook never writes through an existing file or link at the temporary name, the counter still advances, and a failure stays fail-open; a test pins it.
 
+### [ ] `[BUG-136]` Injection guard skips the hidden-character scan on text files that git classes as binary
+* **Description:** Intake of issue [#602](https://github.com/yeisonrestrepo/code-conductor/issues/602). `tools/injection-guard.mjs:158-159` (skip) and `tools/injection-guard.mjs:196-197` (count): git classes any file with a NUL byte as binary, so a pull request can add a Markdown prompt (for example a skill) containing zero-width or bidirectional characters plus one NUL byte. The guard skips its content and still reports OK, counting it only as "1 binary file(s) skipped", while an agent that later reads the file still receives the hidden text. Per the issue, the impact is bounded: the guard is documented as risk-lowering, not proof, and GitHub shows the file as binary in the diff. Deferred by the issue because whether binary files may pass is a stated posture of the guard that the owner decides. Reported by the automated security review of the `2.2.0` release candidate (#601).
+* **Impact:** One NUL byte in a text file lets hidden zero-width or bidirectional characters through the injection guard unreported.
+* **Components Affected:** `tools/injection-guard.mjs` (the binary-file skip), `tests/tools/injection-guard.test.js`.
+* **Acceptance Criteria:** A file the diff reports as binary but whose extension is a text one (`.md`, `.mdx`, `.mjs`, `.js`, `.json`, `.yml`, `.sh`, …) fails the guard, or at least gets a named warning, as the owner rules; a true binary file keeps its current verdict; a test pins it.
+
 ### DOSSIER (unfiled, no id yet): Session Denial Tally and Uncharacterized Shapes
 
 **Not an item, and deliberately not part of the heredoc dossier above.** Grouping is by mechanism, and a P5 shape has no established mechanism yet, so it is held here rather than filed next to a family it may not belong to. **No mechanism claim is made for anything in this section**, per the standing rule that a mechanism is claimed only after a probe.
