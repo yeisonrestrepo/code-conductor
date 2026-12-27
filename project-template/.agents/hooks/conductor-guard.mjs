@@ -16,6 +16,8 @@ const GUARD = join(ROOT, '.claude', 'hooks', 'pre-tool-use.mjs');
 
 const isText = (v) => typeof v === 'string' && v.length > 0;
 const one = (tool_name, tool_input) => ({ payload: { tool_name, tool_input } });
+// A tool that touches no project file and runs no command: nothing for the guard to inspect.
+const pass = () => ({ allow: true });
 const badArg = (tool, name, want) => ({ block: `code-conductor guard blocked the Antigravity tool "${tool}": argument "${name}" must be ${want}` });
 const uncovered = (tool) => `code-conductor guard does not cover the Antigravity tool "${tool}"; it is blocked until the guard maps it`;
 
@@ -26,6 +28,23 @@ const notCovered = (tool, names) => ({ block: `code-conductor guard blocked the 
 function runCommand(a, tool) {
   if (typeof a.CommandLine !== 'string') return badArg(tool, 'CommandLine', 'a string');
   return one('Bash', { command: a.CommandLine });
+}
+
+// Appending keeps the file's content, so it is an edit to the guard. Anything else may replace the
+// file, and Guard 2 judges it as a write.
+function writeFile(a, tool) {
+  if (!isText(a.Path)) return badArg(tool, 'Path', 'a non-empty string');
+  if (a.Append === true && a.Overwrite !== true) return one('Edit', { file_path: a.Path, old_string: '', new_string: a.Content });
+  return one('Write', { file_path: a.Path, content: a.Content });
+}
+
+// One call may carry several edits, all to the same file.
+function editFile(a, tool) {
+  if (!isText(a.Path)) return badArg(tool, 'Path', 'a non-empty string');
+  if (a.Edits === undefined) return one('Edit', { file_path: a.Path, old_string: a.Target, new_string: a.Replacement });
+  if (!Array.isArray(a.Edits)) return badArg(tool, 'Edits', 'a list');
+  const joined = (key) => a.Edits.map((e) => (e && typeof e[key] === 'string' ? e[key] : '')).join('\n');
+  return one('Edit', { file_path: a.Path, old_string: joined('Target'), new_string: joined('Replacement') });
 }
 
 // StartLine/EndLine are 1-based and inclusive; the guard's Read takes offset and limit.
@@ -47,8 +66,32 @@ const roleOf = (type) => (type.startsWith(AGENT_PREFIX) ? type.slice(AGENT_PREFI
 function invokeSubagent(a, tool) {
   if (!isText(a.TypeName)) return badArg(tool, 'TypeName', 'a non-empty string');
   if (!isText(a.Prompt)) return badArg(tool, 'Prompt', 'a non-empty string');
+  // Another workspace is a copy the envelope's scope was not written for; another model is not covered yet.
+  for (const key of ['Model', 'Workspace']) if (a[key] !== undefined && a[key] !== 'inherit') return badArg(tool, key, '"inherit"');
   return one('Agent', { subagent_type: roleOf(a.TypeName), description: a.Role, prompt: a.Prompt });
 }
+
+// The role is read from the name, so an agent defined as conductor-code would pass for the shipped one.
+function defineSubagent(a, tool) {
+  if (!isText(a.Name)) return badArg(tool, 'Name', 'a non-empty string');
+  if (a.Name.trim().toLowerCase().startsWith(AGENT_PREFIX)) return badArg(tool, 'Name', `a name that does not start with "${AGENT_PREFIX}", which marks a band agent`);
+  return one('Agent', { subagent_type: roleOf(a.Name), description: a.Description, prompt: a.SystemPrompt });
+}
+
+const isArgs = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
+
+function callMcpTool(a, tool) {
+  if (!isText(a.ServerName)) return badArg(tool, 'ServerName', 'a non-empty string');
+  if (!isText(a.ToolName)) return badArg(tool, 'ToolName', 'a non-empty string');
+  if (a.Arguments !== undefined && !isArgs(a.Arguments)) return badArg(tool, 'Arguments', 'an object');
+  return one(`mcp__${a.ServerName}__${a.ToolName}`, a.Arguments ?? {});
+}
+
+// send_input types into a running process, where no guard can read what it runs.
+const TASK_ACTIONS = ['list', 'status', 'kill'];
+const manageTask = (a, tool) => (TASK_ACTIONS.includes(a.Action) ? pass() : badArg(tool, 'Action', `one of ${TASK_ACTIONS.join(', ')}; the guard cannot inspect input sent to a running task`));
+
+const refuse = (why) => (_a, tool) => ({ block: `code-conductor guard blocked the Antigravity tool "${tool}": ${why}` });
 
 function sendMessage(a, tool) {
   if (!isText(a.Recipient)) return badArg(tool, 'Recipient', 'a non-empty string');
@@ -56,23 +99,34 @@ function sendMessage(a, tool) {
   return one('SendMessage', { to: a.Recipient, message: a.Message });
 }
 
-// Arguments measured on agy 1.5.15; invoke_subagent and send_message on 1.5.18. An argument outside a tool's list may change what runs or which
-// file is touched (a working directory, a sandbox switch, a path alias), so the call blocks until the
+// Tools and arguments as agy 1.6.4 offers them (FEAT-097). An argument outside a tool's list may change what runs or
+// which file is touched (a working directory, a sandbox switch, a path alias), so the call blocks until the
 // guard learns it (BUG-071 rule, extended to every mapped tool by BUG-093).
+const known = (...names) => new Set([...names, 'toolSummary']);
 const MAPPED = {
-  run_command: { args: new Set(['CommandLine', 'toolSummary', 'WaitMsBeforeAsync', 'BypassSandbox', 'IsDaemon']), map: runCommand },
-  read_file: { args: new Set(['Path', 'StartLine', 'EndLine', 'toolSummary']), map: readFile },
-  write_file: {
-    args: new Set(['Path', 'Content', 'toolSummary']),
-    map: (a, t) => (isText(a.Path) ? one('Write', { file_path: a.Path, content: a.Content }) : badArg(t, 'Path', 'a non-empty string')),
-  },
-  edit_file: {
-    args: new Set(['Path', 'Target', 'Replacement', 'toolSummary']),
-    map: (a, t) => (isText(a.Path) ? one('Edit', { file_path: a.Path, old_string: a.Target, new_string: a.Replacement }) : badArg(t, 'Path', 'a non-empty string')),
-  },
-  invoke_subagent: { args: new Set(['TypeName', 'Role', 'Prompt', 'toolSummary']), map: invokeSubagent },
-  send_message: { args: new Set(['Recipient', 'Message', 'toolSummary']), map: sendMessage },
+  run_command: { args: known('CommandLine', 'WaitMsBeforeAsync', 'NotificationTimeoutSeconds', 'BypassSandbox', 'IsDaemon'), map: runCommand },
+  read_file: { args: known('Path', 'StartLine', 'EndLine', 'ByteOffset', 'AudioOptions', 'DocumentOptions', 'ImageOptions', 'SpreadsheetOptions', 'VideoOptions'), map: readFile },
+  write_file: { args: known('Path', 'Content', 'Append', 'Overwrite', 'ArtifactMetadata'), map: writeFile },
+  edit_file: { args: known('Path', 'Target', 'Replacement', 'Edits', 'ArtifactMetadata'), map: editFile },
+  invoke_subagent: { args: known('TypeName', 'Role', 'Prompt', 'Model', 'Workspace'), map: invokeSubagent },
+  define_subagent: { args: known('Name', 'Description', 'SystemPrompt', 'EnableMCPTools', 'EnableSubagentTools', 'EnableWriteTools'), map: defineSubagent },
+  send_message: { args: known('Recipient', 'Message'), map: sendMessage },
+  call_mcp_tool: { args: known('ServerName', 'ToolName', 'Arguments'), map: callMcpTool },
+  manage_task: { args: known('Action', 'TaskId', 'Input'), map: manageTask },
+  list_resources: { args: known('ServerName'), map: pass },
+  read_resource: { args: known('ServerName', 'Uri'), map: pass },
+  search_web: { args: known('query', 'domain'), map: pass },
+  ask_question: { args: known('questions'), map: pass },
+  update_steps: { args: known('steps'), map: pass },
+  schedule: { args: known('Prompt', 'DurationSeconds', 'CronExpression', 'ExactTiming', 'IsDaemon', 'MaxIterations', 'TimerCondition'), map: pass },
+  manage_subagents: { args: known('Action', 'ConversationIds'), map: pass },
+  run_workflow: { map: refuse('its script runs agents and commands the guard never sees') },
+  swarm: { map: refuse('its workers are not started with invoke_subagent, so the guard cannot tell which agent each one is') },
 };
+
+// An MCP tool agy loads up front is a tool of its own, mcp_<server>_<tool>, with that tool's arguments. /browser
+// works this way (mcp_chrome_devtools_new_page). The name does not say where the server ends.
+const EAGER_MCP = /^mcp_(?=.)/;
 
 // FEAT-048 slice 9: agy gives a subagent its own conversation and hands no hook its type, so the
 // role comes from the transcripts agy writes at <brain>/<id>/.system_generated/logs/. A subagent's
@@ -176,18 +230,32 @@ const isReport = (call, parent) => call.name === 'send_message' && isText(parent
 // Guard 6 R7 denies a band agent's dispatch only during a run; this denies it always. A child a band
 // agent dispatched is not a band role, so Guards 5 and 7 would never apply to it, and the role
 // could reach past its envelope through it. The tool mask alone is not trusted to stop that.
-const DISPATCH_TOOLS = new Set(['invoke_subagent', 'send_message']);
+const DISPATCH_TOOLS = new Set(['invoke_subagent', 'define_subagent', 'send_message']);
+// agy 1.6.4 hands every plugin agent the project's MCP servers and manage_task, whatever its tools list says, so
+// what a band agent may call is decided here. The search server ships in our plugin; agy names it <plugin>_<server>.
+const BAND_TOOLS = new Set(['run_command', 'read_file', 'write_file', 'edit_file', 'manage_task']);
+const SEARCH_SERVER = 'code-conductor_search';
+const SEARCH_TOOLS = ['grep', 'glob'];
+const isSearch = (call) => call.name === 'call_mcp_tool' && call.args.ServerName === SEARCH_SERVER && SEARCH_TOOLS.includes(call.args.ToolName);
 const isBandRole = (who) => isText(who.agent_type) && !who.agent_type.startsWith('agy:');
 const bandDispatch = (tool, role) => `code-conductor guard blocked the Antigravity tool "${tool}": band agent ${role} may only report to its parent, never dispatch or message another agent`;
+
+function bandDenial(call, role) {
+  if (DISPATCH_TOOLS.has(call.name)) return bandDispatch(call.name, role);
+  if (BAND_TOOLS.has(call.name) || isSearch(call)) return null;
+  return `code-conductor guard blocked the Antigravity tool "${call.name}": band agent ${role} may use only its own tools and the ${SEARCH_SERVER} server's ${SEARCH_TOOLS.join(' and ')}`;
+}
 
 export function mapToolCall(toolCall) {
   if (!toolCall || typeof toolCall !== 'object') return { block: 'code-conductor guard blocked an Antigravity call with no toolCall' };
   const tool = String(toolCall.name);
-  if (!Object.hasOwn(MAPPED, tool)) return { block: uncovered(tool) };
   const args = toolCall.args && typeof toolCall.args === 'object' ? toolCall.args : {};
-  const unknown = unknownArgs(args, MAPPED[tool].args);
+  if (EAGER_MCP.test(tool)) return one(tool.replace(EAGER_MCP, 'mcp__'), args);
+  if (!Object.hasOwn(MAPPED, tool)) return { block: uncovered(tool) };
+  const row = MAPPED[tool];
+  const unknown = row.args ? unknownArgs(args, row.args) : [];
   if (unknown.length > 0) return notCovered(tool, unknown);
-  return MAPPED[tool].map(args, tool);
+  return row.map(args, tool);
 }
 
 // Mirrors readDecision in the OpenCode plugin: nothing allows, deny and ask block.
@@ -222,7 +290,9 @@ export function decide(stdinText) {
   const identity = identify(event);
   if (identity.block) return identity.block;
   if (isReport(event.toolCall, identity.parent)) return null;
-  if (DISPATCH_TOOLS.has(event.toolCall.name) && isBandRole(identity.who)) return bandDispatch(event.toolCall.name, identity.who.agent_type);
+  const denial = isBandRole(identity.who) ? bandDenial(event.toolCall, identity.who.agent_type) : null;
+  if (denial) return denial;
+  if (mapped.allow) return null;
   const payload = { ...identity.who, cwd: ROOT, hook_event_name: 'PreToolUse', ...mapped.payload };
   return readDecision(runGuard(payload));
 }
