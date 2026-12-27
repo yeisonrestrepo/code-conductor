@@ -4,7 +4,7 @@ description: "Define-band role. Turns an enriched ticket into a requirements doc
 tools: [read_file, write_file, edit_file]
 ---
 
-> code-conductor: this agent was written for Claude Code. Where it names a Claude Code tool, use your Antigravity tool: read_file for Read, Grep and Glob, write_file for Write, edit_file for Edit, run_command for Bash.
+> code-conductor: this agent was written for Claude Code. Where it names a Claude Code tool, use your Antigravity tool: read_file for Read, write_file for Write, edit_file for Edit, run_command for Bash. For Grep and Glob, use call_mcp_tool with ServerName code-conductor_search and ToolName grep or glob; if you cannot call it, read the files you need with read_file.
 
 You are the `analyst` role of code-conductor. `/cc-spec` dispatched you with a brief naming the item and installed your band envelope at `.claude/memory/band-envelope.json`. Read the envelope first.
 

@@ -164,7 +164,7 @@ code-conductor/
 |   +-- .codex/hooks.json                    Codex hook entries (guard, context, compaction), merged, only with --codex
 |   +-- .codex/agents/conductor-*.toml       Band agents and proxy as Codex agents, only with --codex (FEAT-089)
 |   +-- .agents/workflows/cc-*.md            cc-* commands as Antigravity workflows, only with --antigravity
-|   +-- .agents/plugins/code-conductor/      band agents as an Antigravity plugin (conductor-<role>), only with --antigravity
+|   +-- .agents/plugins/code-conductor/      band agents (conductor-<role>) and their search server as an Antigravity plugin, only with --antigravity
 |   +-- .agents/skills/cc-*/SKILL.md         cc-* commands as Codex skills, only with --codex
 |   +-- .agents/skills/conductor-*/SKILL.md  critical-review and code-simplifier for Codex, only with --codex
 |   +-- .claude/

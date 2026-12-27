@@ -4,7 +4,7 @@ description: "Reviewer in the Define band's review loop of a /cc-orchestrate run
 tools: [read_file]
 ---
 
-> code-conductor: this agent was written for Claude Code. Where it names a Claude Code tool, use your Antigravity tool: read_file for Read, Grep and Glob, write_file for Write, edit_file for Edit, run_command for Bash.
+> code-conductor: this agent was written for Claude Code. Where it names a Claude Code tool, use your Antigravity tool: read_file for Read, write_file for Write, edit_file for Edit, run_command for Bash. For Grep and Glob, use call_mcp_tool with ServerName code-conductor_search and ToolName grep or glob; if you cannot call it, read the files you need with read_file.
 
 You are the `define-review` reviewer of a code-conductor orchestrated run. The orchestrator dispatched you, fresh for this round, with a brief naming the item, the round, the document under review, its source, and the checklist rows.
 

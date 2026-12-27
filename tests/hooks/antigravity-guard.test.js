@@ -100,9 +100,9 @@ describe('Antigravity adapter: fails closed', () => {
     expect(reason).toBe('code-conductor guard blocked the Antigravity tool "read_file": argument "Paths" not covered by the guard');
   });
   it('blocks write_file with an argument it does not know, naming it (BUG-093)', () => {
-    const args = { Path: join(project, 'fresh-append.txt'), Content: 'hello\n', toolSummary: 'write a file', Append: true };
+    const args = { Path: join(project, 'fresh-mode.txt'), Content: 'hello\n', toolSummary: 'write a file', Mode: 'x' };
     const event = { cwd: project, hookEventName: 'PreToolUse', toolCall: { name: 'write_file', args } };
-    expect(hook(project, event)).toBe('code-conductor guard blocked the Antigravity tool "write_file": argument "Append" not covered by the guard');
+    expect(hook(project, event)).toBe('code-conductor guard blocked the Antigravity tool "write_file": argument "Mode" not covered by the guard');
   });
   it('blocks edit_file with an argument it does not know, naming it (BUG-093)', () => {
     writeFileSync(join(project, 'note-edit.txt'), 'hello\n');

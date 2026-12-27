@@ -1,0 +1,200 @@
+#!/usr/bin/env node
+// code-conductor search server for the Antigravity CLI (agy), FEAT-097.
+// agy has no search tool, so a band agent without a shell could only read files one by one. This is
+// an MCP server over stdio with two read-only tools, grep and glob, over the project's own files.
+import { spawnSync } from 'node:child_process';
+import { lstatSync, readFileSync, readdirSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
+import { createInterface } from 'node:readline';
+import { fileURLToPath } from 'node:url';
+import { Script, createContext } from 'node:vm';
+
+// The plugin sits at <project>/.agents/plugins/code-conductor/.
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
+const MAX_RESULTS = 200;
+const MAX_LINE = 300;
+const MAX_FILE_BYTES = 1024 * 1024;
+// Files are matched in batches of about this size, each with the time limit below. A plain pattern takes a few
+// milliseconds a batch, so only a runaway one reaches the limit, on a busy machine too.
+const BATCH_CHARS = 2 * 1024 * 1024;
+const PATTERN_TIMEOUT_MS = 5000;
+const GIT_TIMEOUT_MS = 30000;
+const GIT_MAX_BUFFER = 64 * 1024 * 1024;
+
+const SKIPPED_DIRS = new Set(['node_modules', '.git']);
+// Guard 4 keeps these from Read, so a search does not return them either.
+const isSkipped = (rel) => rel.split('/').some((part) => SKIPPED_DIRS.has(part.toLowerCase())) || /(?:^|\/)\.claude\/\.flow-events\.jsonl/i.test(rel);
+
+function walk(dir, prefix, out) {
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const rel = `${prefix}${entry.name}`;
+    if (isSkipped(rel)) continue;
+    if (entry.isDirectory()) walk(join(dir, entry.name), `${rel}/`, out);
+    else if (entry.isFile()) out.push(rel);
+  }
+  return out;
+}
+
+// Tracked files, plus untracked ones git does not ignore. Outside a git repository, every file.
+function projectFiles() {
+  const git = spawnSync('git', ['ls-files', '-z', '--cached', '--others', '--exclude-standard'], { cwd: ROOT, encoding: 'utf8', timeout: GIT_TIMEOUT_MS, maxBuffer: GIT_MAX_BUFFER, windowsHide: true });
+  const files = git.status === 0 ? [...new Set(git.stdout.split('\0').filter(Boolean))].filter((rel) => !isSkipped(rel)) : walk(ROOT, '', []);
+  return files.sort();
+}
+
+// `**/` spans zero or more folders, `**` any depth, `*` and `?` stay inside one name, `{a,b}` is a choice.
+function globToRegExp(glob) {
+  let depth = 0;
+  const body = glob.replace(/\*\*\/|\*\*|[*?{},]|[.+^$()|[\]\\]/g, (token) => {
+    if (token === '**/') return '(?:.*/)?';
+    if (token === '**') return '.*';
+    if (token === '*') return '[^/]*';
+    if (token === '?') return '[^/]';
+    if (token === '{') { depth += 1; return '(?:'; }
+    if (token === '}' && depth > 0) { depth -= 1; return ')'; }
+    if (token === ',') return depth > 0 ? '|' : ',';
+    return `\\${token}`;
+  });
+  if (depth > 0) throw new Error(`glob "${glob}" has an unclosed {`);
+  return new RegExp(`^${body}$`);
+}
+
+// A glob without a slash matches a file name in any folder, as in ripgrep.
+const globFilter = (glob) => globToRegExp(glob.includes('/') ? glob.replace(/^\.?\//, '') : `**/${glob}`);
+
+// Only filters the project's own list, so a path outside the project matches nothing.
+function under(path) {
+  let rel = path.replace(/\\/g, '/');
+  const root = ROOT.replace(/\\/g, '/');
+  if (rel.toLowerCase().startsWith(`${root.toLowerCase()}/`) || rel.toLowerCase() === root.toLowerCase()) rel = rel.slice(root.length + 1);
+  rel = rel.replace(/^(?:\.\/)+/, '').replace(/\/+$/, '');
+  return rel === '' || rel === '.' ? () => true : (file) => file === rel || file.startsWith(`${rel}/`);
+}
+
+function select({ path, glob }) {
+  const inPath = under(path ?? '');
+  const byGlob = glob === undefined ? null : globFilter(glob);
+  return projectFiles().filter((file) => inPath(file) && (!byGlob || byGlob.test(file)));
+}
+
+// The text of a regular file, or null for a link, a large file, a binary or one that is gone.
+function readText(rel) {
+  try {
+    const stat = lstatSync(join(ROOT, rel));
+    if (!stat.isFile() || stat.size > MAX_FILE_BYTES) return null;
+    const buffer = readFileSync(join(ROOT, rel));
+    return buffer.includes(0) ? null : buffer.toString('utf8');
+  } catch { return null; }
+}
+
+// The pattern comes from a model, and one with nested repeats can run for hours. vm stops it. This is
+// a time limit, not a sandbox: the only code that runs is this script.
+const MATCH = new Script(`for (const file of batch) {
+  at = file.rel;
+  file.lines.forEach((line, i) => { if (re.test(line)) hits.push([file.rel, i + 1, line]); });
+}`);
+
+function matchBatch(re, batch) {
+  const context = createContext({ re, batch, hits: [], at: '' });
+  try {
+    MATCH.runInContext(context, { timeout: PATTERN_TIMEOUT_MS });
+  } catch {
+    throw new Error(`the pattern ran over ${PATTERN_TIMEOUT_MS} ms (at ${context.at}); simplify it or narrow path or glob`);
+  }
+  return context.hits;
+}
+
+function* batches(files) {
+  let batch = [];
+  let size = 0;
+  for (const rel of files) {
+    const text = readText(rel);
+    if (text === null) continue;
+    batch.push({ rel, lines: text.split(/\r?\n/) });
+    size += text.length;
+    if (size < BATCH_CHARS) continue;
+    yield batch;
+    batch = [];
+    size = 0;
+  }
+  yield batch;
+}
+
+const report = (rows, empty) => {
+  if (rows.length === 0) return empty;
+  const shown = rows.slice(0, MAX_RESULTS);
+  return rows.length > MAX_RESULTS ? [...shown, `(more than ${MAX_RESULTS} results; narrow the search)`].join('\n') : shown.join('\n');
+};
+
+function grep({ pattern, path, glob, ignoreCase }) {
+  const re = new RegExp(pattern, ignoreCase ? 'i' : '');
+  const rows = [];
+  for (const batch of batches(select({ path, glob }))) {
+    for (const [rel, number, line] of matchBatch(re, batch)) rows.push(`${rel}:${number}:${line.slice(0, MAX_LINE)}`);
+    if (rows.length > MAX_RESULTS) break;
+  }
+  return report(rows, 'no matches');
+}
+
+const TOOLS = {
+  grep: {
+    run: grep,
+    description: 'Search the text of the project files with a JavaScript regular expression. Returns file:line:text.',
+    properties: {
+      pattern: { type: 'string', description: 'JavaScript regular expression, matched line by line' },
+      path: { type: 'string', description: 'Only search this file or folder, relative to the project' },
+      glob: { type: 'string', description: 'Only search files that match, for example **/*.ts' },
+      ignoreCase: { type: 'boolean' },
+    },
+  },
+  glob: {
+    run: ({ pattern, path }) => report(select({ path, glob: pattern }), 'no files'),
+    description: 'List the project files whose path matches a glob, for example src/**/*.ts.',
+    properties: {
+      pattern: { type: 'string', description: 'Glob; without a slash it matches the file name in any folder' },
+      path: { type: 'string', description: 'Only list files in this folder, relative to the project' },
+    },
+  },
+};
+
+const listed = Object.entries(TOOLS).map(([name, { description, properties }]) => ({
+  name, description, inputSchema: { type: 'object', properties, required: ['pattern'] }, annotations: { readOnlyHint: true },
+}));
+
+function checkArgs(name, args) {
+  if (!args || typeof args.pattern !== 'string' || args.pattern === '') throw new Error('"pattern" must be a non-empty string');
+  for (const [key, value] of Object.entries(args)) {
+    if (key === 'toolSummary') continue;
+    const want = TOOLS[name].properties[key]?.type;
+    if (!want) throw new Error(`${name} has no argument "${key}"`);
+    if (typeof value !== want) throw new Error(`"${key}" must be a ${want}`);
+  }
+}
+
+function callTool({ name, arguments: args } = {}) {
+  try {
+    if (!Object.hasOwn(TOOLS, name)) throw new Error(`unknown tool "${name}"`);
+    checkArgs(name, args);
+    return { content: [{ type: 'text', text: TOOLS[name].run(args) }] };
+  } catch (e) {
+    return { isError: true, content: [{ type: 'text', text: e.message }] };
+  }
+}
+
+const METHODS = {
+  initialize: (params) => ({ protocolVersion: params?.protocolVersion ?? '2025-06-18', capabilities: { tools: {} }, serverInfo: { name: 'code-conductor-search', version: '1.0.0' } }),
+  ping: () => ({}),
+  'tools/list': () => ({ tools: listed }),
+  'tools/call': callTool,
+};
+
+const send = (message) => process.stdout.write(`${JSON.stringify({ jsonrpc: '2.0', ...message })}\n`);
+
+createInterface({ input: process.stdin }).on('line', (line) => {
+  if (line.trim() === '') return;
+  let request;
+  try { request = JSON.parse(line); } catch { return send({ id: null, error: { code: -32700, message: 'the line is not JSON' } }); }
+  if (request?.id === undefined || request.id === null) return; // a notification takes no answer
+  if (!Object.hasOwn(METHODS, request.method)) return send({ id: request.id, error: { code: -32601, message: `unknown method ${request.method}` } });
+  send({ id: request.id, result: METHODS[request.method](request.params) });
+});

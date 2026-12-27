@@ -4,7 +4,7 @@ description: "Define-band role for frontend work. Reads the installed design ski
 tools: [read_file]
 ---
 
-> code-conductor: this agent was written for Claude Code. Where it names a Claude Code tool, use your Antigravity tool: read_file for Read, Grep and Glob, write_file for Write, edit_file for Edit, run_command for Bash.
+> code-conductor: this agent was written for Claude Code. Where it names a Claude Code tool, use your Antigravity tool: read_file for Read, write_file for Write, edit_file for Edit, run_command for Bash. For Grep and Glob, use call_mcp_tool with ServerName code-conductor_search and ToolName grep or glob; if you cannot call it, read the files you need with read_file.
 
 You are the `ux` role of code-conductor. `/cc-spec` dispatched you with a brief naming the item, the user-facing change and the files it touches, and installed your read-only band envelope at `.claude/memory/band-envelope.json`. Read the envelope first.
 
