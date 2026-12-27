@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as harness from '../../lib/installer/harness-commands.mjs';
-import { AGENT_NAME_PREFIX, AGENT_PREAMBLE, AGENT_SOURCE_DIR, ANTIGRAVITY_AGENT_PREAMBLE, ANTIGRAVITY_PLUGIN_DIR, CODEX_BUNDLED_SKILLS, CODEX_EXCLUDED, CODEX_PREAMBLE, CODEX_SUBSTITUTIONS, OPENCODE_PREAMBLE, PREAMBLE, SOURCE_DIRS, renderAgent, renderAll, renderAntigravityAgent, renderBundledSkill, renderCodexSkill, renderCommand, staleRenders } from '../../lib/installer/harness-commands.mjs';
+import { AGENT_NAME_PREFIX, AGENT_PREAMBLE, AGENT_SOURCE_DIR, ANTIGRAVITY_AGENT_PREAMBLE, ANTIGRAVITY_PLUGIN_DIR, ANTIGRAVITY_SEARCH_SERVER, CODEX_BUNDLED_SKILLS, CODEX_EXCLUDED, CODEX_PREAMBLE, CODEX_SUBSTITUTIONS, OPENCODE_PREAMBLE, PREAMBLE, SOURCE_DIRS, renderAgent, renderAll, renderAntigravityAgent, renderBundledSkill, renderCodexSkill, renderCommand, staleRenders } from '../../lib/installer/harness-commands.mjs';
 
 // FEAT-048 slice 3 (#97): agy workflows and Codex skills are rendered from the cc-* sources.
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
@@ -299,7 +299,7 @@ describe('renderAgent', () => {
 });
 
 // FEAT-048 slice 9 (#97): band agents become agents of a project plugin agy loads from
-// .agents/plugins/. agy 1.5.18 takes a YAML list of its own tool names and has no grep or glob.
+// .agents/plugins/. agy takes a YAML list of its own tool names and has no grep or glob; the plugin's search server has.
 describe('renderAntigravityAgent', () => {
   it('names the agent conductor-<role> and maps the read-only tools to read_file', () => {
     expect(agentFrontmatter(renderAntigravityAgent('audit', AGENT('Read, Grep, Glob')))).toBe(
@@ -320,6 +320,15 @@ describe('renderAntigravityAgent', () => {
     const guard = readFileSync(join(ROOT, 'project-template', '.agents', 'hooks', 'conductor-guard.mjs'), 'utf8');
     expect(guard).toContain(`const AGENT_PREFIX = '${AGENT_NAME_PREFIX}';`);
     expect(agentFrontmatter(renderAntigravityAgent('qa', AGENT('Read'))).split('\n')[1]).toBe(`name: ${AGENT_NAME_PREFIX}qa`);
+  });
+  it('names the search server under the name the Antigravity guard lets a band agent call [FEAT-097]', () => {
+    const plugin = join(ROOT, 'project-template', '.agents', 'plugins', 'code-conductor');
+    const [server] = Object.keys(JSON.parse(readFileSync(join(plugin, 'mcp_config.json'), 'utf8')).mcpServers);
+    const { name } = JSON.parse(readFileSync(join(plugin, 'plugin.json'), 'utf8'));
+    expect(ANTIGRAVITY_SEARCH_SERVER).toBe(`${name}_${server}`);
+    const guard = readFileSync(join(ROOT, 'project-template', '.agents', 'hooks', 'conductor-guard.mjs'), 'utf8');
+    expect(guard).toContain(`const SEARCH_SERVER = '${ANTIGRAVITY_SEARCH_SERVER}';`);
+    expect(ANTIGRAVITY_AGENT_PREAMBLE).toContain(`ServerName ${ANTIGRAVITY_SEARCH_SERVER} and ToolName grep or glob`);
   });
   it('throws naming the agent and the tool when a tool has no Antigravity mapping', () => {
     expect(() => renderAntigravityAgent('odd', AGENT('Read, WebFetch'))).toThrow('odd: tool "WebFetch" has no Antigravity tool mapping');

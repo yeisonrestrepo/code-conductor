@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { CAN_SYMLINK } from '../helpers/can-symlink.js';
-import { mkdtempSync, rmSync, mkdirSync, writeFileSync, existsSync, readFileSync, readdirSync, lstatSync, chmodSync, symlinkSync, readlinkSync, realpathSync } from 'node:fs';
+import { cpSync, mkdtempSync, rmSync, mkdirSync, writeFileSync, existsSync, readFileSync, readdirSync, lstatSync, chmodSync, symlinkSync, readlinkSync, realpathSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { spawnSync } from 'node:child_process';
 import { join, dirname } from 'node:path';
@@ -1348,6 +1348,12 @@ describe('deployProject: band agents for Antigravity (FEAT-048)', () => {
     expect(readFileSync(join(home, AGENT), 'utf8')).toBe('agent\n');
     expect(readFileSync(join(home, MANIFEST), 'utf8')).toBe('{"name":"code-conductor"}\n');
     expect(out.said).toContain(REPORT);
+  });
+  it('ships the search server and its MCP config from the real template [FEAT-097]', () => {
+    const real = join(import.meta.dirname, '..', '..', 'project-template', PLUGIN);
+    cpSync(real, join(asset, 'project-template', PLUGIN), { recursive: true, force: true });
+    deployProject(asset, home, { ...capture().opts, antigravity: true });
+    for (const file of ['search.mjs', 'mcp_config.json']) expect(readFileSync(join(home, PLUGIN, file), 'utf8')).toBe(readFileSync(join(real, file), 'utf8'));
   });
   it('keeps the host\'s own plugins, overwrites ours and leaves a re-run unchanged', () => {
     mkdirSync(join(home, '.agents', 'plugins', 'host-plugin'), { recursive: true });
