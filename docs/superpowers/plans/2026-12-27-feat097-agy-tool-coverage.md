@@ -26,7 +26,7 @@
 **Files:**
 - Modify: `.gitignore`
 
-- [ ] [T-000] Add both leaves to the tracked-surface block, in sorted position; commit `docs: add the FEAT-097 agy tool coverage spec and plan`
+- [x] [T-000] Add both leaves to the tracked-surface block, in sorted position; commit `docs: add the FEAT-097 agy tool coverage spec and plan`
 
 ### Task 1: The adapter
 
@@ -37,9 +37,9 @@
 **Interfaces:**
 - Produces: `mapToolCall(toolCall)` returns `{ payload }`, `{ allow: true }` or `{ block }`; the constant `SEARCH_SERVER`, the name agy gives the plugin's server
 
-- [ ] [T-001] Write the failing tests, one per row of the spec's behavior table, main conversation and band agent
-- [ ] [T-002] Run them: the new rows fail
-- [ ] [T-003] Implement; run them and `tests/hooks/antigravity-guard.test.js`, all green
+- [x] [T-001] Write the failing tests, one per row of the spec's behavior table, main conversation and band agent
+- [x] [T-002] Run them: the new rows fail
+- [x] [T-003] Implement; run them and `tests/hooks/antigravity-guard.test.js`, all green
 
 ### Task 2: The search server
 
@@ -51,8 +51,8 @@
 **Interfaces:**
 - Produces: MCP server `search` with tools `grep({ pattern, path?, glob?, ignoreCase? })` and `glob({ pattern, path? })`
 
-- [ ] [T-004] Write the failing tests over stdio in a temporary git project and in one without git
-- [ ] [T-005] Implement; run them, all green
+- [x] [T-004] Write the failing tests over stdio in a temporary git project and in one without git
+- [x] [T-005] Implement; run them, all green
 
 ### Task 3: Agents and docs
 
@@ -63,10 +63,10 @@
 - Test: `tests/installer/harness-commands.test.js`
 - Test: `tests/installer/deploy.test.js`
 
-- [ ] [T-006] Tests: the preamble names both search tools and the server name the adapter allows; the installer ships the server
-- [ ] [T-007] Implement, render, update the docs
+- [x] [T-006] Tests: the preamble names both search tools and the server name the adapter allows; the installer ships the server
+- [x] [T-007] Implement, render, update the docs
 
 ### Task 4: Check live and ship
 
-- [ ] [T-008] In a scratch project installed from this branch, on agy 1.6.4: `conductor-audit` finds a word with the search server; an `Append` and an `Edits` call pass; a band agent's call to another MCP server is blocked
-- [ ] [T-009] Run the affected suites in parallel; push; open the pull request with `Closes #596`
+- [x] [T-008] In a scratch project installed from this branch, on agy 1.6.4: `conductor-audit` finds a word with the search server; an `Append` and an `Edits` call pass; a band agent's call to another MCP server is blocked
+- [x] [T-009] Run the affected suites in parallel; push; open the pull request with `Closes #596`

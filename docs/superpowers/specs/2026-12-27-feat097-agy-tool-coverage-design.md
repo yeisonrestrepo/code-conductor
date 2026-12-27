@@ -74,7 +74,7 @@ Every call is still identified from the transcripts first, so an unidentified co
 - `grep`: `pattern` (JavaScript regular expression), optional `path`, `glob`, `ignoreCase`. Returns `file:line:text`.
 - `glob`: `pattern`, optional `path`. Returns paths.
 
-Files come from `git ls-files` (tracked, plus untracked files that are not ignored), or from a directory walk when the project is not a git repository. `node_modules`, `.git` and the guard's flow log are always left out. `path` only filters that list, so nothing outside the project can be named. Links, binary files and files over 1 MiB are skipped. Results stop at 200 lines, lines are cut at 300 characters, and a pattern that runs over 2 seconds is stopped with an error.
+Files come from `git ls-files` (tracked, plus untracked files that are not ignored), or from a directory walk when the project is not a git repository. `node_modules`, `.git` and the guard's flow log are always left out. `path` only filters that list, so nothing outside the project can be named. Links, binary files and files over 1 MiB are skipped. Results stop at 200 lines, lines are cut at 300 characters, and a runaway pattern is stopped after 5 seconds with an error (a limit per batch of files, so a slow machine does not trip it).
 
 The band agents' preamble names the two tools for Grep and Glob.
 
@@ -85,15 +85,15 @@ The band agents' preamble names the two tools for Grep and Glob.
 
 ## Acceptance Criteria
 
-- [ ] 1. Each row of the behavior table has a test through the real adapter and the real guard, for the main conversation and for a band agent.
-- [ ] 2. `write_file` with `Append` on an existing file passes, with `Overwrite` on an existing file is blocked by Guard 2, and both obey Guard 5 and Guard 6.
-- [ ] 3. `edit_file` with `Edits` passes, and obeys Guard 5.
-- [ ] 4. A band agent cannot call an MCP tool other than the search server's, in either name form.
-- [ ] 5. An unknown tool and an unknown argument still block, naming it.
-- [ ] 6. The search server answers `initialize`, `tools/list` and `tools/call`; it never returns a `node_modules` path, an ignored file or anything outside the project, and survives a pattern with catastrophic backtracking.
-- [ ] 7. The installer ships the server and its `mcp_config.json`; each rendered agent names the two tools.
-- [ ] 8. Live on agy 1.6.4: a read-only role finds a word with the search server, and an `Append` and an `Edits` call pass the real guard.
-- [ ] 9. The Harness Support page and the README describe the new state.
+- [x] 1. Each row of the behavior table has a test through the real adapter and the real guard, for the main conversation and for a band agent.
+- [x] 2. `write_file` with `Append` on an existing file passes, with `Overwrite` on an existing file is blocked by Guard 2, and both obey Guard 5 and Guard 6.
+- [x] 3. `edit_file` with `Edits` passes, and obeys Guard 5.
+- [x] 4. A band agent cannot call an MCP tool other than the search server's, in either name form.
+- [x] 5. An unknown tool and an unknown argument still block, naming it.
+- [x] 6. The search server answers `initialize`, `tools/list` and `tools/call`; it never returns a `node_modules` path, an ignored file or anything outside the project, and survives a pattern with catastrophic backtracking.
+- [x] 7. The installer ships the server and its `mcp_config.json`; each rendered agent names the two tools.
+- [x] 8. Live on agy 1.6.4: a read-only role finds a word with the search server, and an `Append` and an `Edits` call pass the real guard.
+- [x] 9. The Harness Support page and the README describe the new state.
 
 ## Out of Scope
 
