@@ -1,7 +1,9 @@
 // BUG-125, AC11 and AC12: the config's own retry (no per-test override) reruns a test once only when it hung or
 // timed out, and the rerun leaves its line. tests/scripts/orchestrate-retry.test.js imports this file, so the same
 // cases run in the orchestrate project too. The spy swallows the lines: these reruns are on purpose.
-import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
+import { spawnSync } from 'node:child_process';
+import { describe, it, expect, beforeAll, beforeEach, afterAll, vi } from 'vitest';
+import { RETRY } from './retry-on-hang.js';
 
 const runs = { hungOnce: 0, hungTwice: 0, slowOnce: 0, assertion: 0 };
 const names = {};
@@ -37,5 +39,43 @@ describe('retry on hang (BUG-125)', () => {
     expect(lines.filter((l) => l.includes(names.hungOnce)))
       .toEqual([`rerunning after a hang: ${names.hungOnce} | child process hung: first attempt`]);
     expect(lines.filter((l) => l.includes(names.assertion))).toEqual([]);
+  });
+});
+
+// #625: a suite that starts a process with its own limit throws what Node reports, as is or behind a label.
+describe('retry on a process that ran out of time (#625)', () => {
+  const timedOut = () => spawnSync(process.execPath, ['-e', 'setTimeout(() => {}, 60000)'], { timeout: 200 }).error;
+  let spawns = 0;
+  let hooks = 0;
+
+  it('a test whose process ran out of time passes on its rerun', () => {
+    spawns += 1;
+    if (spawns === 1) throw timedOut();
+    expect(spawns).toBe(2);
+  });
+  it.each([
+    ['as Node reports it', (e) => e.message],
+    ['behind a label', (e) => `hook spawn failed: ${e.message}`],
+    ['behind a label with the code', (e) => `bash spawn failed (${e.code}): ${e.message}`],
+  ])('reads the error %s', (_name, messageOf) => {
+    expect(messageOf(timedOut())).toMatch(RETRY.condition);
+  });
+  it.each([
+    ['a command that does not exist', 'spawnSync no-such-command ENOENT'],
+    ['an assertion that quotes the error', "expected 'spawnSync node ETIMEDOUT' to be ''"],
+    ['an assertion that quotes a labelled error', 'expected "hook spawn failed: spawnSync node ETIMEDOUT" to equal "ok"'],
+  ])('does not rerun on %s', (_name, message) => {
+    expect(message).not.toMatch(RETRY.condition);
+  });
+
+  describe('in a beforeEach', () => {
+    beforeEach(() => {
+      hooks += 1;
+      if (hooks === 1) busy(500);
+    }, 200);
+    it('a hook that ran out of time runs again with its test', ({ task }) => {
+      expect(hooks).toBe(2);
+      expect(rerunLines().filter((l) => l.includes(task.fullName))).toHaveLength(1);
+    });
   });
 });
