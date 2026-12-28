@@ -107,6 +107,21 @@ describe('Antigravity search server: grep', () => {
     expect(slow.result.content[0].text).toMatch(/ran over \d+ ms \(at redos\.txt\)/);
     expect(next.result).toEqual({});
   });
+  it('stops a pattern V8 does not interrupt, and answers the next search (#608)', () => {
+    const [slow, next] = rpc(repo,
+      { id: 1, method: 'tools/call', params: { name: 'grep', arguments: { pattern: `^${'(?:.*|.*|.*|.*|.*|.*|.*|.*)'.repeat(12)}no-such$`, path: 'src/a.ts' } } },
+      { id: 2, method: 'tools/call', params: { name: 'grep', arguments: { pattern: 'needle', path: 'src/a.ts' } } });
+    expect(slow.result).toMatchObject({ isError: true });
+    expect(slow.result.content[0].text).toMatch(/^the pattern ran over \d+ ms \(at src\/a\.ts\)/);
+    expect(next.result.content[0].text).toBe('src/a.ts:2:needle one');
+  });
+  it('answers calls in the order they came, a slow one first', () => {
+    const replies = rpc(repo,
+      { id: 1, method: 'tools/call', params: { name: 'grep', arguments: { pattern: 'needle' } } },
+      { id: 2, method: 'ping' },
+      { id: 3, method: 'tools/call', params: { name: 'glob', arguments: { pattern: '*.js' } } });
+    expect(replies.map((r) => r.id)).toEqual([1, 2, 3]);
+  });
   it('reports a bad pattern, a missing one and an unknown argument as tool errors', () => {
     expect(tool(repo, 'grep', { pattern: '(' })).toMatchObject({ error: true, text: expect.stringMatching(/Invalid regular expression/) });
     expect(tool(repo, 'grep', {})).toEqual({ error: true, text: '"pattern" must be a non-empty string' });
