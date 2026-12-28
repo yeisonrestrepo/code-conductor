@@ -1349,6 +1349,40 @@ describe('deployProject: band agents for Antigravity (FEAT-048)', () => {
     expect(readFileSync(join(home, MANIFEST), 'utf8')).toBe('{"name":"code-conductor"}\n');
     expect(out.said).toContain(REPORT);
   });
+  // FEAT-096: agy skips an agent whose model it does not know, so a wrong value must stop the install.
+  describe('role model tiers [FEAT-096]', () => {
+    const REAL = join(ROOT, 'project-template', PLUGIN);
+    const QA = join(PLUGIN, 'agents', 'conductor-qa.md');
+    const install = (options = { antigravity: true }) => deployProject(asset, home, { ...capture().opts, ...options });
+    const configure = (text) => { mkdirSync(join(home, '.claude'), { recursive: true }); writeFileSync(join(home, '.claude', 'conductor.json'), text); };
+    const tierOf = (file) => /^model: (.*)$/m.exec(readFileSync(join(home, file), 'utf8'))[1];
+    beforeEach(() => cpSync(REAL, join(asset, 'project-template', PLUGIN), { recursive: true, force: true }));
+    it('installs the shipped tiers without an override', () => {
+      install();
+      expect([tierOf(QA), tierOf(AGENT)]).toEqual(['flash', 'pro']);
+    });
+    it('applies the override, keeps it on a re-install and restores the default once it is removed', () => {
+      const text = JSON.stringify({ profile: 'lean', antigravity: { roleModels: { qa: 'pro' } } });
+      configure(text);
+      install();
+      install();
+      expect([tierOf(QA), tierOf(AGENT)]).toEqual(['pro', 'pro']);
+      expect(readFileSync(join(home, '.claude', 'conductor.json'), 'utf8')).toBe(text);
+      configure('{"profile":"lean"}');
+      install();
+      expect(tierOf(QA)).toBe('flash');
+    });
+    it('refuses a full model id before it writes anything', () => {
+      configure('{"antigravity":{"roleModels":{"qa":"gemini-4-carbon-high"}}}');
+      expect(() => install()).toThrow('sets "qa" to "gemini-4-carbon-high"');
+      expect(readdirSync(home)).toEqual(['.claude']);
+      expect(readdirSync(join(home, '.claude'))).toEqual(['conductor.json']);
+    });
+    it('does not read the override for another agent', () => {
+      configure('{"antigravity":{"roleModels":{"qa":"gemini-4-carbon-high"}}}');
+      expect(() => install({ opencode: true })).not.toThrow();
+    });
+  });
   it('ships the search server and its MCP config from the real template [FEAT-097]', () => {
     const real = join(import.meta.dirname, '..', '..', 'project-template', PLUGIN);
     cpSync(real, join(asset, 'project-template', PLUGIN), { recursive: true, force: true });
