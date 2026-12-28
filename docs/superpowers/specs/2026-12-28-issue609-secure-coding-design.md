@@ -3,7 +3,7 @@
 **Status:** Proposed 2026-12-28 by an outside contributor. The owner's approval of the design is the review of the pull
 request that carries the code.
 
-**Item:** issue #609, no minted id yet. Pillar 5: infrastructure, ecosystem and QA.
+**Item:** issue #609, `[FEAT-101]`. Pillar 5: infrastructure, ecosystem and QA.
 
 ## Problem
 
