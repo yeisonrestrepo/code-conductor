@@ -2,6 +2,7 @@
 name: conductor-code
 description: "Build-band role of a /cc-orchestrate run. Implements one plan task inside the files it names, runs the run's recorded test command, and hands back build_executed only when the suite is green. Dispatched by /cc-orchestrate during a run."
 tools: [read_file, write_file, edit_file, run_command]
+model: pro
 ---
 
 > code-conductor: read a file with read_file, create one with write_file, change one with edit_file and run a shell command with run_command, each only if your role lists it. `grep` and `glob` are the tools of an MCP server: use call_mcp_tool with ServerName code-conductor_search and ToolName grep or glob; if you cannot call it, read the files you need with read_file.

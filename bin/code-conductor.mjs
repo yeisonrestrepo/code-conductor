@@ -13,6 +13,7 @@ import { codexExtras, sharedOffers } from '../lib/installer/codex-offers.mjs';
 import { sweepStaleUipro } from '../lib/installer/stale-uipro.mjs';
 import { PROFILES, resolveProfile } from '../project-template/.claude/hooks/profile.mjs';
 import { isCodexOnly } from '../lib/installer/codex-runtime.mjs';
+import { readRoleModels } from '../lib/installer/antigravity-models.mjs';
 
 const USAGE = `Usage: code-conductor [--project|-Project] [--no-deps|-NoDeps] [--verbosity|-Verbosity MIN|INFO|VERBOSE] [--profile strict|lean] [--opencode] [--antigravity] [--codex] [--claude] [--with-plugins] [--with-frontend-skills] [--version] [--help]`;
 
@@ -224,6 +225,7 @@ export function run(argv, env = process.env, { cwd = process.cwd(), log, nodeVer
     assertAssets(assetRoot, ['global', 'skills', 'scripts', 'project-template']); // pre-flight
     assertMergeTargets(home, cwd, opts.project, { codex: opts.codex });                                  // pre-flight
     if (opts.project) assertNotSelfInstall(assetRoot, cwd);                       // pre-flight, BUG-052
+    if (opts.project && opts.antigravity) readRoleModels(join(assetRoot, 'project-template'), cwd); // pre-flight, FEAT-096
     // FEAT-084: resolved before any deploy, so a first run with --profile lean installs lean text.
     const explicit = explicitProfile(opts, env);
     const projectProfile = explicit ?? resolveProfile(cwd, {});
