@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as harness from '../../lib/installer/harness-commands.mjs';
-import { AGENT_NAME_PREFIX, AGENT_PREAMBLE, AGENT_SOURCE_DIR, ANTIGRAVITY_AGENT_PREAMBLE, ANTIGRAVITY_MODEL_TIERS, ANTIGRAVITY_PLUGIN_DIR, ANTIGRAVITY_SEARCH_SERVER, CODEX_BUNDLED_SKILLS, CODEX_EXCLUDED, CODEX_PREAMBLE, CODEX_SUBSTITUTIONS, OPENCODE_PREAMBLE, PREAMBLE, SOURCE_DIRS, renderAgent, renderAll, renderAntigravityAgent, renderBundledSkill, renderCodexSkill, renderCommand, staleRenders } from '../../lib/installer/harness-commands.mjs';
+import { AGENT_NAME_PREFIX, AGENT_PREAMBLE, AGENT_SOURCE_DIR, ANTIGRAVITY_AGENT_PREAMBLE, ANTIGRAVITY_MODEL_TIERS, ANTIGRAVITY_PLUGIN_DIR, ANTIGRAVITY_SEARCH_SERVER, CODEX_BUNDLED_SKILLS, CODEX_EXCLUDED, CODEX_PREAMBLE, CODEX_SUBSTITUTIONS, OPENCODE_PREAMBLE, PREAMBLE, SOURCE_DIRS, WORKFLOW_PREAMBLE, renderAgent, renderAll, renderAntigravityAgent, renderBundledSkill, renderCodexSkill, renderCommand, staleRenders } from '../../lib/installer/harness-commands.mjs';
 
 // FEAT-048 slice 3 (#97): agy workflows and Codex skills are rendered from the cc-* sources.
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
@@ -27,7 +27,7 @@ describe('renderCommand', () => {
   });
   it('adds the preamble once and keeps the source body unchanged', () => {
     const { workflow, skill } = renderCommand('cc-hi', SOURCE);
-    for (const [text, preamble] of [[workflow, PREAMBLE], [skill, CODEX_PREAMBLE]]) {
+    for (const [text, preamble] of [[workflow, WORKFLOW_PREAMBLE], [skill, CODEX_PREAMBLE]]) {
       expect(text.split(preamble)).toHaveLength(2);
       expect(text.endsWith('\nSay hi to $ARGUMENTS.\n')).toBe(true);
     }
