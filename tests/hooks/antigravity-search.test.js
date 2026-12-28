@@ -130,6 +130,31 @@ describe('Antigravity search server: glob', () => {
       expect(text).not.toMatch(/node_modules|\.git\/|ignored\.txt|flow-events/);
     }
   });
+  it('answers a glob whose RegExp would backtrack for hours, in both tools (BUG-137)', () => {
+    const glob = '{**,**}'.repeat(30);
+    const call = (id, name, args) => ({ id, method: 'tools/call', params: { name, arguments: args } });
+    const texts = rpc(repo,
+      call(1, 'glob', { pattern: `${glob}no-such-name` }),
+      call(2, 'grep', { pattern: 'needle', glob: `${glob}no-such-name` }),
+      call(3, 'glob', { pattern: `${glob}b.js` })).map(({ result }) => result.content[0].text);
+    expect(texts).toEqual(['no files', 'no matches', 'src/deep/b.js']);
+  });
+  it('stops a glob that takes too long over many files (BUG-137)', () => {
+    const dir = scaffold(true);
+    // Index entries only: git lists them, and no file has to exist.
+    const index = Array.from({ length: 20000 }, (_, i) => `100644 e69de29bb2d1d6434b8b29ae775ad8c2e48c5391\tpackages/module-${i}/src/components/deep/file.tsx\n`).join('');
+    expect(spawnSync('git', ['update-index', '--index-info'], { cwd: dir, input: index }).status).toBe(0);
+    expect(tool(dir, 'glob', { pattern: '{**,*}'.repeat(166) })).toMatchObject({ error: true, text: expect.stringMatching(/^the glob ran over \d+ ms/) });
+  });
+  it('takes nested and empty choices, ?, and regex characters as plain text', () => {
+    expect(found(repo, 'glob', { pattern: 'src/{a,{deep/,}b}.{t,j}s' })).toEqual(['src/a.ts', 'src/deep/b.js']);
+    expect(found(repo, 'glob', { pattern: '?.??' })).toEqual(['docs/c.md', 'src/a.ts', 'src/deep/b.js']);
+    expect(found(repo, 'glob', { pattern: 'src?a.ts' })).toEqual(['no files']);
+    expect(found(repo, 'glob', { pattern: '[a-z].(ts|js)' })).toEqual(['no files']);
+  });
+  it('refuses a glob over 1000 characters', () => {
+    expect(tool(repo, 'glob', { pattern: 'a'.repeat(1001) })).toEqual({ error: true, text: 'the glob is over 1000 characters' });
+  });
   it('reports a glob that does not close its {', () => {
     expect(tool(repo, 'glob', { pattern: '*.{ts' })).toMatchObject({ error: true, text: expect.stringMatching(/unclosed/) });
   });
