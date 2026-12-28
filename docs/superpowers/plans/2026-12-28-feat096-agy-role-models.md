@@ -4,7 +4,7 @@
 
 **Goal:** each agy band agent carries a model tier, which the project can override.
 
-**Architecture:** a new module, `lib/installer/antigravity-models.mjs`, owns the tier list, the mapping, the config reader and the edit of the `model:` line. The renderer and the installer both use it.
+**Architecture:** `lib/installer/harness-commands.mjs` owns the tier list and the mapping. A new module, `lib/installer/antigravity-models.mjs`, reads the project's override and writes it over the installed agents.
 
 ## Global Constraints
 
@@ -21,25 +21,25 @@
 
 ### Task 0: Commit the design
 
-- [ ] [T-000] Add both leaves to the `.gitignore` block, in sorted position; commit the spec and the plan
+- [x] [T-000] Add both leaves to the `.gitignore` block, in sorted position; commit the spec and the plan
 
 ### Task 1: Render the tier
 
-**Files:** `lib/installer/antigravity-models.mjs`, `lib/installer/harness-commands.mjs`, `project-template/.agents/`, `tests/installer/harness-commands.test.js`
+**Files:** `lib/installer/harness-commands.mjs`, `project-template/.agents/`, `tests/installer/harness-commands.test.js`
 
-- [ ] [T-001] Tests: the mapping per alias, an unknown alias throws, the tier of each shipped role, the `cc-orchestrate` note
-- [ ] [T-002] Implement, re-render, check that only `.agents/plugins/` and the agy `cc-orchestrate` workflow changed
+- [x] [T-001] Tests: the mapping per alias, an unknown alias throws, the tier of each shipped role, the `cc-orchestrate` note
+- [x] [T-002] Implement, re-render, check that only `.agents/plugins/` and the agy `cc-orchestrate` workflow changed
 
 ### Task 2: Override
 
 **Files:** `lib/installer/antigravity-models.mjs`, `lib/installer/deploy.mjs`, `bin/code-conductor.mjs`, `tests/installer/antigravity-models.test.js`, `tests/installer/deploy.test.js`, `tests/installer/cli.test.js`
 
-- [ ] [T-003] Tests: valid, unknown and malformed config; re-install; symlink; exit 1 with nothing written
-- [ ] [T-004] Implement: validate before any write, apply after the plugin copy
+- [x] [T-003] Tests: valid, unknown and malformed config; re-install; symlink; exit 1 with nothing written
+- [x] [T-004] Implement: validate before any write, apply after the plugin copy
 
 ### Task 3: Document and verify
 
 **Files:** `.github/wiki/pages/Harness-Support.md`, `.github/wiki/pages/Getting-Started.md`, `README.md`
 
-- [ ] [T-005] Document the tiers and the override
-- [ ] [T-006] Install into a temporary project, run `agy plugin validate` and one live dispatch
+- [x] [T-005] Document the tiers and the override
+- [x] [T-006] Install into a temporary project, run `agy plugin validate` and one live dispatch

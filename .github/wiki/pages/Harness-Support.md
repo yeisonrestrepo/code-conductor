@@ -43,8 +43,24 @@ The plugin needs `node` on `PATH`. If the guard cannot run, the call is blocked 
 | Guard warnings | Not available |
 | Context injection (verbosity line, context-guard turn warning) | Injected once per prompt. agy runs no `UserPromptSubmit` hook from `hooks.json`, so a flat `PreInvocation` entry runs `.agents/hooks/conductor-context.mjs` before each model call. Only on the first call of your turn (`invocationNum` 0) does it run the project's unchanged `verbosity-remind.sh` and `context-guard.sh` (Git for Windows' bash on Windows), with the conversation id as the session id. It then injects their output as one system message. Tool rounds add nothing, so the turn counter counts prompts. Each injected message stays in the conversation. It fails open: a missing hook or bash adds nothing |
 | `cc-*` commands | Installed as workflows in `.agents/workflows/`; run them as `/cc-spec`, `/cc-plan` and so on. They are rendered from the Claude Code commands by `lib/installer/harness-commands.mjs`, so they still name Claude Code tools and the agent uses its closest equivalent |
-| Band agents | Installed as the agents of a project plugin, `.agents/plugins/code-conductor/`. agy loads a plugin found there with no install step, but loads no agent file outside a plugin. Each agent is named `conductor-<role>` and is dispatched with `invoke_subagent`. They are rendered from the Claude Code agents by `lib/installer/harness-commands.mjs`, with agy's tool names: Read becomes `read_file`, Write becomes `write_file`, Edit becomes `edit_file`, Bash becomes `run_command`. agy gives a plugin's agents the project's MCP servers whatever their tool list says, so the adapter, not the list, closes those to a band agent. No model is set, so each agent runs on agy's default |
+| Band agents | Installed as the agents of a project plugin, `.agents/plugins/code-conductor/`. agy loads a plugin found there with no install step, but loads no agent file outside a plugin. Each agent is named `conductor-<role>` and is dispatched with `invoke_subagent`. They are rendered from the Claude Code agents by `lib/installer/harness-commands.mjs`, with agy's tool names: Read becomes `read_file`, Write becomes `write_file`, Edit becomes `edit_file`, Bash becomes `run_command`. agy gives a plugin's agents the project's MCP servers whatever their tool list says, so the adapter, not the list, closes those to a band agent. |
+| Model per role | Each agent file sets a model tier, and agy picks the Gemini model for it: `flash` for `proxy` and `qa`, `inherit` (the model of the conversation that dispatches it) for `docs` and `release`, and `pro` for the rest. A `- Role models:` line in `CLAUDE.md` has no effect here. To change a tier, see [Choosing a role's model on Antigravity CLI](#choosing-a-roles-model-on-antigravity-cli) |
 | Search for band agents | agy has no search tool, so the plugin ships one: `search.mjs`, an MCP server with two read-only tools, `grep` and `glob`, which agy names `code-conductor_search`. It lists files with `git ls-files` (or walks the folder outside a git repository), so it returns no ignored file, nothing under `node_modules` and nothing outside the project. It stops at 200 results, and stops a pattern that runs away. agy asks you to approve it, as it does for any MCP tool; if you do not, the role reads files with `read_file` |
+
+### Choosing a role's model on Antigravity CLI
+
+Set the tier of any role in the project's `.claude/conductor.json`, then run the installer again with `--project --antigravity`:
+
+```json
+{ "antigravity": { "roleModels": { "qa": "pro", "code": "inherit" } } }
+```
+
+- The values are `flash_lite`, `flash`, `pro` and `inherit`. agy 1.6.4 takes no other value in an agent file: it skips an agent whose file names a full model id, such as one listed by `agy models`.
+- The installer checks the file first. If a role or a value is unknown, or the file is not valid JSON, it names the problem, exits with code 1 and writes nothing.
+- Every later install applies the file again. To go back to a default, remove the role and run the installer again.
+- To run every role on the conversation's model, set each one to `inherit`.
+
+### How it was checked
 
 The adapter needs `node` on `PATH`. If the guard cannot run, crashes or prints something that is not JSON, the call is blocked. Checked live against agy 1.5.15: `cat *.log` was denied by Guard 3, a read under `node_modules/` by Guard 4, and `echo ok` ran. Checked live against agy 1.6.4: `conductor-audit` found a word with the search server and was denied another MCP server; an `Append` and a call with several `Edits` ran; an `Overwrite` was stopped by Guard 2. The context adapter was checked live against agy 1.5.18: the model followed the injected verbosity line, and `invocationNum` was 0 again on the second prompt of a conversation.
 

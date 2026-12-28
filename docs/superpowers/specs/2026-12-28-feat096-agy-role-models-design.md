@@ -21,6 +21,8 @@ So agy accepts no Gemini model id in an agent file. It accepts a tier, and agy p
 
 Not measured: other operating systems, other account types, and whether an account can change the model behind a tier. According to its changelog, agy also lets a subagent run on any Gemini model in the model picker. That is a choice made in the dispatch, through `invoke_subagent`'s `Model` argument, which the guard adapter blocks unless it is `inherit`; it was not tried.
 
+After the change, the installer ran in a temporary project with `audit` set to `flash_lite`. `agy plugin validate` loaded all 13 agents, and with the project's hooks installed both dispatches ran: `conductor-audit` on `gemini-3.5-flash-lite` and `conductor-qa` on `gemini-4-hydrogen-tiered-high`.
+
 ## Decisions
 
 1. **Tiers, not ids.** The rendered value is one of the four tiers above. "Any Gemini model agy accepts" in the issue is therefore this list. A full id is refused at install, because agy would drop the agent.
