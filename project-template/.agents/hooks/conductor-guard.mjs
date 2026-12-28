@@ -5,11 +5,14 @@
 // .claude/hooks/pre-tool-use.mjs, and turns a deny or ask into agy's block reply.
 // Fail closed: an unmapped tool, a malformed argument or a guard that did not run blocks.
 import { spawnSync } from 'node:child_process';
-import { closeSync, openSync, readFileSync, readSync } from 'node:fs';
+import { closeSync, openSync, readFileSync, readSync, realpathSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { fileURLToPath } from 'node:url';
 
-const GUARD_TIMEOUT_MS = 60000;
+// agy allows the call when this hook times out, so the deny must be out before that. hooks.json gives the
+// hook 60 s; this also fits the 30 s agy applies without one. The rest is for Node to start and for
+// reading transcripts (#613).
+const GUARD_TIMEOUT_MS = 20000;
 // agy runs hooks from <project>/.agents/, so the root comes from this file's location.
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const GUARD = join(ROOT, '.claude', 'hooks', 'pre-tool-use.mjs');
@@ -307,4 +310,8 @@ function main() {
   if (reason) process.stdout.write(JSON.stringify({ decision: 'deny', reason }) + '\n');
 }
 
-if (process.argv[1] && pathToFileURL(resolve(process.argv[1])).href === import.meta.url) main();
+// Real paths on both sides: in a project opened through a link or junction the two differ as written, and a
+// hook that prints nothing allows the call (#613).
+const isMain = () => Boolean(process.argv[1]) && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url));
+
+if (isMain()) main();

@@ -6,9 +6,9 @@
 // rounds. The reply is one injected system message. Fail open: these hooks are advisory, so
 // a missing hook, bash or timeout adds nothing and never blocks the turn.
 import { spawnSync } from 'node:child_process';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, realpathSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { fileURLToPath } from 'node:url';
 
 const HOOK_TIMEOUT_MS = 10000;
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -65,4 +65,7 @@ export function main() {
   process.stdout.write(JSON.stringify({ injectSteps: [{ systemMessage: { systemMessage: context } }] }));
 }
 
-if (process.argv[1] && pathToFileURL(resolve(process.argv[1])).href === import.meta.url) main();
+// Real paths on both sides: in a project opened through a link or junction the two differ as written (#613).
+const isMain = () => Boolean(process.argv[1]) && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url));
+
+if (isMain()) main();
