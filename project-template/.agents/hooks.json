@@ -6,7 +6,8 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node hooks/conductor-guard.mjs"
+            "command": "node hooks/conductor-guard.mjs",
+            "timeout": 60
           }
         ]
       }
@@ -14,7 +15,8 @@
     "PreInvocation": [
       {
         "type": "command",
-        "command": "node hooks/conductor-context.mjs"
+        "command": "node hooks/conductor-context.mjs",
+        "timeout": 60
       }
     ]
   }

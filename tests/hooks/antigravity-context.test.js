@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { spawnSync } from 'node:child_process';
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -27,7 +27,7 @@ afterEach(() => rmSync(dir, { recursive: true, force: true }));
 const shipHook = (name) => copyFileSync(join(TEMPLATE, '.claude', 'hooks', name), join(dir, '.claude', 'hooks', name));
 const fakeHook = (name, body) => writeFileSync(join(dir, '.claude', 'hooks', name), `#!/usr/bin/env bash\n${body}\n`);
 // agy runs the handler from .agents/, as it runs the guard.
-const run = (input = payload()) => spawnSync(process.execPath, ['hooks/conductor-context.mjs'], {
+const run = (input = payload(), script = 'hooks/conductor-context.mjs') => spawnSync(process.execPath, [script], {
   cwd: join(dir, '.agents'), input, encoding: 'utf8', timeout: 60000, env: { ...process.env, HOME: dir, USERPROFILE: dir },
 });
 const injected = (res) => JSON.parse(res.stdout).injectSteps;
@@ -46,6 +46,19 @@ describe.skipIf(!BASH)('Antigravity context adapter', () => {
     fakeHook('verbosity-remind.sh', 'printf "\\n[V] one\\n"');
     fakeHook('context-guard.sh', 'printf "two\\n"');
     expect(injected(run())[0].systemMessage.systemMessage).toBe('[V] one\ntwo');
+  });
+  // On Windows the hook's working directory keeps the junction in its path, while import.meta.url does not (#613).
+  it('still injects when the project is reached through a link', () => {
+    fakeHook('verbosity-remind.sh', 'echo linked');
+    const link = `${dir}-link`;
+    symlinkSync(dir, link, 'junction');
+    try {
+      const res = run(payload(), join(link, '.agents', 'hooks', 'conductor-context.mjs'));
+      expect(res.status).toBe(0);
+      expect(res.stdout).toContain('linked');
+    } finally {
+      unlinkSync(link);
+    }
   });
   it('hands the hooks the Claude Code payload and the project root', () => {
     fakeHook('verbosity-remind.sh', 'cat >/dev/null');
