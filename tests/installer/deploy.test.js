@@ -862,6 +862,23 @@ describe('deployProject: Antigravity guard (FEAT-048)', () => {
     deployProject(asset, home, { ...capture().opts, antigravity: true });
     expect(readFileSync(join(home, HOOKS_REL), 'utf8')).toBe(first);
   });
+  // #613: an install made before the entry carried a timeout gets the shipped one, in place.
+  it('updates an older entry of ours on a re-install and keeps the host\'s, values included', () => {
+    const template = join(ROOT, 'project-template', HOOKS_REL);
+    cpSync(template, join(asset, 'project-template', HOOKS_REL));
+    const shipped = JSON.parse(readFileSync(template, 'utf8')).hooks;
+    const mine = { matcher: 'run_command', hooks: [{ type: 'command', command: 'node mine.mjs', timeout: 5 }] };
+    const lint = { PostToolUse: [{ matcher: '*', hooks: [{ command: './lint.sh', timeout: 7 }] }] };
+    const oldContext = { type: 'command', command: 'node hooks/conductor-context.mjs' };
+    mkdirSync(join(home, '.agents'), { recursive: true });
+    writeFileSync(join(home, HOOKS_REL), JSON.stringify({ lint, hooks: { PreToolUse: [OURS, mine], PreInvocation: [oldContext] } }));
+    deployProject(asset, home, { ...capture().opts, antigravity: true });
+    expect(shipped.PreToolUse[0].hooks[0].timeout).toBeGreaterThan(30);
+    expect(hooksOf(home)).toEqual({ lint, hooks: { PreToolUse: [shipped.PreToolUse[0], mine], PreInvocation: shipped.PreInvocation } });
+    const first = readFileSync(join(home, HOOKS_REL), 'utf8');
+    deployProject(asset, home, { ...capture().opts, antigravity: true });
+    expect(readFileSync(join(home, HOOKS_REL), 'utf8')).toBe(first);
+  });
   it('backs up a malformed host hooks.json and writes the shipped one', () => {
     mkdirSync(join(home, '.agents'), { recursive: true });
     writeFileSync(join(home, HOOKS_REL), '{ not json');
@@ -931,7 +948,7 @@ describe('deployProject: Antigravity context adapter (FEAT-048)', () => {
   it('ships the real adapter and a flat PreInvocation entry in the template', () => {
     expect(existsSync(join(ROOT, 'project-template', CONTEXT_REL))).toBe(true);
     const tpl = JSON.parse(readFileSync(join(ROOT, 'project-template', HOOKS_REL), 'utf8'));
-    expect(tpl.hooks.PreInvocation).toEqual([OURS]);
+    expect(tpl.hooks.PreInvocation).toEqual([{ ...OURS, timeout: expect.any(Number) }]);
   });
 });
 
