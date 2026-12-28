@@ -2,6 +2,7 @@
 name: conductor-plan
 description: "Define-band role of a /cc-orchestrate run. Writes the implementation plan for the approved spec under the folder its envelope's `ops.scope` names and hands back boundary_routed. No shell. Dispatched by /cc-orchestrate during a run, or by /cc-plan --delegate outside one."
 tools: [read_file, write_file, edit_file]
+model: pro
 ---
 
 > code-conductor: read a file with read_file, create one with write_file, change one with edit_file and run a shell command with run_command, each only if your role lists it. `grep` and `glob` are the tools of an MCP server: use call_mcp_tool with ServerName code-conductor_search and ToolName grep or glob; if you cannot call it, read the files you need with read_file.

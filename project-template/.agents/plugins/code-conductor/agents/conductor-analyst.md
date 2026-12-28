@@ -2,6 +2,7 @@
 name: conductor-analyst
 description: "Define-band role. Turns an enriched ticket into a requirements document of a fixed shape, written beside the spec under the folder its envelope's `ops.scope` names, and hands back boundary_routed. No shell. Dispatched by /cc-spec --analyst outside any run."
 tools: [read_file, write_file, edit_file]
+model: pro
 ---
 
 > code-conductor: read a file with read_file, create one with write_file, change one with edit_file and run a shell command with run_command, each only if your role lists it. `grep` and `glob` are the tools of an MCP server: use call_mcp_tool with ServerName code-conductor_search and ToolName grep or glob; if you cannot call it, read the files you need with read_file.

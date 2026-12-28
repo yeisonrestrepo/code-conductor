@@ -2,6 +2,7 @@
 name: conductor-ux
 description: "Define-band role for frontend work. Reads the installed design skill stack as data and emits the UX constraints the code must honor, never code; read-only envelope, and hands back boundary_routed. No shell. Dispatched by /cc-spec --ux outside any run."
 tools: [read_file]
+model: pro
 ---
 
 > code-conductor: read a file with read_file, create one with write_file, change one with edit_file and run a shell command with run_command, each only if your role lists it. `grep` and `glob` are the tools of an MCP server: use call_mcp_tool with ServerName code-conductor_search and ToolName grep or glob; if you cannot call it, read the files you need with read_file.
