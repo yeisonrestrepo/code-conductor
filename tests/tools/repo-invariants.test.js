@@ -21,7 +21,7 @@ const section = (text, heading) => {
   const end = text.indexOf('\n## ', start + 1);
   return text.slice(start, end === -1 ? undefined : end);
 };
-const COUNT_WORDS = ['No', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine'];
+const COUNT_WORDS = ['No', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten'];
 
 describe('this repository, at every commit', () => {
   // Pre-1.44.0 hardening: a line without a path pattern assigns no owner, so code-owner review
