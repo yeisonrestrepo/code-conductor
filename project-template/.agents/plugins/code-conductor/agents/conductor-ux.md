@@ -2,6 +2,7 @@
 name: conductor-ux
 description: "Define-band role for frontend work. Reads the installed design skill stack as data and emits the UX constraints the code must honor, never code; read-only envelope, and hands back boundary_routed. No shell. Dispatched by /cc-spec --ux outside any run."
 tools: [read_file]
+model: pro
 ---
 
 > code-conductor: this agent was written for Claude Code. Where it names a Claude Code tool, use your Antigravity tool: read_file for Read, write_file for Write, edit_file for Edit, run_command for Bash. For Grep and Glob, use call_mcp_tool with ServerName code-conductor_search and ToolName grep or glob; if you cannot call it, read the files you need with read_file.

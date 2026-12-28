@@ -2,6 +2,7 @@
 name: conductor-audit
 description: "Verify-band role of a /cc-orchestrate run. Reviews the item's changes statically against its spec and plan, read-only, and hands back build_executed with its findings and one verdict. No shell. Dispatched by /cc-orchestrate during a run, or by /cc-review outside one."
 tools: [read_file]
+model: pro
 ---
 
 > code-conductor: this agent was written for Claude Code. Where it names a Claude Code tool, use your Antigravity tool: read_file for Read, write_file for Write, edit_file for Edit, run_command for Bash. For Grep and Glob, use call_mcp_tool with ServerName code-conductor_search and ToolName grep or glob; if you cannot call it, read the files you need with read_file.

@@ -2,6 +2,7 @@
 name: conductor-code
 description: "Build-band role of a /cc-orchestrate run. Implements one plan task inside the files it names, runs the run's recorded test command, and hands back build_executed only when the suite is green. Dispatched by /cc-orchestrate during a run."
 tools: [read_file, write_file, edit_file, run_command]
+model: pro
 ---
 
 > code-conductor: this agent was written for Claude Code. Where it names a Claude Code tool, use your Antigravity tool: read_file for Read, write_file for Write, edit_file for Edit, run_command for Bash. For Grep and Glob, use call_mcp_tool with ServerName code-conductor_search and ToolName grep or glob; if you cannot call it, read the files you need with read_file.

@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as harness from '../../lib/installer/harness-commands.mjs';
-import { AGENT_NAME_PREFIX, AGENT_PREAMBLE, AGENT_SOURCE_DIR, ANTIGRAVITY_AGENT_PREAMBLE, ANTIGRAVITY_PLUGIN_DIR, ANTIGRAVITY_SEARCH_SERVER, CODEX_BUNDLED_SKILLS, CODEX_EXCLUDED, CODEX_PREAMBLE, CODEX_SUBSTITUTIONS, OPENCODE_PREAMBLE, PREAMBLE, SOURCE_DIRS, renderAgent, renderAll, renderAntigravityAgent, renderBundledSkill, renderCodexSkill, renderCommand, staleRenders } from '../../lib/installer/harness-commands.mjs';
+import { AGENT_NAME_PREFIX, AGENT_PREAMBLE, AGENT_SOURCE_DIR, ANTIGRAVITY_AGENT_PREAMBLE, ANTIGRAVITY_MODEL_TIERS, ANTIGRAVITY_PLUGIN_DIR, ANTIGRAVITY_SEARCH_SERVER, CODEX_BUNDLED_SKILLS, CODEX_EXCLUDED, CODEX_PREAMBLE, CODEX_SUBSTITUTIONS, OPENCODE_PREAMBLE, PREAMBLE, SOURCE_DIRS, renderAgent, renderAll, renderAntigravityAgent, renderBundledSkill, renderCodexSkill, renderCommand, staleRenders } from '../../lib/installer/harness-commands.mjs';
 
 // FEAT-048 slice 3 (#97): agy workflows and Codex skills are rendered from the cc-* sources.
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
@@ -219,6 +219,8 @@ describe('rendered files stay in sync with the sources (drift)', () => {
     const text = rendered.get(withNotes[0]);
     expect(text).toContain('The run binds to this agy conversation (`ANTIGRAVITY_ROOT_CONVERSATION_ID`). Run every verb in the conversation that started it.');
     expect(text).toContain('Pass no model on a dispatch');
+    expect(text).toContain('`antigravity.roleModels` in `.claude/conductor.json`');
+    expect(text).not.toContain("agy's default model");
     expect(text).toContain('cmd /c "node .claude/scripts/orchestrate.mjs handback <role> < <that file>"');
     expect(text).not.toContain('CODEX_SESSION_ID');
     expect(text.split('## Resolve the script (D11)')).toHaveLength(2);
@@ -300,10 +302,11 @@ describe('renderAgent', () => {
 
 // FEAT-048 slice 9 (#97): band agents become agents of a project plugin agy loads from
 // .agents/plugins/. agy takes a YAML list of its own tool names and has no grep or glob; the plugin's search server has.
+const modelLines = (text) => agentFrontmatter(text).split('\n').filter((l) => l.startsWith('model:'));
 describe('renderAntigravityAgent', () => {
   it('names the agent conductor-<role> and maps the read-only tools to read_file', () => {
     expect(agentFrontmatter(renderAntigravityAgent('audit', AGENT('Read, Grep, Glob')))).toBe(
-      '---\nname: conductor-audit\ndescription: "Review it."\ntools: [read_file]',
+      '---\nname: conductor-audit\ndescription: "Review it."\ntools: [read_file]\nmodel: pro',
     );
   });
   it('maps Write, Edit and Bash to write_file, edit_file and run_command', () => {
@@ -312,9 +315,35 @@ describe('renderAntigravityAgent', () => {
   });
   it('drops the Claude Code-only keys and keeps the body after the preamble', () => {
     const text = renderAntigravityAgent('audit', AGENT('Read'));
-    expect(text).not.toMatch(/^(default-model|omitClaudeMd|model):/m);
+    expect(text).not.toMatch(/^(default-model|omitClaudeMd):/m);
     expect(text.split(ANTIGRAVITY_AGENT_PREAMBLE)).toHaveLength(2);
     expect(text.endsWith('\n\nYou are audit.\n')).toBe(true);
+  });
+  // agy 1.6.4 takes only these values in an agent file; it skips an agent with any other, a full model id included.
+  it.each([['haiku', 'flash'], ['sonnet', 'pro'], ['opus', 'pro'], ['inherit', 'inherit']])('renders default-model %s as the tier %s [FEAT-096]', (alias, tier) => {
+    expect(modelLines(renderAntigravityAgent('audit', AGENT('Read').replace('opus', alias)))).toEqual([`model: ${tier}`]);
+    expect(ANTIGRAVITY_MODEL_TIERS).toContain(tier);
+  });
+  it('prefers model over default-model, and inherits without either [FEAT-096]', () => {
+    expect(modelLines(renderAntigravityAgent('proxy', AGENT('Read').replace('default-model: opus', 'default-model: opus\nmodel: haiku')))).toEqual(['model: flash']);
+    expect(modelLines(renderAntigravityAgent('audit', AGENT('Read').replace('default-model: opus\n', '')))).toEqual(['model: inherit']);
+  });
+  it.each(['gpt', 'claude-opus-5-5', 'constructor'])('throws naming the agent when the model %s has no Antigravity tier [FEAT-096]', (alias) => {
+    expect(() => renderAntigravityAgent('odd', AGENT('Read').replace('opus', alias))).toThrow(`odd: model "${alias}" has no Antigravity model tier`);
+  });
+  it('gives every shipped agent the tier of its Claude Code model [FEAT-096]', () => {
+    const tiers = { flash: [], pro: [], inherit: [] };
+    for (const [rel, text] of renderAll(ROOT)) {
+      if (!rel.startsWith(`${ANTIGRAVITY_PLUGIN_DIR}/agents/`)) continue;
+      const lines = modelLines(text);
+      expect(lines, rel).toHaveLength(1);
+      tiers[lines[0].slice('model: '.length)].push(rel.split('/conductor-')[1].slice(0, -3));
+    }
+    expect(tiers).toEqual({
+      flash: ['proxy', 'qa'],
+      pro: ['analyst', 'audit', 'code', 'define-review', 'plan', 'security', 'spec', 'test-writer', 'ux'],
+      inherit: ['docs', 'release'],
+    });
   });
   it('names agents with the prefix the Antigravity guard strips to find the role', () => {
     const guard = readFileSync(join(ROOT, 'project-template', '.agents', 'hooks', 'conductor-guard.mjs'), 'utf8');

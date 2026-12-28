@@ -2,6 +2,7 @@
 name: conductor-qa
 description: "Verify-band role of a /cc-orchestrate run. Re-runs the run's recorded test command as a non-author and hands back verify_pass only when the suite is green. No write tools. Dispatched by /cc-orchestrate during a run, or by /cc-test outside one."
 tools: [read_file, run_command]
+model: flash
 ---
 
 > code-conductor: this agent was written for Claude Code. Where it names a Claude Code tool, use your Antigravity tool: read_file for Read, write_file for Write, edit_file for Edit, run_command for Bash. For Grep and Glob, use call_mcp_tool with ServerName code-conductor_search and ToolName grep or glob; if you cannot call it, read the files you need with read_file.
