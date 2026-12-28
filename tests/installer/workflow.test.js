@@ -1,7 +1,10 @@
-import { describe, it, expect } from 'vitest';
-import { readFileSync, readdirSync } from 'node:fs';
+import { describe, it, expect, afterAll } from 'vitest';
+import { spawnSync } from 'node:child_process';
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
+import { BASH } from '../helpers/bash.js';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const raw = readFileSync(join(root, '.github', 'workflows', 'publish.yml'), 'utf8').replace(/\r\n/g, '\n');
@@ -42,6 +45,18 @@ function step(block, action) {
   if (i < 0) return '';
   const j = lines.findIndex((l, k) => k > i && l.startsWith('      - '));
   return lines.slice(i, j < 0 ? lines.length : j).join('\n');
+}
+
+// The text of a named step, and what GitHub does with it: it fills in every expression, then runs the script.
+function runStep(block, name, tag, cwd) {
+  const lines = block.split('\n');
+  const i = lines.indexOf(`      - name: ${name}`);
+  const j = lines.findIndex((l, k) => k > i && l.startsWith('      - '));
+  const text = lines.slice(i, j).join('\n');
+  const fill = (s) => s.replaceAll('${{ github.event.release.tag_name }}', () => tag);
+  const script = text.slice(text.indexOf('run: |\n') + 'run: |\n'.length).replace(/^ {10}/gm, '');
+  const env = Object.fromEntries([...text.matchAll(/^ {10}([A-Z_]+): (.+)$/gm)].map((m) => [m[1], fill(m[2])]));
+  return spawnSync(BASH, ['-e', '-c', fill(script)], { cwd, env: { ...process.env, ...env }, encoding: 'utf8', timeout: 20000 });
 }
 
 const verify = job('verify');
@@ -88,6 +103,10 @@ describe('publish workflow: verify job [BUG-073]', () => {
     expect(verify).toMatch(/npm view "@yeison\.restrepo\.r\/code-conductor@/);
   });
   it('never publishes', () => { expect(verify).not.toMatch(/npm publish/); });
+  it('puts no expression inside a run (#620)', () => {
+    const lines = wf.split('\n').filter((l) => l.includes('${{'));
+    expect(lines.filter((l) => !/^ {10}[A-Z_]+: \$\{\{ [\w.]+ \}\}$/.test(l))).toEqual([]);
+  });
 });
 
 describe('publish workflow: publish job [BUG-073]', () => {
@@ -190,5 +209,31 @@ describe('[BUG-070] action pins across .github/workflows', () => {
     }
     expect(Object.keys(pairs).length).toBeGreaterThan(0);
     expect(Object.entries(pairs).filter(([, s]) => s.size > 1).map(([a, s]) => `${a}: ${[...s].join(', ')}`)).toEqual([]);
+  });
+});
+
+describe.skipIf(!BASH)('publish workflow: the release tag (#620)', () => {
+  const cwd = mkdtempSync(join(tmpdir(), 'cc-publish-tag-'));
+  writeFileSync(join(cwd, 'package.json'), '{ "version": "1.2.3" }');
+  afterAll(() => rmSync(cwd, { recursive: true, force: true }));
+  const check = (tag) => runStep(verify, 'Verify package version matches the release tag', tag, cwd);
+
+  it.each(['v1.2.3', '1.2.3'])('accepts %s', (tag) => {
+    const res = check(tag);
+    expect(res.status, res.stderr).toBe(0);
+  });
+  it('refuses another version and names both', () => {
+    const res = check('v1.2.4');
+    expect(res.status).toBe(1);
+    expect(res.stdout).toContain('package.json version (1.2.3) != release tag (1.2.4)');
+  });
+  it.each([
+    ['a quote', 'v1.2.3"; echo ran > planted; "'],
+    ['a command substitution', 'v1.2.3$(echo ran > planted)'],
+    ['backticks', 'v1.2.3`echo ran > planted`'],
+  ])('reads a tag with %s as text', (_name, tag) => {
+    const res = check(tag);
+    expect(existsSync(join(cwd, 'planted'))).toBe(false);
+    expect(res.status).toBe(1);
   });
 });

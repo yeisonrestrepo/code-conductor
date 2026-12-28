@@ -29,10 +29,11 @@ jobs:
       # publish gate.
       - run: npx vitest run
       - name: Verify package version matches the release tag
+        env:
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
         run: |
           PKG_VERSION="$(node -p "require('./package.json').version")"
-          TAG="${{ github.event.release.tag_name }}"
-          TAG="${TAG#v}"
+          TAG="${RELEASE_TAG#v}"
           if [ "$PKG_VERSION" != "$TAG" ]; then
             echo "::error::package.json version ($PKG_VERSION) != release tag ($TAG)"; exit 1
           fi
