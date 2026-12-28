@@ -49,7 +49,7 @@ Tests use [vitest](https://vitest.dev/) (`"test": "vitest run"` in `package.json
 
 ## Release Instruments
 
-Release integrity is checked by five repository-only instruments in `tools/`, and two more read pull requests: `issue-link-guard.mjs` checks how one enters, and `injection-guard.mjs` looks for hidden characters; none ships in the npm package:
+Release integrity is checked by five repository-only instruments in `tools/`, two more read pull requests (`issue-link-guard.mjs` checks how one enters, and `injection-guard.mjs` looks for hidden characters), and `secure-coding-guard.mjs` reads the code; none ships in the npm package:
 
 | Instrument | What it checks | Run by |
 |------------|---------------|--------|
@@ -60,5 +60,6 @@ Release integrity is checked by five repository-only instruments in `tools/`, an
 | `records-guard.mjs` | A pull request leaves the owner-side records unchanged: `VERSION`, the `package.json` and `package-lock.json` root versions, the `CHANGELOG.md` release headings and the backlog's heading states and DONE lines | `records-guard.yml` on every pull request not opened by the owner |
 | `issue-link-guard.mjs` | A pull request closes an issue whose id the owner minted, and its title carries that id | `issue-link-guard.yml` on every pull request not opened by the owner, and again when its title or description is edited |
 | `injection-guard.mjs` | A pull request adds no hidden character in its title, description, commit messages, paths or lines; HTML comments and phrases that address a reviewer only warn. A green check is not proof that the text is safe | `injection-guard.yml` on every pull request, and again when its title or description is edited |
+| `secure-coding-guard.mjs` | The tracked scripts and workflows follow the secure coding rules that `CONTRIBUTING.md` marks as checked by CI, apart from a short list of reviewed exceptions. A green check is not proof that the code is safe | `tests/tools/secure-coding-guard.test.js` in CI, and by hand after `npm ci` |
 
 `tools/README.md` also keeps the registry of retired instruments. Where these sit in the system is on [Architecture Overview](Architecture-Overview#level-2-containers).

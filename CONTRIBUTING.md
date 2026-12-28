@@ -32,9 +32,56 @@ The PR template will pre-fill when you open a pull request — please fill it in
 ## Code Style
 
 - Follow the conventions already present in the file you are editing.
-- Shell scripts use `bash` with `set -euo pipefail`.
+- Security and design rules are in [Secure coding](#secure-coding).
 - Markdown files use sentence case for headings.
 - Commit messages follow [Conventional Commits](https://www.conventionalcommits.org/): `feat:`, `fix:`, `docs:`, `chore:`.
+
+---
+
+## Secure coding
+
+These rules bind people and agents. **CI** means that `tools/secure-coding-guard.mjs` fails the
+test suite on a violation: the name in brackets is the check, and its messages use it.
+**Reviewer** means that no check here decides it, so the author and the reviewer must.
+
+**All code**
+
+- **Reviewer**: treat arguments, file contents, paths, environment variables, model output and pull request text as untrusted. Check them once, where they enter, and refuse what is not known.
+- **Reviewer**: a guard or gate fails closed: every doubt blocks.
+- **Reviewer**: put no secret, token or personal data in code, logs, errors, fixtures or screenshots.
+- **Reviewer**: an error names the problem and escapes the untrusted value.
+
+**JavaScript and TypeScript**
+
+- **CI** (`no-eval`): no `eval` and no `Function` constructor.
+- **CI** (`no-exec-string`): no `exec` or `execSync` from `child_process`. Start a process with `spawn` or `execFile` and an argument array.
+- **CI** (`no-shell-option`): no `shell: true`, and no `shell` value but `false` in a call to `child_process`.
+- **Reviewer**: build no regular expression from input unless its time is really bounded, and nest no unbounded repeats.
+- **Reviewer**: check that a resolved path stays inside its folder. Create temporary files with a random name and an exclusive flag, and do not follow links.
+- **Reviewer**: for keys that come from input, use `Object.hasOwn`, a `Map` or a null-prototype object.
+- **Reviewer**: in TypeScript, use `strict`, `unknown` instead of `any` at the edges, and no `as` in place of a check.
+
+**Shell, PowerShell and workflows**
+
+- **CI** (`shell-strict-mode`): `set -euo pipefail` is the first command of a `.sh` file. A hook that must fail open is a reviewed exception and says so in a comment.
+- **CI** (`no-expression-in-run`): no `${{ }}` inside `run`. Pass the value through `env` and quote the variable.
+- **CI** (`workflow-permissions`): every workflow sets `permissions` at its top level with no write scope; the one job that needs a write scope names it.
+- **CI** (`no-privileged-pr-code`): a `pull_request_target` workflow holds no write scope and checks out only `main`.
+- **Reviewer**: no step of a `pull_request_target` workflow runs code it fetched from the pull request.
+- **Reviewer**: quote every expansion, put `--` before paths and use `mktemp`.
+- **Reviewer**: no `eval`, no `curl | bash` and no `Invoke-Expression`.
+
+**Design and tests**
+
+- **Reviewer**: functional: decisions are pure functions, with input and output at the edges. No hidden shared state, and no change to an argument.
+- **Reviewer**: object-oriented: write a class only when it protects state. Its fields are private, its constructor leaves it valid, and composition comes before inheritance.
+- **Reviewer**: small functions, early returns, and no abstraction without a second use.
+- **Reviewer**: a security fix ships a test that fails without it.
+
+Run the checks with `node tools/secure-coding-guard.mjs`. They read the tracked files as they are
+in your folder, and do not see code inside a string, such as `node -e` or `bash -c`. A green run is
+not proof that the code is safe. The reviewed exceptions, each with its reason and its exact count,
+are at the top of that file. A new one needs a reason that the reviewer accepts.
 
 ---
 
@@ -171,6 +218,9 @@ bind you directly:
    it as a new issue; do not fix it in the same PR.
 5. State in the PR description that an agent produced the work and which
    constraints you checked it against.
+6. Follow [Secure coding](#secure-coding), the rules marked **Reviewer**
+   included. Never add an exception to pass a check: say in the PR why you
+   need it, and let the reviewer decide.
 
 ---
 
