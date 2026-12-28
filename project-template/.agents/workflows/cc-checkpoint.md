@@ -2,7 +2,7 @@
 description: "(Conductor) Save session decisions, conventions, and debt to memory"
 ---
 
-> code-conductor: this command was written for Claude Code. Where it names a Claude Code tool (Read, Grep, Glob, Edit, Write, Bash, Skill, Agent), use your closest equivalent. `$ARGUMENTS` and an `ARGUMENTS:` line mean the text the user gave with the command. A code-conductor agent this command names, such as audit, is the Antigravity subagent conductor-audit: dispatch it with invoke_subagent and that TypeName.
+> code-conductor: `$ARGUMENTS` and an `ARGUMENTS:` line mean the text the user gave with the command. Read a file with read_file (StartLine and EndLine give a line range), create one with write_file, change one with edit_file, and run a shell command with run_command. `grep` and `glob` are the tools of an MCP server: use call_mcp_tool with ServerName code-conductor_search and ToolName grep or glob. That server skips files git ignores; for one of those, or if you cannot call it, run one search limited to the files you need with run_command. A code-conductor agent this command names, such as audit, is the Antigravity subagent conductor-audit: dispatch it with invoke_subagent and that TypeName.
 
 
 Read the conversation history from the current session.
@@ -17,8 +17,8 @@ Identify and extract:
 - Add a timestamped section: `## Checkpoint [YYYY-MM-DD HH:MM]`
 - List decisions, conventions, and debt from this session
 
-**Then update its `## Current State` section**, the bounded digest at the top of `project.md` that phase commands read with a `limit` instead of the whole file:
-- If the section is absent, make the one-time bootstrap insert: add this skeleton directly after the file's `# Project Memory` intro paragraph, in one Edit. It inserts a new section and never rewrites an existing line, so it keeps the BUG-003 invariant.
+**Then update its `## Current State` section**, the bounded digest at the top of `project.md` that phase commands read by line range instead of the whole file:
+- If the section is absent, make the one-time bootstrap insert: add this skeleton directly after the file's `# Project Memory` intro paragraph, in one `edit_file` call. It inserts a new section and never rewrites an existing line, so it keeps the BUG-003 invariant.
 
 ```markdown
 ## Current State
@@ -31,8 +31,8 @@ Identify and extract:
 ```
 
 - Replace the single `- Last checkpoint:` line with the heading text of the entry just appended, without its leading `## `.
-- Add each new convention as a bullet under `### Conventions` and each new debt item or workaround as a bullet under `### Debt`, one Edit per bullet.
-- Caps: the section stays within 40 lines, each list within 12 bullets, each line within 200 characters. Before adding to a full list, remove the one bullet that is superseded or resolved, in its own Edit. A removed or shortened bullet loses nothing: the history entry holds the full text.
+- Add each new convention as a bullet under `### Conventions` and each new debt item or workaround as a bullet under `### Debt`, one `edit_file` call per bullet.
+- Caps: the section stays within 40 lines, each list within 12 bullets, each line within 200 characters. Before adding to a full list, remove the one bullet that is superseded or resolved, in its own `edit_file` call. A removed or shortened bullet loses nothing: the history entry holds the full text.
 - If the `<!-- end current state -->` line is missing, report the malformed section and leave it as it is. Never rewrite it in bulk.
 
 **Staging that update, where the workflow commits it:** stage by tracked-ness, with an explicit path. A `project.md` that is already tracked takes `git add -u ".claude/memory/project.md"`; one that is not yet tracked takes plain `git add ".claude/memory/project.md"`, or `git add -f` where the project ignores `.claude/`. **Never an unconditional `-u` here.** This command is global and also runs in freshly scaffolded projects, which do not ignore `.claude/` and whose `project.md` is not yet tracked: there `-u` exits 128 and would halt the checkpoint before its DB tail, trading a defect those projects never had for one they would.
