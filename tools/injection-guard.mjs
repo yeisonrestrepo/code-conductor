@@ -242,12 +242,19 @@ function readCommits(base, head) {
   });
 }
 
+// Git calls a file binary for one NUL byte or a `-diff` attribute, and both are in reach of the pull
+// request. So the name decides: these extensions, and names without one, are read as text.
+const TEXT_FILE = /(?:^|\/)(?:[^./]+|[^/]*\.(?:md|mdx|markdown|txt|rst|adoc|[cm]?[jt]s|[jt]sx|json|jsonc|json5|jsonl|ya?ml|toml|ini|cfg|conf|env|xml|svg|html?|css|scss|csv|tsv|sh|bash|zsh|fish|ps1|psm1|psd1|bat|cmd|py|rb|go|rs|java|kt|c|h|cc|cpp|hpp|cs|php|pl|lua|sql|lock|diff|patch|rules|mdc|gitignore|gitattributes|gitmodules|editorconfig|npmrc))$/i;
+
 function readFiles(base, head) {
   const range = ['-M', '--no-color', '--no-ext-diff', '--no-textconv', '--submodule=short', base, head];
   const paths = parsePaths(git(['diff', '--name-status', '-z', ...range]));
   const files = parseDiff(git(['diff', '--unified=0', '--inter-hunk-context=0', ...range]));
   if (files.length !== paths.length) throw new Error('the diff and its list of paths do not agree');
-  return files.map((file, i) => ({ ...file, path: paths[i] }));
+  const hasText = files.some((file, i) => file.binary && TEXT_FILE.test(paths[i]));
+  const asText = hasText ? parseDiff(git(['diff', '--text', '--unified=0', '--inter-hunk-context=0', ...range])) : files;
+  if (asText.length !== paths.length) throw new Error('the text diff and its list of paths do not agree');
+  return paths.map((path, i) => ({ ...(TEXT_FILE.test(path) ? asText : files)[i], path }));
 }
 
 function run(argv, env) {
