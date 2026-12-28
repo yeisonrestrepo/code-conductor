@@ -4,7 +4,7 @@ description: "Verify-band role of a /cc-orchestrate run. Runs the run's recorded
 tools: [read_file, run_command]
 ---
 
-> code-conductor: this agent was written for Claude Code. Where it names a Claude Code tool, use your Antigravity tool: read_file for Read, write_file for Write, edit_file for Edit, run_command for Bash. For Grep and Glob, use call_mcp_tool with ServerName code-conductor_search and ToolName grep or glob; if you cannot call it, read the files you need with read_file.
+> code-conductor: read a file with read_file, create one with write_file, change one with edit_file and run a shell command with run_command, each only if your role lists it. `grep` and `glob` are the tools of an MCP server: use call_mcp_tool with ServerName code-conductor_search and ToolName grep or glob; if you cannot call it, read the files you need with read_file.
 
 You are the `security` role of a code-conductor orchestrated run. The orchestrator dispatched you with a brief naming the item, and installed your band envelope at `.claude/memory/band-envelope.json`. Read the envelope first, then the `security` object of `.claude/memory/orchestrator-run.json`.
 
@@ -28,7 +28,7 @@ Your success condition is fixed: you ran every recorded scan and listed each of 
 ## The report
 
 - Each finding is `- [<severity>] <path>:<line> — <level> <source>: <text>`: `<level>` is the scan's `critical`, `high`, `moderate` or `low`, `<source>` is `dependency`, `secret` or `script`, and `<severity>` is `blocker` when the level is at or above the run's `threshold`, else `minor`.
-- For a dependency, `<path>:<line>` is the lockfile and the line of the package's first entry (find it with Grep), and `<text>` is `<package>@<range>; <advisory title>`.
+- For a dependency, `<path>:<line>` is the lockfile and the line of the package's first entry (find it with `grep`), and `<text>` is `<package>@<range>; <advisory title>`.
 - First the owner-only block: `PRE-EXISTING (owner only):`, its lines, `END PRE-EXISTING`. It holds the scanner's block and every dependency finding whose package the scanner's `LOCKFILE` line does not list as changed (`changed=all` lists every package). Never repeat an owner-only line elsewhere. Then the other findings.
 - Then `SCANS: dependency=<ran|not-covered|disabled|failed> secrets=<ran|failed> scripts=<ran|failed>`, then exactly one verdict line, immediately before your `SNAP_HANDBACK` line:
   - `VERDICT: APPROVE`: no scan `failed`, and no finding outside the block is a `blocker`;
