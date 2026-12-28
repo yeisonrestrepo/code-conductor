@@ -2,21 +2,22 @@
 // code-conductor search server for the Antigravity CLI (agy), FEAT-097.
 // agy has no search tool, so a band agent without a shell could only read files one by one. This is
 // an MCP server over stdio with two read-only tools, grep and glob, over the project's own files.
-import { spawnSync } from 'node:child_process';
-import { lstatSync, readFileSync, readdirSync } from 'node:fs';
+import { spawn, spawnSync } from 'node:child_process';
+import { lstatSync, readFileSync, readdirSync, writeSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
-import { Script, createContext } from 'node:vm';
 
 // The plugin sits at <project>/.agents/plugins/code-conductor/.
-const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
+const SELF = fileURLToPath(import.meta.url);
+const ROOT = resolve(dirname(SELF), '..', '..', '..');
+const MATCH_FLAG = '--match';
 const MAX_RESULTS = 200;
 const MAX_LINE = 300;
 const MAX_GLOB = 1000;
 const MAX_FILE_BYTES = 1024 * 1024;
-// Files are matched in batches of about this size, each with the time limit below. A plain pattern takes a few
-// milliseconds a batch, so only a runaway one reaches the limit, on a busy machine too.
+// Files are matched in batches of about this size, each with the time limit below. A plain pattern takes a
+// moment a batch, so only a runaway one reaches the limit, on a busy machine too.
 const BATCH_CHARS = 2 * 1024 * 1024;
 const PATTERN_TIMEOUT_MS = 5000;
 const GIT_TIMEOUT_MS = 30000;
@@ -131,37 +132,62 @@ function readText(rel) {
   } catch { return null; }
 }
 
-// The pattern comes from a model, and one with nested repeats can run for hours. vm stops it. This is
-// a time limit, not a sandbox: the only code that runs is this script.
-const MATCH = new Script(`for (const file of batch) {
-  at = file.rel;
-  file.lines.forEach((line, i) => { if (re.test(line)) hits.push([file.rel, i + 1, line]); });
-}`);
-
-function matchBatch(re, batch) {
-  const context = createContext({ re, batch, hits: [], at: '' });
-  try {
-    MATCH.runInContext(context, { timeout: PATTERN_TIMEOUT_MS });
-  } catch {
-    throw new Error(`the pattern ran over ${PATTERN_TIMEOUT_MS} ms (at ${context.at}); simplify it or narrow path or glob`);
-  }
-  return context.hits;
-}
-
-function* batches(files) {
-  let batch = [];
+// The pattern comes from a model, and one with nested repeats can run for hours. Only ending the process stops every
+// such pattern: V8 does not interrupt some of them, so neither vm's time limit nor a worker does (#608).
+// This is that process. It writes one JSON value a line: a file's name before it is read, [file, line, text] for a
+// match, and null when the time limit starts again.
+function matchFiles() {
+  const { pattern, flags, files } = JSON.parse(readFileSync(0, 'utf8'));
+  const re = new RegExp(pattern, flags);
+  const say = (value) => writeSync(1, `${JSON.stringify(value)}\n`);
   let size = 0;
+  say(null);
   for (const rel of files) {
     const text = readText(rel);
     if (text === null) continue;
-    batch.push({ rel, lines: text.split(/\r?\n/) });
+    say(rel);
+    text.split(/\r?\n/).forEach((line, i) => { if (re.test(line)) say([rel, i + 1, line.slice(0, MAX_LINE)]); });
     size += text.length;
     if (size < BATCH_CHARS) continue;
-    yield batch;
-    batch = [];
+    say(null);
     size = 0;
   }
-  yield batch;
+}
+
+// Runs matchFiles in its own process and resolves to its rows, at most one more than are shown.
+function matchInChild(job) {
+  return new Promise((done, fail) => {
+    const child = spawn(process.execPath, [SELF, MATCH_FLAG], { stdio: ['pipe', 'pipe', 'ignore'], windowsHide: true });
+    const rows = [];
+    let at = '';
+    let timer;
+    const finish = (settle, value) => {
+      clearTimeout(timer);
+      child.kill('SIGKILL');
+      settle(value);
+    };
+    const restart = () => {
+      clearTimeout(timer);
+      timer = setTimeout(() => finish(fail, new Error(`the pattern ran over ${PATTERN_TIMEOUT_MS} ms (at ${at}); simplify it or narrow path or glob`)), PATTERN_TIMEOUT_MS);
+    };
+    restart();
+    createInterface({ input: child.stdout }).on('line', (line) => {
+      if (rows.length > MAX_RESULTS) return;
+      const value = JSON.parse(line);
+      if (value === null) restart();
+      else if (typeof value === 'string') at = value;
+      else rows.push(value.join(':'));
+      if (rows.length > MAX_RESULTS) finish(done, rows);
+    }).on('close', () => {
+      // The output can end just before the exit code is known.
+      if (child.exitCode === null && child.signalCode === null) child.once('exit', settleByCode);
+      else settleByCode(child.exitCode);
+    });
+    const settleByCode = (code) => (code === 0 ? finish(done, rows) : finish(fail, new Error('the search stopped before it finished')));
+    child.on('error', (e) => finish(fail, new Error(`the search could not start (${e.code})`)));
+    child.stdin.on('error', () => {}); // the exit code reports a child that died early
+    child.stdin.end(JSON.stringify(job));
+  });
 }
 
 const report = (rows, empty) => {
@@ -170,14 +196,10 @@ const report = (rows, empty) => {
   return rows.length > MAX_RESULTS ? [...shown, `(more than ${MAX_RESULTS} results; narrow the search)`].join('\n') : shown.join('\n');
 };
 
-function grep({ pattern, path, glob, ignoreCase }) {
-  const re = new RegExp(pattern, ignoreCase ? 'i' : '');
-  const rows = [];
-  for (const batch of batches(select({ path, glob }))) {
-    for (const [rel, number, line] of matchBatch(re, batch)) rows.push(`${rel}:${number}:${line.slice(0, MAX_LINE)}`);
-    if (rows.length > MAX_RESULTS) break;
-  }
-  return report(rows, 'no matches');
+async function grep({ pattern, path, glob, ignoreCase }) {
+  const flags = ignoreCase ? 'i' : '';
+  new RegExp(pattern, flags); // a bad pattern is reported before a process starts
+  return report(await matchInChild({ pattern, flags, files: select({ path, glob }) }), 'no matches');
 }
 
 const TOOLS = {
@@ -215,11 +237,11 @@ function checkArgs(name, args) {
   }
 }
 
-function callTool({ name, arguments: args } = {}) {
+async function callTool({ name, arguments: args } = {}) {
   try {
     if (!Object.hasOwn(TOOLS, name)) throw new Error(`unknown tool "${name}"`);
     checkArgs(name, args);
-    return { content: [{ type: 'text', text: TOOLS[name].run(args) }] };
+    return { content: [{ type: 'text', text: await TOOLS[name].run(args) }] };
   } catch (e) {
     return { isError: true, content: [{ type: 'text', text: e.message }] };
   }
@@ -234,11 +256,20 @@ const METHODS = {
 
 const send = (message) => process.stdout.write(`${JSON.stringify({ jsonrpc: '2.0', ...message })}\n`);
 
-createInterface({ input: process.stdin }).on('line', (line) => {
+async function answer(line) {
   if (line.trim() === '') return;
   let request;
   try { request = JSON.parse(line); } catch { return send({ id: null, error: { code: -32700, message: 'the line is not JSON' } }); }
   if (request?.id === undefined || request.id === null) return; // a notification takes no answer
   if (!Object.hasOwn(METHODS, request.method)) return send({ id: request.id, error: { code: -32601, message: `unknown method ${request.method}` } });
-  send({ id: request.id, result: METHODS[request.method](request.params) });
-});
+  send({ id: request.id, result: await METHODS[request.method](request.params) });
+}
+
+// One call at a time, answered in the order they came.
+function serve() {
+  let last = Promise.resolve();
+  createInterface({ input: process.stdin }).on('line', (line) => { last = last.then(() => answer(line)); });
+}
+
+if (process.argv[2] === MATCH_FLAG) matchFiles();
+else serve();
