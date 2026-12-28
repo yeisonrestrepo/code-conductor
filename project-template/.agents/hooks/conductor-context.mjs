@@ -3,12 +3,13 @@
 // agy 1.5.18 runs no UserPromptSubmit hook from hooks.json, so this runs on PreInvocation,
 // which fires before every model call. Only the first call of a user turn (invocationNum 0)
 // runs the project's unchanged context hooks, so context-guard.sh counts prompts, not tool
-// rounds. The reply is one injected system message. Fail open: these hooks are advisory, so
+// rounds. After a tool round it injects the guard's warning about that round, if there is one
+// (FEAT-098). The reply is one injected system message. Fail open: these hooks are advisory, so
 // a missing hook, bash or timeout adds nothing and never blocks the turn.
 import { spawnSync } from 'node:child_process';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, realpathSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { fileURLToPath } from 'node:url';
 
 const HOOK_TIMEOUT_MS = 10000;
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -58,11 +59,25 @@ export function contextFor(input) {
   return HOOKS.map((name) => runHook(bash, name, payload)).filter(Boolean).join('\n');
 }
 
-export function main() {
+// Loaded only here, so a project without the guard adapter keeps the context hooks.
+async function guardWarning(input) {
+  const event = JSON.parse(input);
+  if (!event || !(event.invocationNum > 0)) return '';
+  const { warningFor } = await import('./conductor-guard.mjs');
+  return warningFor(event);
+}
+
+export async function main() {
   let context = '';
-  try { context = contextFor(readFileSync(0, 'utf8')); } catch { context = ''; }
+  try {
+    const input = readFileSync(0, 'utf8');
+    context = contextFor(input) || await guardWarning(input);
+  } catch { context = ''; }
   if (!context) return;
   process.stdout.write(JSON.stringify({ injectSteps: [{ systemMessage: { systemMessage: context } }] }));
 }
 
-if (process.argv[1] && pathToFileURL(resolve(process.argv[1])).href === import.meta.url) main();
+// Real paths on both sides: in a project opened through a link or junction the two differ as written (#613).
+const isMain = () => Boolean(process.argv[1]) && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url));
+
+if (isMain()) await main();
