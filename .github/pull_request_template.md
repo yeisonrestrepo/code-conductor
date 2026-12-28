@@ -25,6 +25,7 @@ See [CONTRIBUTING.md](../CONTRIBUTING.md#what-contributors-must-never-do) for th
 - [ ] The title carries the minted id: `fix: <summary> [BUG-NNN]` (no minted id yet: follow the steps above)
 - [ ] This PR addresses exactly one minted item
 - [ ] `VERSION`, the `version` field of `package.json` and `package-lock.json`, and `CHANGELOG.md` are untouched
+- [ ] The change follows [Secure coding](../CONTRIBUTING.md#secure-coding), the rules marked **Reviewer** included
 - [ ] I ran the full suite locally; counts (passed / failed / files): <!-- e.g. 1332 / 0 across 48 files -->
 
 ---

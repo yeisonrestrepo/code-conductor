@@ -13,6 +13,7 @@ Each instrument carries the test that pins its semantics, because an instrument 
 | `records-guard.mjs` | invariant | `.github/workflows/records-guard.yml` on every non-owner PR; by hand with `--base`/`--head` |
 | `issue-link-guard.mjs` | invariant | `.github/workflows/issue-link-guard.yml` on every PR except the owner's and the release App's, and again when its title or description is edited; by hand with the four variables it names when one is missing |
 | `injection-guard.mjs` | invariant | `.github/workflows/injection-guard.yml` on every PR, and again when its title or description is edited; by hand with `--base`/`--head` and `GITHUB_EVENT_PATH` |
+| `secure-coding-guard.mjs` | invariant | `tests/tools/secure-coding-guard.test.js` in CI, and by hand after `npm ci`; it parses with the parser that `vitest` re-exports |
 | `orch-eval.mjs` | eval | a person, by hand, opt-in only; never CI, never the installer, never a hook — each run bills the runner's own Claude account via `claude -p` |
 | `orch-eval/profile-report.mjs` | eval report | a person, by hand, after an `orch-eval.mjs --profiles` run; reads a results file and writes the strict vs lean table, dispatches nothing ([FEAT-084]) |
 
@@ -21,6 +22,8 @@ The `eval` kind is a **paid measurement**, not an invariant: it answers "does th
 **Read `docs/RELEASE-CLOSEOUT.md` before a release.** Halt semantics come from the merge gate, not from any checklist line: `CONTRIBUTING.md` states the CI gate is unconditional, so a red invariant blocks the merge whether or not anybody remembered to run anything.
 
 **`injection-guard.mjs` lowers a risk and proves nothing.** It fails on characters a reviewer cannot see, and warns on phrases it knows. Text that persuades without a listed phrase, look-alike letters, encoded text and binary files pass (a file with a text extension, or with none, is read even when git calls it binary), so its OK line says that it is not proof that the text is safe. It never prints what it matched, because agents read the log.
+
+**`secure-coding-guard.mjs` decides only what its rules name.** It runs from the pull request's own branch, so a pull request can change it, and the reviewer reads any change to its `EXCEPTIONS`. Each entry holds an exact count: one violation more fails, and one fewer fails too.
 
 **`skip-baseline.json` is measured, never typed.** Each key is one CI leg's exact skipped set, copied from that leg's own run. A red leg names every identity to add (`+`) or remove (`−`); the fix is to copy those lines into that key in the same PR, and the diff is the reviewer's evidence of the coverage change. A new matrix leg stays red until its key is committed. Run by hand without `--env`, the instrument only reports, because a developer machine is not a reproducible environment: its skipped set depends on the local Node and on `~/.claude/skills`.
 
