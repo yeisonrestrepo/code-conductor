@@ -2,7 +2,7 @@
 description: "(Conductor) Map implementation steps from an approved spec"
 ---
 
-> code-conductor: this command was written for Claude Code. Where it names a Claude Code tool (Read, Grep, Glob, Edit, Write, Bash, Skill, Agent), use your closest equivalent. `$ARGUMENTS` and an `ARGUMENTS:` line mean the text the user gave with the command. A code-conductor agent this command names, such as audit, is the Antigravity subagent conductor-audit: dispatch it with invoke_subagent and that TypeName.
+> code-conductor: `$ARGUMENTS` and an `ARGUMENTS:` line mean the text the user gave with the command. Read a file with read_file (StartLine and EndLine give a line range), create one with write_file, change one with edit_file, and run a shell command with run_command. `grep` and `glob` are the tools of an MCP server: use call_mcp_tool with ServerName code-conductor_search and ToolName grep or glob. That server skips files git ignores; for one of those, or if you cannot call it, run one search limited to the files you need with run_command. A code-conductor agent this command names, such as audit, is the Antigravity subagent conductor-audit: dispatch it with invoke_subagent and that TypeName.
 
 
 ## Phase entry - Resume Read
@@ -44,21 +44,14 @@ Branch on `resume_rc` - **only `0` and `4` are meaningful; every other code proc
 
 ## Phase 0 — Skill activation
 
-Before doing anything else, invoke both skills in order:
-
-```
-Skill({ skill: "writing-plans", args: "$ARGUMENTS" })
-Skill({ skill: "critical-review" })
-```
-
-`writing-plans` structures the format and sequencing strategy. `critical-review` Phase 1 then runs the Pre-Flight Analysis on the implementation approach — surface failure points and boundary conditions before committing to an ordered step list. Do not generate steps until both have completed.
+Before doing anything else, structure the plan's format and sequencing strategy in this session. Then load the `conductor-critical-review` skill: its Phase 1 runs the Pre-Flight Analysis on the implementation approach — surface failure points and boundary conditions before committing to an ordered step list. Do not generate steps until both have completed.
 
 ---
 
 Require an approved spec before starting. If no spec is in `.claude/memory/project.md` (its `Active spec:` line, or with no `## Current State` section its last `## Spec:` entry) or in the recent conversation, stop and say:
 "No approved spec found. Run `/cc-spec [name]` first."
 
-Read this project's `CLAUDE.md` and project memory before doing anything else. Read `.claude/memory/project.md` with `limit: 60` and stop at its `<!-- end current state -->` line: that `## Current State` digest is the bounded summary. For detail, Grep `project.md` with `-n` for the heading its `Active spec:` or `Last checkpoint:` line names, then Read that entry with `offset` and `limit: 60`. If the file has no `## Current State` section, Read it with `limit: 40` instead, then Grep `^## (Spec|Checkpoint)` with `-n` and Read the last match of each with `offset` and `limit: 60`. Never read the whole file: its history is append-only and grows with the project.
+Read this project's `CLAUDE.md` and project memory before doing anything else. Read lines 1 to 60 of `.claude/memory/project.md` and stop at its `<!-- end current state -->` line: that `## Current State` digest is the bounded summary. For detail, search `project.md` with `grep` for the heading its `Active spec:` or `Last checkpoint:` line names, then read the 60 lines that start there. If the file has no `## Current State` section, read its lines 1 to 40 instead, then search it with `grep` for `^## (Spec|Checkpoint)` and read the 60 lines that start at the last match of each. Never read the whole file: its history is append-only and grows with the project.
 
 **Map the codebase structure** before reading any file content:
 - List directories
@@ -148,7 +141,7 @@ Without `--delegate` in `$ARGUMENTS`, skip this section: this session writes the
 
    `<ID-or-adhoc>` is the item's backlog id (for example `FEAT-061`), else `adhoc`.
 2. Only a first stdout line that starts with `installed:` allows the dispatch; the envelope's `ops.scope` is the folder the plan goes in. If the verb's stderr says the run `is live in this session`, stop: that run's Define band writes this document; continue with `/cc-orchestrate`, or end the run. On any other non-zero exit or first line, print `plan not dispatched: <the verb's stderr line>` and write the plan in this session, as above.
-3. Dispatch `Agent({ subagent_type: "plan", description: "write plan", prompt })`. The brief names the item, the approved spec's path and the folder from the envelope's scope. As the content to write, it gives the Task ID Requirements and the Ordered Steps, Test List, Commit Order and Identified Risks sections above, with a `**Files:**` block under each task whose `- Test:` lines name only files inside the project's test surface, as the Test List section says. It says that a phase command, not a run, dispatched the agent, and that the envelope is installed at `.claude/memory/band-envelope.json`.
+3. Call `invoke_subagent` with `TypeName` set to `conductor-plan`, `Role` set to `write plan` and the brief as `Prompt`, and pass no `Model`. Never call it without that `TypeName`, which is what confines the agent. Wait for its report, the message it sends when it finishes. If the call fails or is blocked, show its answer as it is and never retry it another way. The brief names the item, the approved spec's path and the folder from the envelope's scope. As the content to write, it gives the Task ID Requirements and the Ordered Steps, Test List, Commit Order and Identified Risks sections above, with a `**Files:**` block under each task whose `- Test:` lines name only files inside the project's test surface, as the Test List section says. It says that a phase command, not a run, dispatched the agent, and that the envelope is installed at `.claude/memory/band-envelope.json`.
 4. Show the agent's report and its `SNAP_HANDBACK` line; do not record the hand-back. A guard denial or a report without a hand-back is shown as it is, never retried another way.
 5. Run `node "$S/orchestrate.mjs" envelope --clear`, also when the agent was denied or ended without a hand-back. If it refuses, report the refusal and leave the file alone: a run now owns it.
 6. Check the written plan's task ids as Task ID Requirements says. The plan then goes through the approval and the Phase exit branch gate, as a plan written in this session would.

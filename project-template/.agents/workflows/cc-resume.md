@@ -1,8 +1,8 @@
 ---
-description: "(Conductor) Restore full session context in a fresh Claude Code session"
+description: "(Conductor) Restore full session context in a fresh session"
 ---
 
-> code-conductor: this command was written for Claude Code. Where it names a Claude Code tool (Read, Grep, Glob, Edit, Write, Bash, Skill, Agent), use your closest equivalent. `$ARGUMENTS` and an `ARGUMENTS:` line mean the text the user gave with the command. A code-conductor agent this command names, such as audit, is the Antigravity subagent conductor-audit: dispatch it with invoke_subagent and that TypeName.
+> code-conductor: `$ARGUMENTS` and an `ARGUMENTS:` line mean the text the user gave with the command. Read a file with read_file (StartLine and EndLine give a line range), create one with write_file, change one with edit_file, and run a shell command with run_command. `grep` and `glob` are the tools of an MCP server: use call_mcp_tool with ServerName code-conductor_search and ToolName grep or glob. That server skips files git ignores; for one of those, or if you cannot call it, run one search limited to the files you need with run_command. A code-conductor agent this command names, such as audit, is the Antigravity subagent conductor-audit: dispatch it with invoke_subagent and that TypeName.
 
 
 ## Step 1 — Verify project initialization
@@ -31,7 +31,7 @@ D=.claude/scripts/detect-stack.mjs; [ -f "$D" ] || D=scripts/detect-stack.mjs
 If neither file exists, skip this step silently.
 
 1. Run `node "$D" "$PWD"` and capture the JSON output.
-2. For each blank/placeholder command field, if the JSON contains a matching key (`build`, `test`, `lint`, `format`, `setup`), replace the placeholder with the detected value using a single `Edit` call.
+2. For each blank/placeholder command field, if the JSON contains a matching key (`build`, `test`, `lint`, `format`, `setup`), replace the placeholder with the detected value using a single `edit_file` call.
 3. Never overwrite a field that already contains a non-placeholder value.
 4. If all five fields are already populated, skip this step silently.
 5. If the JSON is `{}` or node exits non-zero, skip silently.
@@ -40,14 +40,14 @@ Re-read the updated CLAUDE.md fields after this step so the session resume repor
 
 ## Step 3 — Read project memory
 
-Read `.claude/memory/project.md` with `limit: 60` and stop at its `<!-- end current state -->` line: that `## Current State` digest is the bounded summary. Never read the whole file: its history is append-only and grows with the project.
+Read lines 1 to 60 of `.claude/memory/project.md` and stop at its `<!-- end current state -->` line: that `## Current State` digest is the bounded summary. Never read the whole file: its history is append-only and grows with the project.
 
 Extract:
-- The `Last checkpoint:` line, then up to 3 bullets of the entry it names: Grep that heading with `-n` and Read the entry with `offset` and `limit: 60`
+- The `Last checkpoint:` line, then up to 3 bullets of the entry it names: search for that heading with `grep` and read the 60 lines that start there
 - The bullets under `### Conventions` in `## Current State`
 - The bullets under `### Debt` in `## Current State`
 
-If the file has no `## Current State` section, Read it with `limit: 40` instead, then Grep `^## (Spec|Checkpoint)` with `-n`, Read the last `## Checkpoint` match with `offset` and `limit: 60` for its 3 bullets, and note `"No Current State yet: run /cc-checkpoint"` for conventions and debt.
+If the file has no `## Current State` section, read its lines 1 to 40 instead, then search it with `grep` for `^## (Spec|Checkpoint)`, read the 60 lines that start at the last `## Checkpoint` match for its 3 bullets, and note `"No Current State yet: run /cc-checkpoint"` for conventions and debt.
 
 If the file is absent or has no `## Checkpoint` entry, note `"No checkpoints yet"`.
 
@@ -87,10 +87,9 @@ If the directory is absent or empty, use `none`.
 
 If a plan file was found in Step 6, scan it for active-state markers:
 
-Run `Grep` with:
+Run `grep` with:
 - `pattern`: `\[>\]|\[!\]`
 - `path`: the plan file path found in Step 6
-- `output_mode`: `content`
 
 Collect results:
 - Lines containing `[>]` are **in-progress tasks** (execution interrupted mid-flight)
