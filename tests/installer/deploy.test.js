@@ -1161,6 +1161,23 @@ describe('deployProject: cc-* commands for Antigravity and Codex (FEAT-048)', ()
     expect(existsSync(join(home, '.agents', 'skills'))).toBe(false);
     expect(out.said).toContain('code-conductor: installed the cc-* commands as Antigravity workflows in .agents/workflows/');
   });
+  // The workflows load these two, so an agy install without Codex must ship them, and no cc-* skill beside them [FEAT-095].
+  it('installs the two conductor-* skills with antigravity, from the real template, and keeps the host\'s own skills', () => {
+    const skills = join('.agents', 'skills');
+    const real = join(import.meta.dirname, '..', '..', 'project-template', skills);
+    cpSync(real, join(asset, 'project-template', skills), { recursive: true, force: true });
+    mkdirSync(join(home, skills, 'mine'), { recursive: true });
+    writeFileSync(join(home, skills, 'mine', 'SKILL.md'), 'host');
+    const out = capture();
+    deployProject(asset, home, { ...out.opts, antigravity: true });
+    const ours = ['conductor-code-simplifier', 'conductor-critical-review'];
+    expect(readdirSync(join(home, skills)).sort()).toEqual([...ours, 'mine']);
+    for (const name of ours) {
+      expect(readFileSync(join(home, skills, name, 'SKILL.md'), 'utf8')).toBe(readFileSync(join(real, name, 'SKILL.md'), 'utf8'));
+      expect(out.said).toContain(`code-conductor: installed the ${name} skill for Antigravity in .agents/skills/${name}/`);
+    }
+    expect(readFileSync(join(home, skills, 'mine', 'SKILL.md'), 'utf8')).toBe('host');
+  });
   it('installs only the skills with codex', () => {
     const out = capture();
     deployProject(asset, home, { ...out.opts, codex: true });
