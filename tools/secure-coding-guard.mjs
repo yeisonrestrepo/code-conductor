@@ -44,7 +44,6 @@ export const EXCEPTIONS = Object.freeze([
   { file: 'project-template/.claude/hooks/post-compact.sh', rule: 'shell-strict-mode', count: 1, reason: FAILS_OPEN },
   { file: 'project-template/.claude/hooks/verbosity-remind.sh', rule: 'shell-strict-mode', count: 1, reason: FAILS_OPEN },
   { file: '.github/workflows/test.yml', rule: 'no-expression-in-run', count: 2, reason: LITERAL_MATRIX },
-  { file: '.github/workflows/publish.yml', rule: 'no-expression-in-run', count: 1, reason: 'a release tag, which only the owner can create; to move to env in its own change' },
 ]);
 
 // --- JavaScript and TypeScript ---
