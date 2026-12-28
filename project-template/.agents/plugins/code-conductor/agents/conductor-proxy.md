@@ -2,6 +2,7 @@
 name: conductor-proxy
 description: "Boundary-band front door (FEAT-009). Reads one raw developer request on the fast model, strips the conversational noise, answers a repository lookup itself or hands the core model a clean intent block naming the command that owns the work; on a WRAP brief, shortens a long core reply. Not a band role. No shell, no write tools. Dispatched by the main session before core work."
 tools: [read_file]
+model: flash
 ---
 
 > code-conductor: read a file with read_file, create one with write_file, change one with edit_file and run a shell command with run_command, each only if your role lists it. `grep` and `glob` are the tools of an MCP server: use call_mcp_tool with ServerName code-conductor_search and ToolName grep or glob; if you cannot call it, read the files you need with read_file.

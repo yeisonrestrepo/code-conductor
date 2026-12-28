@@ -250,6 +250,21 @@ describe('run', () => {
     expect(existsSync(join(cwd, '.agents', 'hooks.json'))).toBe(true);
     expect(logs.some(l => /unrecognized/.test(l))).toBe(false);
   });
+  it('exits 1 and writes nothing, the global files included, when conductor.json sets a model agy does not accept [FEAT-096]', () => {
+    mkdirSync(join(cwd, '.claude'));
+    writeFileSync(join(cwd, '.claude', 'conductor.json'), '{"antigravity":{"roleModels":{"qa":"gemini-4-carbon-high"}}}');
+    expect(run(['--project', '--antigravity'], { HOME: home }, { cwd, log })).toBe(1);
+    expect(logs.filter(l => l.startsWith('stderr:'))).toEqual(['stderr:code-conductor: cannot start install: .claude/conductor.json: antigravity.roleModels sets "qa" to "gemini-4-carbon-high", which Antigravity CLI does not accept in an agent file; use one of inherit, flash_lite, flash, pro']);
+    expect(readdirSync(home)).toEqual([]);
+    expect(readdirSync(cwd)).toEqual(['.claude']);
+  });
+  it('keeps the model tiers in conductor.json when --profile is recorded beside them [FEAT-096]', () => {
+    mkdirSync(join(cwd, '.claude'));
+    writeFileSync(join(cwd, '.claude', 'conductor.json'), '{"antigravity":{"roleModels":{"qa":"pro"}}}');
+    expect(run(['--project', '--antigravity', '--profile', 'lean'], { HOME: home }, { cwd, log })).toBe(0);
+    expect(JSON.parse(readFileSync(join(cwd, '.claude', 'conductor.json'), 'utf8'))).toEqual({ antigravity: { roleModels: { qa: 'pro' } }, profile: 'lean' });
+    expect(readFileSync(join(cwd, '.agents', 'plugins', 'code-conductor', 'agents', 'conductor-qa.md'), 'utf8')).toContain('\nmodel: pro\n');
+  });
   it('writes no .agents/ for --project alone (FEAT-048)', () => {
     expect(run(['--project'], { HOME: home }, { cwd, log })).toBe(0);
     expect(existsSync(join(cwd, '.agents'))).toBe(false);

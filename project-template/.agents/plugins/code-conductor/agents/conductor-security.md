@@ -2,6 +2,7 @@
 name: conductor-security
 description: "Verify-band role of a /cc-orchestrate run. Runs the run's recorded dependency audit and local security scan, lists every finding with its severity, and ends in one verdict line. No write tools; it fixes nothing. Dispatched by /cc-orchestrate during a run."
 tools: [read_file, run_command]
+model: pro
 ---
 
 > code-conductor: read a file with read_file, create one with write_file, change one with edit_file and run a shell command with run_command, each only if your role lists it. `grep` and `glob` are the tools of an MCP server: use call_mcp_tool with ServerName code-conductor_search and ToolName grep or glob; if you cannot call it, read the files you need with read_file.

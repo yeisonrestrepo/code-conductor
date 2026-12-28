@@ -2,6 +2,7 @@
 name: conductor-qa
 description: "Verify-band role of a /cc-orchestrate run. Re-runs the run's recorded test command as a non-author and hands back verify_pass only when the suite is green. No write tools. Dispatched by /cc-orchestrate during a run, or by /cc-test outside one."
 tools: [read_file, run_command]
+model: flash
 ---
 
 > code-conductor: read a file with read_file, create one with write_file, change one with edit_file and run a shell command with run_command, each only if your role lists it. `grep` and `glob` are the tools of an MCP server: use call_mcp_tool with ServerName code-conductor_search and ToolName grep or glob; if you cannot call it, read the files you need with read_file.
