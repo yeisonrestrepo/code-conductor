@@ -2,7 +2,7 @@
 description: "(Conductor) Execute implementation tasks from an approved plan"
 ---
 
-> code-conductor: this command was written for Claude Code. Where it names a Claude Code tool (Read, Grep, Glob, Edit, Write, Bash, Skill, Agent), use your closest equivalent. `$ARGUMENTS` and an `ARGUMENTS:` line mean the text the user gave with the command. A code-conductor agent this command names, such as audit, is the Antigravity subagent conductor-audit: dispatch it with invoke_subagent and that TypeName.
+> code-conductor: `$ARGUMENTS` and an `ARGUMENTS:` line mean the text the user gave with the command. Read a file with read_file (StartLine and EndLine give a line range), create one with write_file, change one with edit_file, and run a shell command with run_command. `grep` and `glob` are the tools of an MCP server: use call_mcp_tool with ServerName code-conductor_search and ToolName grep or glob. That server skips files git ignores; for one of those, or if you cannot call it, run one search limited to the files you need with run_command. A code-conductor agent this command names, such as audit, is the Antigravity subagent conductor-audit: dispatch it with invoke_subagent and that TypeName.
 
 
 ## Phase entry - Resume Read
@@ -42,7 +42,7 @@ Branch on `resume_rc` - **only `0` and `4` are meaningful; every other code proc
 
 ---
 
-Before starting any task, Read `.claude/memory/project.md` with `limit: 60` and stop at its `<!-- end current state -->` line: that `## Current State` digest is the bounded summary. For detail, Grep `project.md` with `-n` for the heading its `Active spec:` or `Last checkpoint:` line names, then Read that entry with `offset` and `limit: 60`. If the file has no `## Current State` section, Read it with `limit: 40` instead, then Grep `^## (Spec|Checkpoint)` with `-n` and Read the last match of each with `offset` and `limit: 60`. Never read the whole file: its history is append-only and grows with the project.
+Before starting any task, read lines 1 to 60 of `.claude/memory/project.md` and stop at its `<!-- end current state -->` line: that `## Current State` digest is the bounded summary. For detail, search `project.md` with `grep` for the heading its `Active spec:` or `Last checkpoint:` line names, then read the 60 lines that start there. If the file has no `## Current State` section, read its lines 1 to 40 instead, then search it with `grep` for `^## (Spec|Checkpoint)` and read the 60 lines that start at the last match of each. Never read the whole file: its history is append-only and grows with the project.
 
 ## Surgical Plan State Ritual
 
@@ -57,59 +57,57 @@ Execute all plan tasks using the 5-step surgical ritual below. **Do not read the
 | `[X]` | Complete |
 | `[!]` | Failed; halt immediately |
 
-The Grep locator targets only `[ ]` states. `[>]`, `[X]`, and `[!]` are invisible to the locator.
+The `grep` locator targets only `[ ]` states. `[>]`, `[X]`, and `[!]` are invisible to the locator.
 
 ### String Rules
 
-**Comparison normalization** (Steps 2 and 3 — used only to decide if strings match, never as `old_string`):
+**Comparison normalization** (Steps 2 and 3 — used only to decide if strings match, never as `Target`):
 1. Strip leading/trailing ASCII whitespace (space, tab)
 2. Strip `\r`
 3. Strip Unicode invisible characters: `​`, `﻿`, `‌`, `‍`
 
-**`old_string` construction** (Steps 3 and 5 — the actual string passed to `Edit`):
-- Take the Read result verbatim; strip trailing whitespace and `\r` only
+**`Target` construction** (Steps 3 and 5 — the actual string passed to `edit_file`):
+- Take the line `read_file` returned verbatim; strip trailing whitespace and `\r` only
 - Preserve all leading whitespace (indentation)
 - Do NOT strip Unicode invisibles
 
 ### Step 1: Locate
 
-Run `Grep` with:
+Run `grep` with:
 - `pattern`: `\[ \] \[T-\d{3,}(-[A-Z0-9]+)*\]`
 - `path`: active plan file path (resolved from session context; never the workspace root)
-- `head_limit: 20`
-- `offset`: total results examined so far in this scan loop (starts at 0)
 
-**Fallback**: if `offset` is unsupported, replace the loop with a single `head_limit: 200` Grep.
+One call returns at most 200 matches, as `file:line:text` with the text cut at 300 characters. Evaluate them in order; there is no second page.
 
 **Unicode note**: the pattern assumes clean ASCII `[ ]` (U+0020 space only between brackets). Task lines with Unicode invisible characters within the checkbox brackets will not be matched; this condition is prevented by the ASCII-only generation rule in `cc-plan.md` (Task 3).
 
 From the returned batch, apply dependency evaluation:
 - **Eligible**: all declared prerequisites carry `[X]`
-- **Transiently blocked** (`[ ]` prerequisite): skip; advance offset and re-run Grep
+- **Transiently blocked** (`[ ]` prerequisite): skip to the next match
 - **Stalled** (`[>]` prerequisite): halt with `PREREQUISITE_IN_PROGRESS`; report the in-progress task ID; do not skip to unrelated tasks
 - **Permanently blocked** (`[!]` prerequisite): halt with `DEPENDENCY_FAILED`; report the failed prerequisite ID
 
-**Scan loop cap**: 10 Grep iterations maximum (<=200 tasks). If the cap is reached with no eligible task, halt with `SCAN_LIMIT_EXCEEDED`; list all blocked tasks and their unmet dependencies.
+**Scan cap**: 200 matches. If there are matches and none is eligible, halt with `SCAN_LIMIT_EXCEEDED`; list all blocked tasks and their unmet dependencies.
 
-If Grep returns no `[ ]` matches and `offset = 0`: output a completion summary and stop. If Grep returns no `[ ]` matches and `offset > 0`: halt with `SCAN_LIMIT_EXCEEDED`; all pending tasks are blocked (do not output a completion summary).
+If the search returns no `[ ]` match, confirm it, because the search server skips a plan that git ignores: run `git grep --no-index -nE '\[ \] \[T-[0-9]{3}' -- <plan file>` with `run_command`. If it prints nothing and exits 1, output a completion summary and stop. If it prints tasks, git ignores the plan: use them as the batch, and run every later search of this ritual on the plan that way. On any other exit, halt and report it (do not output a completion summary).
 
 ### Step 2: Verify
 
-`Read` the active plan file with `offset: N-1, limit: 1` (N = 1-based line number from Step 1).
+Read line N of the active plan file: `read_file` with `StartLine` and `EndLine` set to N (N = 1-based line number from Step 1).
 
-Apply Comparison Normalization to both the Read result and the Grep match:
-- Normalized match → proceed to Step 3 using the Read result for `old_string` construction
+Apply Comparison Normalization to both the line `read_file` returned and the match (when the match was cut, compare only the part it holds):
+- Normalized match → proceed to Step 3 using the line `read_file` returned for `Target` construction
 - Normalized mismatch → line drift; discard N and return to Step 1
 
 **Drift cap**: after 5 consecutive drift mismatches, halt with `VERIFY_DRIFT_EXCEEDED`.
 
 ### Step 3: Pre-flip
 
-Assert uniqueness: run `Grep` for the exact task ID — for task `[T-001-A]`, use pattern `\[T-001-A\]` (the closing `\]` prevents sub-task prefix matches without requiring PCRE2). Scope to the active plan file. Confirm match count = 1. If count ≠ 1, halt and report the ID for manual resolution.
+Assert uniqueness: run `grep` for the exact task ID — for task `[T-001-A]`, use pattern `\[T-001-A\]` (the closing `\]` prevents sub-task prefix matches without requiring PCRE2). Scope to the active plan file. Confirm match count = 1. If count ≠ 1, halt and report the ID for manual resolution.
 
-Construct `old_string` using the `old_string` construction rule. Use `Edit` to replace `[ ]` with `[>]`.
+Construct `Target` using the `Target` construction rule. Use `edit_file` to replace `[ ]` with `[>]`.
 
-**Pre-flip retry cap**: if `Edit` reports `old_string` not found, return to Step 1. After 3 consecutive failures on the same task ID: run `Grep` for the task ID pattern scoped to the active plan file → `Read` the matched line (`offset: N-1, limit: 1`) → construct `old_string` from the Read result verbatim (trailing whitespace and `\r` stripped, regardless of current checkbox state) → construct `new_string` by replacing only the **first** `[_]` pattern (where `_` is any single character) with `[!]`, preserving all other brackets in the line → apply `Edit`. Then halt with a pre-flip failure report.
+**Pre-flip retry cap**: if `edit_file` reports `Target` not found, return to Step 1. After 3 consecutive failures on the same task ID: run `grep` for the task ID pattern scoped to the active plan file → read the matched line with `read_file` (`StartLine` and `EndLine` set to its number) → construct `Target` from the line it returned verbatim (trailing whitespace and `\r` stripped, regardless of current checkbox state) → construct `Replacement` by replacing only the **first** `[_]` pattern (where `_` is any single character) with `[!]`, preserving all other brackets in the line → apply `edit_file`. Then halt with a pre-flip failure report.
 
 ### Step 4: Execute
 
@@ -142,11 +140,11 @@ After executing the task, review every code change you made in Step 4 against th
 
 ### Step 5: Post-flip
 
-Construct `old_string` from the pre-flip line with `[ ]` replaced by `[>]` (the state after Step 3). Apply the `old_string` construction rule. Use `Edit` to replace:
+Construct `Target` from the pre-flip line with `[ ]` replaced by `[>]` (the state after Step 3). Apply the `Target` construction rule. Use `edit_file` to replace:
 - `[>]` → `[X]` on success
 - `[>]` → `[!]` on failure
 
-On `[!]`: proceed to Step 6 to record the failure state, then halt with a failure report. Post-flip Edit no-match (unexpected `[>]` absence) → halt immediately for manual resolution; do not proceed to Step 6.
+On `[!]`: proceed to Step 6 to record the failure state, then halt with a failure report. Post-flip `edit_file` finds no match (unexpected `[>]` absence) → halt immediately for manual resolution; do not proceed to Step 6.
 
 ### Step 6: Hook
 
@@ -178,9 +176,9 @@ After the hook: if the task state is `[!]`, halt with the failure report from St
 | Verify drift < 5 | Discard line, return to Step 1 |
 | Verify drift >= 5 consecutive | Halt; `VERIFY_DRIFT_EXCEEDED` |
 | Pre-flip uniqueness != 1 | Halt; duplicate ID report |
-| Pre-flip Edit no-match < 3 (same task) | Return to Step 1 |
-| Pre-flip Edit no-match >= 3 (same task) | Mark `[!]`, halt |
-| Post-flip Edit no-match | Halt; manual resolution |
+| Pre-flip `edit_file` finds no match, < 3 times (same task) | Return to Step 1 |
+| Pre-flip `edit_file` finds no match, >= 3 times (same task) | Mark `[!]`, halt |
+| Post-flip `edit_file` finds no match | Halt; manual resolution |
 | Task execution failure | Mark `[>]` → `[!]`, halt |
 | Unfixable OWASP finding (Step 4.5) | Mark `[>]` → `[!]`, halt; `SECURITY_FINDING_UNRESOLVED`; report open `[SECURITY]` lines |
 | Hook write failure | Log warning, continue |
@@ -196,7 +194,7 @@ Confirm between tasks unless the developer explicitly says to proceed without co
 
 ## Phase exit - session row
 
-Step 1 returned no `[ ]` match at `offset = 0`, so every task is complete and the
+Step 1 found and confirmed no `[ ]` match, so every task is complete and the
 implementation phase has finished. Write that fact here, at its own boundary, after
 the completion summary has been output.
 

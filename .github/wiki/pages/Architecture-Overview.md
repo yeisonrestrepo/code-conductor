@@ -166,7 +166,7 @@ code-conductor/
 |   +-- .agents/workflows/cc-*.md            cc-* commands as Antigravity workflows, only with --antigravity
 |   +-- .agents/plugins/code-conductor/      band agents (conductor-<role>) and their search server as an Antigravity plugin, only with --antigravity
 |   +-- .agents/skills/cc-*/SKILL.md         cc-* commands as Codex skills, only with --codex
-|   +-- .agents/skills/conductor-*/SKILL.md  critical-review and code-simplifier for Codex, only with --codex
+|   +-- .agents/skills/conductor-*/SKILL.md  critical-review and code-simplifier, only with --codex or --antigravity
 |   +-- .claude/
 |       +-- settings.json          Hooks wiring
 |       +-- review-loop.settings.json  Auto mode exception for the review loop (FEAT-041)
