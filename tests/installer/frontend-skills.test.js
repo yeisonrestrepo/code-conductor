@@ -318,6 +318,13 @@ describe('failures never throw', () => {
     expect(result.stderr).toEqual([`frontend design skill impeccable: not installed (npx not found on PATH); ${MANUAL}`]);
   });
 
+  it('F15d reports a missing npx on win32 from PATH, not from a translated message (#617)', () => {
+    const cwd = tempDir();
+    const { spawn } = fakeSpawn({ impeccable: { status: 1, signal: null } });
+    const result = offer(cwd, { withFrontendSkills: true, spawn, platform: 'win32', env: { PATH: tempDir() } });
+    expect(result.stderr).toEqual([`frontend design skill impeccable: not installed (npx not found on PATH); ${MANUAL}`]);
+  });
+
   it('F16 never spawns the skills CLI on a Node below its floor', () => {
     const cwd = tempDir();
     const { spawn, calls } = fakeSpawn();

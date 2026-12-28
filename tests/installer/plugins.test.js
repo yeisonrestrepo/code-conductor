@@ -289,6 +289,27 @@ describe('offerSuperpowers: outcomes', () => {
     expect(offer({ status: 1, err: "'claude' is not recognized as an internal or external command\n" }, { platform: 'win32' }).lines).toEqual(expected);
   });
 
+  // #617: a Windows in another language exits 1 with a translated message.
+  it.each([
+    ['PATH is empty', () => ({ PATH: '' })],
+    ['there is no PATH', () => ({})],
+    ['no PATH folder has it', () => ({ Path: `${tempDir('cc-empty-')};C:\\no such folder` })],
+  ])('reports a missing CLI on win32 whatever the message says, when %s', (_name, env) => {
+    const translated = { status: 1, err: '"claude" no se reconoce como un comando interno o externo,\n' };
+    expect(offer(translated, { platform: 'win32', env: env() }).lines).toEqual([fallbackLine('claude CLI not found on PATH')]);
+  });
+
+  it.each([['Path', (dir) => dir], ['PATH', (dir) => `C:\\none;"${dir}"`]])('keeps the exit code on win32 when %s holds the CLI', (key, value) => {
+    const dir = tempDir('cc-has-claude-');
+    writeFileSync(join(dir, 'claude.CMD'), '');
+    const { lines } = offer({ status: 1, err: 'no se reconoce\n' }, { platform: 'win32', env: { [key]: value(dir), PATHEXT: '.EXE;.CMD' } });
+    expect(lines[0]).toBe(fallbackLine('claude plugin install failed (exit 1)'));
+  });
+
+  it('does not look at PATH on another platform', () => {
+    expect(offer({ status: 1 }, { env: { PATH: '' } }).lines).toEqual([fallbackLine('claude plugin install failed (exit 1)')]);
+  });
+
   it('reports a timeout with the effective value', () => {
     const result = offer({ status: null, signal: 'SIGTERM', error: etimedout() }, { timeoutMs: 300 });
     expect(result.lines).toEqual([fallbackLine('timed out after 300ms')]);
