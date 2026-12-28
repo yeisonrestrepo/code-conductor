@@ -13,6 +13,7 @@ import { Script, createContext } from 'node:vm';
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 const MAX_RESULTS = 200;
 const MAX_LINE = 300;
+const MAX_GLOB = 1000;
 const MAX_FILE_BYTES = 1024 * 1024;
 // Files are matched in batches of about this size, each with the time limit below. A plain pattern takes a few
 // milliseconds a batch, so only a runaway one reaches the limit, on a busy machine too.
@@ -43,24 +44,60 @@ function projectFiles() {
 }
 
 // `**/` spans zero or more folders, `**` any depth, `*` and `?` stay inside one name, `{a,b}` is a choice.
-function globToRegExp(glob) {
-  let depth = 0;
-  const body = glob.replace(/\*\*\/|\*\*|[*?{},]|[.+^$()|[\]\\]/g, (token) => {
-    if (token === '**/') return '(?:.*/)?';
-    if (token === '**') return '.*';
-    if (token === '*') return '[^/]*';
-    if (token === '?') return '[^/]';
-    if (token === '{') { depth += 1; return '(?:'; }
-    if (token === '}' && depth > 0) { depth -= 1; return ')'; }
-    if (token === ',') return depth > 0 ? '|' : ',';
-    return `\\${token}`;
-  });
-  if (depth > 0) throw new Error(`glob "${glob}" has an unclosed {`);
-  return new RegExp(`^${body}$`);
+// Returns the choices of the whole glob: each is a list of tokens, and a token that is a list is a nested choice.
+function parseGlob(glob) {
+  if (glob.length > MAX_GLOB) throw new Error(`the glob is over ${MAX_GLOB} characters`);
+  const root = [[]];
+  const open = [root];
+  for (const [token] of glob.matchAll(/\*\*\/|\*\*|[^]/g)) {
+    const choices = open.at(-1);
+    const nested = open.length > 1;
+    if (token === '{') {
+      const inner = [[]];
+      choices.at(-1).push(inner);
+      open.push(inner);
+    } else if (token === '}' && nested) open.pop();
+    else if (token === ',' && nested) choices.push([]);
+    else choices.at(-1).push(token);
+  }
+  if (open.length > 1) throw new Error(`glob "${glob}" has an unclosed {`);
+  return root;
+}
+
+// Every position a token can end at, from every position it can start at.
+function step(token, text, starts) {
+  if (starts.size === 0) return starts;
+  if (Array.isArray(token)) return endsOf(token, text, starts);
+  const ends = new Set();
+  if (token === '**' || token === '**/') {
+    const first = Math.min(...starts);
+    if (token === '**/') for (const at of starts) ends.add(at);
+    for (let at = first; at <= text.length; at += 1) if (token === '**' || (at > first && text[at - 1] === '/')) ends.add(at);
+    return ends;
+  }
+  for (const start of starts) {
+    if (token === '*') {
+      let at = start;
+      while (!ends.has(at)) {
+        ends.add(at);
+        if (at < text.length && text[at] !== '/') at += 1;
+      }
+    } else if (start < text.length && (token === '?' ? text[start] !== '/' : text[start] === token)) ends.add(start + 1);
+  }
+  return ends;
+}
+
+const endsOf = (choices, text, starts) => new Set(choices.flatMap((tokens) => [...tokens.reduce((at, token) => step(token, text, at), starts)]));
+
+// Not a RegExp: one made from a glob such as `{**,**}{**,**}...` backtracks for hours, and with enough choices V8 does
+// not stop it at the time limit below either (BUG-137). Here all positions advance together, so nothing backtracks.
+function globMatcher(glob) {
+  const choices = parseGlob(glob);
+  return (text) => endsOf(choices, text, new Set([0])).has(text.length);
 }
 
 // A glob without a slash matches a file name in any folder, as in ripgrep.
-const globFilter = (glob) => globToRegExp(glob.includes('/') ? glob.replace(/^\.?\//, '') : `**/${glob}`);
+const globFilter = (glob) => globMatcher(glob.includes('/') ? glob.replace(/^\.?\//, '') : `**/${glob}`);
 
 // Only filters the project's own list, so a path outside the project matches nothing.
 function under(path) {
@@ -74,7 +111,14 @@ function under(path) {
 function select({ path, glob }) {
   const inPath = under(path ?? '');
   const byGlob = glob === undefined ? null : globFilter(glob);
-  return projectFiles().filter((file) => inPath(file) && (!byGlob || byGlob.test(file)));
+  const files = projectFiles().filter(inPath);
+  if (!byGlob) return files;
+  // One file takes milliseconds at worst, but a long glob over many files adds up.
+  const until = Date.now() + PATTERN_TIMEOUT_MS;
+  return files.filter((file) => {
+    if (Date.now() > until) throw new Error(`the glob ran over ${PATTERN_TIMEOUT_MS} ms; simplify it or narrow path`);
+    return byGlob(file);
+  });
 }
 
 // The text of a regular file, or null for a link, a large file, a binary or one that is gone.
