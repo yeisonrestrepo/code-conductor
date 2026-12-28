@@ -2,7 +2,7 @@
 description: "(Conductor) Initialize or re-sync the project environment"
 ---
 
-> code-conductor: this command was written for Claude Code. Where it names a Claude Code tool (Read, Grep, Glob, Edit, Write, Bash, Skill, Agent), use your closest equivalent. `$ARGUMENTS` and an `ARGUMENTS:` line mean the text the user gave with the command. A code-conductor agent this command names, such as audit, is the Antigravity subagent conductor-audit: dispatch it with invoke_subagent and that TypeName.
+> code-conductor: `$ARGUMENTS` and an `ARGUMENTS:` line mean the text the user gave with the command. Read a file with read_file (StartLine and EndLine give a line range), create one with write_file, change one with edit_file, and run a shell command with run_command. `grep` and `glob` are the tools of an MCP server: use call_mcp_tool with ServerName code-conductor_search and ToolName grep or glob. That server skips files git ignores; for one of those, or if you cannot call it, run one search limited to the files you need with run_command. A code-conductor agent this command names, such as audit, is the Antigravity subagent conductor-audit: dispatch it with invoke_subagent and that TypeName.
 
 
 ## Step 1 — Detect project state
@@ -22,10 +22,10 @@ node .claude/scripts/detect-stack.mjs "$PWD"
 **Environment flags:** `CC_GLOB_DEPTH` and any other `CC_*` env vars the user may have set are automatically inherited by the child `node` process — no explicit export or forwarding is required. The `/cc-init` command must NOT reset or unset these variables before calling detect-stack.
 
 Capture the JSON output. For each field in the JSON (name, description, stack, build, test, lint, format, setup), check the corresponding line in CLAUDE.md:
-- If the CLAUDE.md line contains `<command>` or is blank after `Key:` → replace with the detected value using a single `Edit` call.
+- If the CLAUDE.md line contains `<command>` or is blank after `Key:` → replace with the detected value using a single `edit_file` call.
 - If the CLAUDE.md line already has a non-placeholder value → skip (never overwrite).
 
-Apply all replacements in a **single `Edit` call** after collecting all detected values.
+Apply all replacements in a **single `edit_file` call** after collecting all detected values.
 
 If the detector is absent or returns `{}`, skip auto-detection and continue below.
 
@@ -55,7 +55,7 @@ stdout is JSON and nothing else:
 
 - Response language preference? (default: `en`)
 
-`Language` is not one of the script's fields — write it with a plain `Edit`, like any other prose field.
+`Language` is not one of the script's fields — write it with a plain `edit_file`, like any other prose field.
 
 For each answer to `build`, `test`, `lint` or `format` other than `N/A`, run `check` first and pass any warning through verbatim. It is advisory; the value is written either way:
 
@@ -89,7 +89,7 @@ Run `/cc-checkpoint`. Persist current architectural state to `.claude/memory/pro
 
 ## Step 5 — Hook integrity check
 
-Verify `.claude/hooks/pre-tool-use.mjs` exists. It is loaded by `node` through the PreToolUse command in `.claude/settings.json`, so it needs no execute bit:
+Verify `.claude/hooks/pre-tool-use.mjs` exists. The guard adapter that `.agents/hooks.json` wires runs it with `node`, so it needs no execute bit:
 
 ```bash
 HOOK=".claude/hooks/pre-tool-use.mjs"

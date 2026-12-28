@@ -296,6 +296,7 @@ tests/.tmp/
 !/docs/superpowers/plans/2026-12-21-feat094-pr-injection-check.md
 !/docs/superpowers/plans/2026-12-26-feat099-agy-orchestrate-session.md
 !/docs/superpowers/plans/2026-12-27-feat097-agy-tool-coverage.md
+!/docs/superpowers/plans/2026-12-28-feat095-agy-tool-names.md
 !/docs/superpowers/plans/2026-12-28-feat098-agy-guard-warnings.md
 !/docs/superpowers/plans/pillar-3/2026-12-07-feat080-orchestration-eval-harness.md
 !/docs/superpowers/specs/2026-06-09-bug001-cc-compact-design.md
@@ -481,6 +482,7 @@ tests/.tmp/
 !/docs/superpowers/specs/2026-12-21-feat093-issue-link-check-design.md
 !/docs/superpowers/specs/2026-12-26-feat099-agy-orchestrate-session-design.md
 !/docs/superpowers/specs/2026-12-27-feat097-agy-tool-coverage-design.md
+!/docs/superpowers/specs/2026-12-28-feat095-agy-tool-names-design.md
 !/docs/superpowers/specs/2026-12-28-feat098-agy-guard-warnings-design.md
 !/docs/superpowers/specs/pillar-3/2026-12-07-feat080-orchestration-eval-harness-design.md
 # --- END tracked-surface block (BUG-042) ---
