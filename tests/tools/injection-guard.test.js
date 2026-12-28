@@ -291,6 +291,42 @@ describe('the CLI', () => {
     expect(r.stdout).toContain('1 binary file(s) skipped');
   });
 
+  it('reads a text file that git classes as binary, by a NUL byte or by an attribute (BUG-136)', () => {
+    const dir = makePullRequest(({ g, write }) => {
+      write('.gitattributes', '*.json -diff\n');
+      write('a.png', Buffer.from('\u200B\0'));
+      write('b.json', '{}\n');
+      write('c.json', '{"a": "\u200B"}\n');
+      write('NOTES', 'x\0\n');
+      write('skill.md', 'one\ntwo\u200B\nthree\0\n');
+      g('commit', '-q', '-m', 'mixed');
+    });
+    const r = runTool(dir);
+    expect(r.status).toBe(1);
+    expect(r.stdout).toContain('VIOLATION skill.md: line 2, column 4, U+200B');
+    expect(r.stdout).toContain('VIOLATION skill.md: line 3, column 6, U+0000');
+    expect(r.stdout).toContain('VIOLATION c.json: line 1, column 8, U+200B');
+    expect(r.stdout).toContain('VIOLATION NOTES: line 1, column 2, U+0000');
+    expect(r.stdout).not.toMatch(/VIOLATION (?:a\.png|b\.json)/);
+    expect(r.stdout).toContain('4 hidden character(s)');
+    expect(r.stdout).toContain('1 binary file(s) skipped');
+  });
+
+  it('lets a renamed text file with a NUL byte keep what it had (BUG-136)', () => {
+    const dir = makePullRequest(({ g, write }) => {
+      g('checkout', '-q', 'main');
+      write('old.md', `${'line\n'.repeat(20)}hidden \u200B\0\n`);
+      g('commit', '-q', '-m', 'base has it');
+      g('checkout', '-q', '-B', 'pr');
+      g('mv', 'old.md', 'new.md');
+      write('new.md', `${'line\n'.repeat(20)}edited \u200B\0\n`);
+      g('commit', '-q', '-m', 'move and edit');
+    });
+    const r = runTool(dir);
+    expect(r.stdout).toContain('0 binary file(s) skipped');
+    expect(r.status).toBe(0);
+  });
+
   it.each([
     ['an unknown argument', { args: ['--nope', 'x'] }, 'unknown argument'],
     ['a missing revision', { args: ['--base', 'nope', '--head', 'HEAD'] }, 'git rev-parse failed'],
